@@ -117,18 +117,25 @@ internal sealed class ReceiptOptionsDialog : Form
 
 ## Form1 Integration
 
-The inline dialog block (lines 872–912 of `Form1.cs`) is replaced with:
+Before calling the dialog, `btnSubmitOrder_Click` introduces a local for the receipt text and keeps `_lastReceiptText` in sync:
+
+```csharp
+var receiptText = _receiptWriter.Build(order);
+_lastReceiptText = receiptText;
+```
+
+The inline dialog block (lines 872–912 of `Form1.cs`) is then replaced with:
 
 ```csharp
 ReceiptOptionsDialog.ShowForReceipt(
     this,
     receiptText,
     saveReceipt:  text => SaveReceiptText(text, order.OrderDate),
-    copyReceipt:  text => Clipboard.SetText(text),
+    copyReceipt:  CopyReceiptText,
     printReceipt: () => PrintReceipt(order));
 ```
 
-Where `SaveReceiptText` is a small private helper extracted in `Form1`:
+Where `SaveReceiptText` and `CopyReceiptText` are small private helpers extracted in `Form1`:
 
 ```csharp
 private void SaveReceiptText(string text, DateTime orderDate)
@@ -144,15 +151,22 @@ private void SaveReceiptText(string text, DateTime orderDate)
         }
     }
 }
+
+private void CopyReceiptText(string text)
+{
+    Clipboard.SetText(text);
+    MessageBox.Show("Receipt copied to clipboard.", "Copied");
+}
 ```
 
-`PrintReceipt(Order)` signature is unchanged — `() => PrintReceipt(order)` captures `order` from the enclosing scope.
+`PrintReceipt(Order)` signature is unchanged — `() => PrintReceipt(order)` captures `order` from the enclosing scope. `PrintReceipt` continues to use `_lastReceiptText` internally, which is set just before the dialog is shown.
 
 **Integration rules:**
+- Introduce `var receiptText = _receiptWriter.Build(order); _lastReceiptText = receiptText;` immediately before the dialog call, replacing any existing direct assignment to `_lastReceiptText` in that path.
 - The `ShowForReceipt` call sits inside the existing `showReceiptDialogs` guard — that conditional is unchanged.
 - `using WindowsFormsApplication3.Forms;` added to `Form1.cs` only if not already present.
 - No other changes to `Form1` logic.
-- Net change to `btnSubmitOrder_Click`: ~40 lines removed, ~6 lines added.
+- Net change to `btnSubmitOrder_Click`: ~40 lines removed, ~8 lines added.
 
 ---
 
