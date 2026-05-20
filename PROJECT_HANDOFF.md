@@ -25,14 +25,14 @@ If these disagree, trust fresh code/test/workflow evidence first, then update th
 
 ## Latest Verified State
 
-Verified on 2026-05-19 from this workspace.
+Verified on 2026-05-20 from this workspace.
 
-- Current `master` / `origin/master`: `v2.62.0` — CI-verified green (run 26066333718).
-- Commit title: `v2.62.0: 1 new coverage test (Program WriteCrashLog null-catch); 498 total`.
-- Previous CI-verified baseline: `v2.53.0` (CI green, run 26059150981).
-- Pre-push validation: Debug 498/498 passed, coverage gate passed.
+- Current `master` / `origin/master`: `v2.63.0` — CI-verified green (run 26158302385).
+- Commit title: `v2.63.0: extract ReceiptOptionsDialog from Form1; 10 new tests (508 total)`.
+- Previous CI-verified baseline: `v2.62.0` (CI green, run 26066333718).
+- Pre-push validation: Debug 508/508 passed, Release 508/508 passed, coverage gate passed, portable package smoke passed.
 - Coverage gate: passed (75% threshold, 96.9% actual on WindowsFormsApplication3 package per CI).
-- Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview, auto-generated Settings — all untestable headlessly.
+- Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks (including new SaveReceiptText helper), print preview, auto-generated Settings — all untestable headlessly.
 
 ## Public Release State
 
