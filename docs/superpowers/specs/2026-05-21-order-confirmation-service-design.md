@@ -1,8 +1,8 @@
-# OrderConfirmationService — Design Spec
+# OrderConfirmationService - Design Spec
 
 **Date:** 2026-05-21
 **Target version:** v2.64.0
-**Status:** Approved — ready for implementation planning
+**Status:** Approved - ready for implementation planning
 
 ---
 
@@ -47,11 +47,11 @@ Extract validation and total-computation logic from `Form1.btnConfirmOrder_Click
 ```
 WindowsFormsApplication3/
   Services/
-    IOrderConfirmationService.cs    ← new: interface + OrderConfirmationResult
-    OrderConfirmationService.cs     ← new: implementation
+    IOrderConfirmationService.cs    <- new: interface + OrderConfirmationResult
+    OrderConfirmationService.cs     <- new: implementation
 
 PizzaExpress.Tests/Tests/
-  OrderConfirmationServiceTests.cs  ← new: 9 pure unit tests (no STA)
+  OrderConfirmationServiceTests.cs  <- new: 9 pure unit tests (no STA)
 ```
 
 ---
@@ -128,9 +128,9 @@ public sealed class OrderConfirmationService : IOrderConfirmationService
 
 **Key rules:**
 - `items == null` is treated as empty (defensive); does not throw.
-- Tax is rounded to 2dp via `Math.Round`; subtotal and `TotalDue` are not separately rounded — matching current `btnConfirmOrder_Click` behavior.
-- `ComputeSubtotal` uses `item.TotalPrice` (the existing computed property: `UnitPrice * Quantity`). This is correct only when `Form1` passes unit prices — see the `BuildOrderItemsFromListView` invariant below.
-- C# 7.3 compatible — no `using var`, no target-typed `new`.
+- Tax is rounded to 2dp via `Math.Round`; subtotal and `TotalDue` are not separately rounded - matching current `btnConfirmOrder_Click` behavior.
+- `ComputeSubtotal` uses `item.TotalPrice` (the existing computed property: `UnitPrice * Quantity`). This is correct only when `Form1` passes unit prices - see the `BuildOrderItemsFromListView` invariant below.
+- C# 7.3 compatible - no `using var`, no target-typed `new`.
 
 ---
 
@@ -150,7 +150,7 @@ _confirmationService = new OrderConfirmationService(_validator);
 
 In the `internal` test constructor overload, accept `IOrderConfirmationService confirmationService = null` and fall back to `new OrderConfirmationService(_validator)` when null, so existing smoke tests that don't care about mocking the confirmation step continue to work without change.
 
-### `BuildOrderItemsFromListView` — new private static helper
+### `BuildOrderItemsFromListView` - new private static helper
 
 Replaces the two existing inline ListView-read loops (in `btnConfirmOrder_Click` and `btnSubmitOrder_Click`):
 
@@ -169,7 +169,7 @@ private static List<OrderItem> BuildOrderItemsFromListView(ListView listView)
 }
 ```
 
-**Unit-price invariant:** `SubItems[2]` is a line total (qty × unitPrice). Dividing by `Max(qty, 1)` recovers the unit price so that `OrderItem.TotalPrice` (unitPrice × qty) equals the original line total. This matches the existing pattern in `btnSubmitOrder_Click`.
+**Unit-price invariant:** `SubItems[2]` is a line total (qty * unitPrice). Dividing by `Max(qty, 1)` recovers the unit price so that `OrderItem.TotalPrice` (unitPrice * qty) equals the original line total. This matches the existing pattern in `btnSubmitOrder_Click`.
 
 ### `btnConfirmOrder_Click` after extraction
 
@@ -230,21 +230,21 @@ private void btnConfirmOrder_Click(object sender, EventArgs e)
 
 ## Tests
 
-**Class:** `OrderConfirmationServiceTests` — `[TestClass]` only, no `[DoNotParallelize]`, no STA.
+**Class:** `OrderConfirmationServiceTests` - `[TestClass]` only, no `[DoNotParallelize]`, no STA.
 
 | # | Test name | What it verifies |
 |---|-----------|-----------------|
 | 1 | `Constructor_NullValidator_Throws` | `ArgumentNullException` on null `IOrderValidator` |
-| 2 | `Confirm_NullItems_TreatedAsEmpty_ValidatorReceivesEmptyList` | null input → validator called with empty list; `Received(1).ValidateOrder(Arg.Is<List<OrderItem>>(x => x.Count == 0))` |
-| 3 | `Confirm_WhenValidatorFails_ReturnsFailedResult_WithErrorMessage` | validator returns invalid → `IsValid == false`, `ErrorMessage` propagated, Subtotal/Tax/TotalDue == 0 |
-| 4 | `Confirm_WhenValidatorSucceeds_ValidatorReceivesCorrectItemCount` | 2 items → `validator.Received(1).ValidateOrder(Arg.Is<List<OrderItem>>(x => x.Count == 2))` |
-| 5 | `Confirm_WhenValidatorSucceeds_SubtotalIsSumOfTotalPrices` | 2 items with known unit prices → `Subtotal == expected sum` |
-| 6 | `Confirm_WhenValidatorSucceeds_TaxIsRoundedAtTwoDp` | known subtotal → `Tax == Math.Round(subtotal * AppConfig.TaxRate, 2)` |
+| 2 | `Confirm_NullItems_TreatedAsEmpty_ValidatorReceivesEmptyList` | null input -> validator called with empty list; `Received(1).ValidateOrder(Arg.Is<List<OrderItem>>(x => x.Count == 0))` |
+| 3 | `Confirm_WhenValidatorFails_ReturnsFailedResult_WithErrorMessage` | validator returns invalid -> `IsValid == false`, `ErrorMessage` propagated, Subtotal/Tax/TotalDue == 0 |
+| 4 | `Confirm_WhenValidatorSucceeds_ValidatorReceivesCorrectItemCount` | 2 items -> `validator.Received(1).ValidateOrder(Arg.Is<List<OrderItem>>(x => x.Count == 2))` |
+| 5 | `Confirm_WhenValidatorSucceeds_SubtotalIsSumOfTotalPrices` | 2 items with known unit prices -> `Subtotal == expected sum` |
+| 6 | `Confirm_WhenValidatorSucceeds_TaxIsRoundedAtTwoDp` | known subtotal -> `Tax == Math.Round(subtotal * AppConfig.TaxRate, 2)` |
 | 7 | `Confirm_WhenValidatorSucceeds_TotalDueIsSubtotalPlusTax` | `TotalDue == Subtotal + Tax` |
-| 8 | `Confirm_WhenValidatorSucceeds_IsValidTrueAndErrorMessageNull` | happy path → `IsValid == true`, `ErrorMessage == null` |
+| 8 | `Confirm_WhenValidatorSucceeds_IsValidTrueAndErrorMessageNull` | happy path -> `IsValid == true`, `ErrorMessage == null` |
 | 9 | `Failed_And_Succeeded_FactoriesSetFieldsCorrectly` | factory methods produce correct field values (no service needed) |
 
-NSubstitute setup for tests 2–8:
+NSubstitute setup for tests 2-8:
 ```csharp
 var validator = Substitute.For<IOrderValidator>();
 validator.ValidateOrder(Arg.Any<List<OrderItem>>())
@@ -258,9 +258,9 @@ For invalid-result tests, return `new ValidationResult { IsValid = false, ErrorM
 
 ## Non-Goals / Guardrails
 
-- Do not inject tax rate — use `AppConfig.TaxRate` directly.
+- Do not inject tax rate - use `AppConfig.TaxRate` directly.
 - Do not move drink/side/pizza item-building into the service.
 - Do not change `CheckoutWorkflowService`.
 - Do not add non-ASCII characters to PowerShell scripts or YAML files.
 - Do not add `Co-Authored-By` trailers to commits.
-- `BuildOrderItemsFromListView` must always divide by `Max(qty, 1)` to recover unit price — never pass line totals as unit prices to `OrderItem`.
+- `BuildOrderItemsFromListView` must always divide by `Max(qty, 1)` to recover unit price - never pass line totals as unit prices to `OrderItem`.
