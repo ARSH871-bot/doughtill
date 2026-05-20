@@ -9,6 +9,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [2.63.0] — 2026-05-19
+
+### Refactored
+
+- Extracted inline receipt options dialog from `Form1.btnSubmitOrder_Click` into
+  `ReceiptOptionsDialog` (`Forms/ReceiptOptionsDialog.cs`). `Form1` now calls
+  `ReceiptOptionsDialog.ShowForReceipt(...)` with injected save/copy/print actions,
+  removing ~40 lines of inline `new Form()` construction from the submit path.
+- Added `SaveReceiptText` and `CopyReceiptText` private helpers to `Form1` preserving
+  the existing `SaveFileDialog + File.WriteAllText` and clipboard + message-box behavior.
+
+### Tests
+
+- Added `ReceiptOptionsDialogTests` (10 tests): null-guard constructor checks,
+  button label verification, Skip/Save/Copy/Print behavior, throw-no-close safety.
+- Total: 508 tests (was 498).
+
+---
+
 ## [2.62.0] — 2026-05-19
 
 ### Added
