@@ -45,6 +45,11 @@ namespace WindowsFormsApplication3.Forms
             BtnSkip  = new Button { Text = "Skip",              Width = 120, Location = new Point(160, 60) };
 
             Controls.AddRange(new Control[] { BtnSave, BtnCopy, BtnPrint, BtnSkip });
+
+            BtnSave.Click  += (s, e) => RunAndClose(() => _saveReceipt(_receiptText));
+            BtnCopy.Click  += (s, e) => RunAndClose(() => _copyReceipt(_receiptText));
+            BtnPrint.Click += (s, e) => RunAndClose(_printReceipt);
+            BtnSkip.Click  += (s, e) => Close();
         }
 
         private void RunAndClose(Action action)
