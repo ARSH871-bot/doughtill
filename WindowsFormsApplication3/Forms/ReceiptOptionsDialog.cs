@@ -31,6 +31,20 @@ namespace WindowsFormsApplication3.Forms
             _saveReceipt  = saveReceipt;
             _copyReceipt  = copyReceipt;
             _printReceipt = printReceipt;
+
+            Text            = "Order Confirmed — Receipt Options";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox     = false;
+            MinimizeBox     = false;
+            StartPosition   = FormStartPosition.CenterParent;
+            Size            = new Size(320, 160);
+
+            BtnSave  = new Button { Text = "Save to File",      Width = 120, Location = new Point(16,  20) };
+            BtnCopy  = new Button { Text = "Copy to Clipboard", Width = 120, Location = new Point(16,  60) };
+            BtnPrint = new Button { Text = "Print",             Width = 120, Location = new Point(16, 100) };
+            BtnSkip  = new Button { Text = "Skip",              Width = 120, Location = new Point(160, 60) };
+
+            Controls.AddRange(new Control[] { BtnSave, BtnCopy, BtnPrint, BtnSkip });
         }
 
         private void RunAndClose(Action action)

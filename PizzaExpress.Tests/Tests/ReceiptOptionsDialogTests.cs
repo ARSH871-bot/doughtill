@@ -52,5 +52,22 @@ namespace PizzaExpress.Tests.Tests
                     new ReceiptOptionsDialog(SampleReceipt, _ => { }, _ => { }, null));
             });
         }
+        // ── Button label test ─────────────────────────────────────────────────
+
+        [TestMethod]
+        public void Buttons_HaveExpectedLabels()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                using (var dlg = new ReceiptOptionsDialog(
+                    SampleReceipt, _ => { }, _ => { }, () => { }))
+                {
+                    Assert.AreEqual("Save to File",      dlg.BtnSave.Text);
+                    Assert.AreEqual("Copy to Clipboard", dlg.BtnCopy.Text);
+                    Assert.AreEqual("Print",             dlg.BtnPrint.Text);
+                    Assert.AreEqual("Skip",              dlg.BtnSkip.Text);
+                }
+            });
+        }
     }
 }
