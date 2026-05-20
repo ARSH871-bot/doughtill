@@ -849,7 +849,8 @@ namespace WindowsFormsApplication3
                 _checkout.GetDeliveryMinutes(_settings),
                 items);
 
-            _lastReceiptText = _receiptWriter.Build(order);
+            var receiptText  = _receiptWriter.Build(order);
+            _lastReceiptText = receiptText;
 
             // Persist order to JSON history
             try
@@ -869,47 +870,12 @@ namespace WindowsFormsApplication3
                 return;
 
             // ── Receipt options dialog ─────────────────────────────────────────
-            using (var dlg = new Form())
-            {
-                dlg.Text            = "Order Confirmed — Receipt Options";
-                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
-                dlg.MaximizeBox     = false;
-                dlg.MinimizeBox     = false;
-                dlg.StartPosition  = FormStartPosition.CenterParent;
-                dlg.Size           = new Size(320, 160);
-
-                var btnSave = new Button { Text = "Save to File",     Width = 120, Location = new Point(16,  20) };
-                var btnCopy = new Button { Text = "Copy to Clipboard", Width = 120, Location = new Point(16,  60) };
-                var btnPrint = new Button { Text = "Print",           Width = 120, Location = new Point(16, 100) };
-                var btnSkip = new Button  { Text = "Skip",            Width = 120, Location = new Point(160, 60) };
-
-                btnSave.Click += (s, ev) =>
-                {
-                    using (var sfd = new SaveFileDialog())
-                    {
-                        sfd.Filter   = "Text Files (*.txt)|*.txt";
-                        sfd.FileName = $"Receipt_{order.OrderDate:yyyyMMdd_HHmmss}.txt";
-                        if (sfd.ShowDialog() == DialogResult.OK)
-                        {
-                            File.WriteAllText(sfd.FileName, _lastReceiptText);
-                            MessageBox.Show("Receipt saved.", "Saved");
-                        }
-                    }
-                };
-
-                btnCopy.Click += (s, ev) =>
-                {
-                    Clipboard.SetText(_lastReceiptText);
-                    MessageBox.Show("Receipt copied to clipboard.", "Copied");
-                };
-
-                btnPrint.Click += (s, ev) => PrintReceipt(order);
-
-                btnSkip.Click  += (s, ev) => dlg.Close();
-
-                dlg.Controls.AddRange(new Control[] { btnSave, btnCopy, btnPrint, btnSkip });
-                dlg.ShowDialog(this);
-            }
+            ReceiptOptionsDialog.ShowForReceipt(
+                this,
+                receiptText,
+                saveReceipt:  text => SaveReceiptText(text, order.OrderDate),
+                copyReceipt:  CopyReceiptText,
+                printReceipt: () => PrintReceipt(order));
 
             // Order again or exit
             if (MessageBox.Show(
@@ -925,6 +891,26 @@ namespace WindowsFormsApplication3
             {
                 this.Close();
             }
+        }
+
+        private void SaveReceiptText(string text, DateTime orderDate)
+        {
+            using (var sfd = new SaveFileDialog())
+            {
+                sfd.Filter   = "Text Files (*.txt)|*.txt";
+                sfd.FileName = $"Receipt_{orderDate:yyyyMMdd_HHmmss}.txt";
+                if (sfd.ShowDialog() == DialogResult.OK)
+                {
+                    File.WriteAllText(sfd.FileName, text);
+                    MessageBox.Show("Receipt saved.", "Saved");
+                }
+            }
+        }
+
+        private void CopyReceiptText(string text)
+        {
+            Clipboard.SetText(text);
+            MessageBox.Show("Receipt copied to clipboard.", "Copied");
         }
 
         private void PrintReceipt(Order order)
