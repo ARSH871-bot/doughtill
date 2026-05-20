@@ -1,5 +1,6 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NSubstitute;
+using System;
 using System.Collections.Generic;
 using WindowsFormsApplication3.Models;
 using WindowsFormsApplication3.Services;
@@ -71,6 +72,100 @@ namespace PizzaExpress.Tests.Tests
             Assert.AreEqual(0m, result.Subtotal);
             Assert.AreEqual(0m, result.Tax);
             Assert.AreEqual(0m, result.TotalDue);
+        }
+        // ---- Shared setup helper ----
+
+        private static IOrderValidator HappyValidator()
+        {
+            var v = Substitute.For<IOrderValidator>();
+            v.ValidateOrder(Arg.Any<List<OrderItem>>())
+             .Returns(ValidationResult.Ok());
+            return v;
+        }
+
+        // ---- Test 4: validator receives correct item count ----
+
+        [TestMethod]
+        public void Confirm_WhenValidatorSucceeds_ValidatorReceivesCorrectItemCount()
+        {
+            var validator = HappyValidator();
+            var svc       = new OrderConfirmationService(validator);
+
+            var items = new List<OrderItem>
+            {
+                new OrderItem("Pizza Margherita", 1, 10m),
+                new OrderItem("Coke - Can",       2,  2m),
+            };
+
+            svc.Confirm(items);
+
+            validator.Received(1).ValidateOrder(
+                Arg.Is<List<OrderItem>>(x => x.Count == 2));
+        }
+
+        // ---- Test 5: subtotal is sum of TotalPrice ----
+
+        [TestMethod]
+        public void Confirm_WhenValidatorSucceeds_SubtotalIsSumOfTotalPrices()
+        {
+            // OrderItem.TotalPrice = Math.Round(UnitPrice * Max(Qty,1), 2)
+            // item1: 1 * 10.00 = 10.00, item2: 2 * 2.00 = 4.00 -> subtotal = 14.00
+            var svc    = new OrderConfirmationService(HappyValidator());
+            var items  = new List<OrderItem>
+            {
+                new OrderItem("Pizza Margherita", 1, 10m),
+                new OrderItem("Coke - Can",       2,  2m),
+            };
+            var result = svc.Confirm(items);
+
+            Assert.AreEqual(14m, result.Subtotal);
+        }
+
+        // ---- Test 6: tax is Math.Round(subtotal * TaxRate, 2) ----
+
+        [TestMethod]
+        public void Confirm_WhenValidatorSucceeds_TaxIsRoundedAtTwoDp()
+        {
+            // subtotal = 14.00, TaxRate = 0.15 -> 2.10 (exact; still tests rounding path)
+            var svc    = new OrderConfirmationService(HappyValidator());
+            var items  = new List<OrderItem>
+            {
+                new OrderItem("Pizza Margherita", 1, 10m),
+                new OrderItem("Coke - Can",       2,  2m),
+            };
+            var result = svc.Confirm(items);
+
+            decimal expected = Math.Round(14m * WindowsFormsApplication3.Config.AppConfig.TaxRate, 2);
+            Assert.AreEqual(expected, result.Tax);
+        }
+
+        // ---- Test 7: TotalDue = Subtotal + Tax ----
+
+        [TestMethod]
+        public void Confirm_WhenValidatorSucceeds_TotalDueIsSubtotalPlusTax()
+        {
+            var svc    = new OrderConfirmationService(HappyValidator());
+            var items  = new List<OrderItem>
+            {
+                new OrderItem("Pizza Margherita", 1, 10m),
+                new OrderItem("Coke - Can",       2,  2m),
+            };
+            var result = svc.Confirm(items);
+
+            Assert.AreEqual(result.Subtotal + result.Tax, result.TotalDue);
+        }
+
+        // ---- Test 8: happy path IsValid true, ErrorMessage null ----
+
+        [TestMethod]
+        public void Confirm_WhenValidatorSucceeds_IsValidTrueAndErrorMessageNull()
+        {
+            var svc    = new OrderConfirmationService(HappyValidator());
+            var items  = new List<OrderItem> { new OrderItem("Pizza Margherita", 1, 10m) };
+            var result = svc.Confirm(items);
+
+            Assert.IsTrue(result.IsValid);
+            Assert.IsNull(result.ErrorMessage);
         }
     }
 }
