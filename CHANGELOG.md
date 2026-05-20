@@ -9,6 +9,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.64.0] - 2026-05-21
+
+### Added
+- `OrderConfirmationService` + `IOrderConfirmationService` + `OrderConfirmationResult` (new `Services/IOrderConfirmationService.cs`, `Services/OrderConfirmationService.cs`)
+- `BuildOrderItemsFromListView(ListView)` private static helper in Form1 (replaces two inline ListView-read loops)
+- 9 pure unit tests in `OrderConfirmationServiceTests` (517 total)
+
+### Changed
+- `Form1.btnConfirmOrder_Click`: inline validation + subtotal/tax arithmetic replaced with `_confirmationService.Confirm(...)` call
+- `Form1.btnSubmitOrder_Click`: inline ListView-read loop replaced with `BuildOrderItemsFromListView(lvOrder)`
+- `Form1` internal constructor: accepts optional `IOrderConfirmationService confirmationService` parameter
+
+---
+
 ## [2.63.0] — 2026-05-19
 
 ### Refactored
