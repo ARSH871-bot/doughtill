@@ -24,6 +24,7 @@ namespace WindowsFormsApplication3
         private readonly ICartService             _cart;
         private readonly ISettingsRepository      _settings;
         private readonly bool _showReceiptDialogs;
+        private readonly IOrderConfirmationService _confirmationService;
 
         /// <summary>
         /// WinForms Designer constructor — uses default service implementations.
@@ -44,7 +45,7 @@ namespace WindowsFormsApplication3
         {
         }
 
-        internal Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings, bool showReceiptDialogs)
+        internal Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings, bool showReceiptDialogs, IOrderConfirmationService confirmationService = null)
         {
             _repo               = repo     ?? throw new ArgumentNullException("repo");
             _cart               = cart     ?? throw new ArgumentNullException("cart");
@@ -54,6 +55,7 @@ namespace WindowsFormsApplication3
             _validator     = new OrderValidator();
             _receiptWriter = new ReceiptWriter();
             _checkout      = new CheckoutWorkflowService(new PromoEngine(), _validator);
+            _confirmationService = confirmationService ?? new OrderConfirmationService(_validator);
             InitializeComponent();
         }
 
@@ -670,42 +672,19 @@ namespace WindowsFormsApplication3
             AddSideIfChecked(cbBBQDip, "BBQ Dip",            0m);
             AddSideIfChecked(cbSourCreamDip, "Sour Cream Dip",     0m);
 
-            // Validate the assembled order
-            var items = new List<OrderItem>();
-            foreach (ListViewItem lvi in lvOrder.Items)
-            {
-                decimal price;
-                decimal.TryParse(lvi.SubItems[2].Text, out price);
-                int qty;
-                int.TryParse(lvi.SubItems[1].Text, out qty);
-                items.Add(new OrderItem(lvi.Text, qty, price));
-            }
+            var confirmation = _confirmationService.Confirm(BuildOrderItemsFromListView(lvOrder));
 
-            var orderResult = _validator.ValidateOrder(items);
-            if (!orderResult.IsValid)
+            if (!confirmation.IsValid)
             {
                 lvOrder.Items.Clear();
-                MessageBox.Show(orderResult.ErrorMessage, "Order Error");
+                MessageBox.Show(confirmation.ErrorMessage, "Order Error");
                 return;
             }
 
-            // Compute totals using AppConfig tax rate
-            decimal subtotal = 0m;
-            foreach (ListViewItem lvi in lvOrder.Items)
-            {
-                decimal p;
-                decimal.TryParse(lvi.SubItems[2].Text, out p);
-                subtotal += p;
-            }
-
-            decimal tax      = Math.Round(subtotal * AppConfig.TaxRate, 2);
-            decimal totalDue = subtotal + tax;
-
-            txtSubtotal.Text = subtotal.ToString("C2", CurrencyCulture);
-            txtTax.Text      = tax.ToString("C2", CurrencyCulture);
-            txtTotalDue.Text = totalDue.ToString("C2", CurrencyCulture);
+            txtSubtotal.Text = confirmation.Subtotal.ToString("C2", CurrencyCulture);
+            txtTax.Text      = confirmation.Tax.ToString("C2", CurrencyCulture);
+            txtTotalDue.Text = confirmation.TotalDue.ToString("C2", CurrencyCulture);
             ResetValidatedPayment(clearAmountPaid: true, resetAmountDue: true);
-
             UpdateStatusBar();
             tabControl1.SelectTab("tabPage2");
         }
@@ -829,14 +808,7 @@ namespace WindowsFormsApplication3
         private void btnSubmitOrder_Click(object sender, EventArgs e)
         {
             // Read items from the order list view
-            var items = new List<OrderItem>();
-            foreach (ListViewItem lvi in lvOrder.Items)
-            {
-                decimal price; decimal.TryParse(lvi.SubItems[2].Text, out price);
-                int qty;       int.TryParse(lvi.SubItems[1].Text, out qty);
-                decimal unitPrice = price / Math.Max(qty, 1);
-                items.Add(new OrderItem(lvi.Text, qty, unitPrice));
-            }
+            var items = BuildOrderItemsFromListView(lvOrder);
 
             var order = _checkout.AssembleOrder(
                 BuildCustomer(),
@@ -1267,6 +1239,19 @@ namespace WindowsFormsApplication3
 
         private static decimal ParseCurrencyOrZero(string text)
             => CheckoutWorkflowService.ParseCurrencyOrZero(text);
+
+        private static List<OrderItem> BuildOrderItemsFromListView(ListView listView)
+        {
+            var items = new List<OrderItem>();
+            foreach (ListViewItem lvi in listView.Items)
+            {
+                decimal lineTotal; decimal.TryParse(lvi.SubItems[2].Text, out lineTotal);
+                int     qty;       int.TryParse(lvi.SubItems[1].Text, out qty);
+                decimal unitPrice = lineTotal / Math.Max(qty, 1);
+                items.Add(new OrderItem(lvi.Text, qty, unitPrice));
+            }
+            return items;
+        }
 
         private void ResetPizzaAndToppings()
         {
