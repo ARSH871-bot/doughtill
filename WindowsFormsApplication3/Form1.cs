@@ -25,6 +25,7 @@ namespace WindowsFormsApplication3
         private readonly ISettingsRepository      _settings;
         private readonly bool _showReceiptDialogs;
         private readonly IOrderConfirmationService _confirmationService;
+        private readonly ILiveTotalService _liveTotalService;
 
         /// <summary>
         /// WinForms Designer constructor — uses default service implementations.
@@ -45,7 +46,7 @@ namespace WindowsFormsApplication3
         {
         }
 
-        internal Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings, bool showReceiptDialogs, IOrderConfirmationService confirmationService = null)
+        internal Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings, bool showReceiptDialogs, IOrderConfirmationService confirmationService = null, ILiveTotalService liveTotalService = null)
         {
             _repo               = repo     ?? throw new ArgumentNullException("repo");
             _cart               = cart     ?? throw new ArgumentNullException("cart");
@@ -56,6 +57,7 @@ namespace WindowsFormsApplication3
             _receiptWriter = new ReceiptWriter();
             _checkout      = new CheckoutWorkflowService(new PromoEngine(), _validator);
             _confirmationService = confirmationService ?? new OrderConfirmationService(_validator);
+            _liveTotalService    = liveTotalService    ?? new LiveTotalService();
             InitializeComponent();
         }
 
@@ -1034,63 +1036,76 @@ namespace WindowsFormsApplication3
         {
             if (_liveTotalLabel == null) return;
 
-            decimal running = 0m;
-
-            // Staged pizzas already confirmed
+            decimal stagedSubtotal = 0m;
             foreach (var staged in _stagedPizzas)
             {
-                decimal p;
-                decimal.TryParse(staged.SubItems[2].Text, out p);
-                running += p;
+                decimal p; decimal.TryParse(staged.SubItems[2].Text, out p);
+                stagedSubtotal += p;
             }
 
-            // Current pizza configuration
+            decimal currentPizzaSubtotal = 0m;
             PizzaSize? size  = null;
             CrustType? crust = null;
-            if (rbSizeSmall.Checked)      size  = PizzaSize.Small;
+            if (rbSizeSmall.Checked)           size  = PizzaSize.Small;
             else if (rbSizeMedium.Checked)     size  = PizzaSize.Medium;
             else if (rbSizeLarge.Checked)      size  = PizzaSize.Large;
             else if (rbSizeExtraLarge.Checked) size  = PizzaSize.ExtraLarge;
-            if (rbCrustNormal.Checked)    crust = CrustType.Normal;
+            if (rbCrustNormal.Checked)         crust = CrustType.Normal;
             else if (rbCrustCheesy.Checked)    crust = CrustType.Cheesy;
             else if (rbCrustSausage.Checked)   crust = CrustType.Sausage;
-
             if (size.HasValue && crust.HasValue)
             {
                 var toppings = CollectSelectedToppingNames();
                 var items    = _cart.BuildPizzaItems(size.Value, crust.Value, (int)nudPizzaQty.Value, toppings);
-                running += _cart.CalculateSubtotal(items);
+                currentPizzaSubtotal = _cart.CalculateSubtotal(items);
             }
 
-            // Drinks
             decimal drinkCanPrice = _cart.GetDrinkCanPrice();
-            decimal waterPrice = _cart.GetWaterPrice();
-            decimal sidePrice = _cart.GetSidePrice();
+            decimal waterPrice    = _cart.GetWaterPrice();
+            decimal sidePrice     = _cart.GetSidePrice();
 
-            running += DrinkRunning(cbCoke,      txtQtyCoke,      drinkCanPrice);
-            running += DrinkRunning(cbDietCoke,  txtQtyDietCoke,  drinkCanPrice);
-            running += DrinkRunning(cbIcedTea,   txtQtyIcedTea,   drinkCanPrice);
-            running += DrinkRunning(cbGingerAle, txtQtyGingerAle, drinkCanPrice);
-            running += DrinkRunning(cbSprite,    txtQtySprite,    drinkCanPrice);
-            running += DrinkRunning(cbRootBeer,  txtQtyRootBeer,  drinkCanPrice);
-            running += DrinkRunning(cbWater,     txtQtyWater,     waterPrice);
+            var drinks = new List<LiveDrinkInput>();
+            AddDrinkIfValid(drinks, BuildDrinkInput(cbCoke,      txtQtyCoke,      drinkCanPrice));
+            AddDrinkIfValid(drinks, BuildDrinkInput(cbDietCoke,  txtQtyDietCoke,  drinkCanPrice));
+            AddDrinkIfValid(drinks, BuildDrinkInput(cbIcedTea,   txtQtyIcedTea,   drinkCanPrice));
+            AddDrinkIfValid(drinks, BuildDrinkInput(cbGingerAle, txtQtyGingerAle, drinkCanPrice));
+            AddDrinkIfValid(drinks, BuildDrinkInput(cbSprite,    txtQtySprite,    drinkCanPrice));
+            AddDrinkIfValid(drinks, BuildDrinkInput(cbRootBeer,  txtQtyRootBeer,  drinkCanPrice));
+            AddDrinkIfValid(drinks, BuildDrinkInput(cbWater,     txtQtyWater,     waterPrice));
 
-            // Sides
-            if (cbChickenWings.Checked)    running += sidePrice;
-            if (cbPoutine.Checked)         running += sidePrice;
-            if (cbOnionRings.Checked)      running += sidePrice;
-            if (cbCheesyGarlicBread.Checked) running += sidePrice;
+            int sideCount = 0;
+            if (cbChickenWings.Checked)      sideCount++;
+            if (cbPoutine.Checked)           sideCount++;
+            if (cbOnionRings.Checked)        sideCount++;
+            if (cbCheesyGarlicBread.Checked) sideCount++;
 
-            decimal total = _cart.CalculateTotal(running);
-            _liveTotalLabel.Text = $"Live total (incl. GST):  {total:C2}";
-            _liveTotalLabel.ForeColor = total > 0 ? Color.DarkGreen : Color.Gray;
+            var inputs = new LiveTotalInputs
+            {
+                StagedSubtotal       = stagedSubtotal,
+                CurrentPizzaSubtotal = currentPizzaSubtotal,
+                Drinks               = drinks,
+                SideCount            = sideCount,
+                SideUnitPrice        = sidePrice,
+            };
+
+            var result = _liveTotalService.Calculate(inputs);
+            _liveTotalLabel.Text      = $"Live total (incl. GST):  {result.Total:C2}";
+            _liveTotalLabel.ForeColor = result.Total > 0 ? Color.DarkGreen : Color.Gray;
         }
 
-        private static decimal DrinkRunning(CheckBox cb, TextBox tb, decimal unitPrice)
+        private static LiveDrinkInput BuildDrinkInput(CheckBox cb, TextBox tb, decimal unitPrice)
         {
-            if (!cb.Checked) return 0m;
+            if (!cb.Checked) return null;
             int qty;
-            return int.TryParse(tb.Text, out qty) && qty > 0 ? qty * unitPrice : 0m;
+            return int.TryParse(tb.Text, out qty) && qty > 0
+                ? new LiveDrinkInput { Quantity = qty, UnitPrice = unitPrice }
+                : null;
+        }
+
+        private static void AddDrinkIfValid(List<LiveDrinkInput> drinks, LiveDrinkInput drink)
+        {
+            if (drink != null)
+                drinks.Add(drink);
         }
 
         private void UpdateStatusBar()
