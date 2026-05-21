@@ -323,4 +323,4 @@ Assert.AreEqual(14m + expectedTax,     result.Total);
 - Do not add `Co-Authored-By` trailers to commits.
 - `DrinkRunning` must be deleted, not kept alongside `BuildDrinkInput`.
 - `AddDrinkIfValid` must be a `private static void` helper, not an extension method.
-- The four $0 dip sides (Garlic Dip, BBQ Dip, Sour Cream Dip, and similar) are not in `RecalculateLiveTotal` and must not be added -- they contribute $0 and are excluded from the live-total path by the current design.
+- The $0 dip sides (Garlic Dip, BBQ Dip, Sour Cream Dip) are not in `RecalculateLiveTotal` and must not be added -- they contribute $0 and are excluded from the live-total path by the current design.
