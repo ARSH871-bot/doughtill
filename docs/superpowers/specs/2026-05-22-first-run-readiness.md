@@ -2,7 +2,7 @@
 
 **Date:** 2026-05-22
 **Target version:** v2.66.0
-**Status:** Draft -- awaiting review
+**Status:** Draft - awaiting review
 
 ---
 
@@ -13,38 +13,38 @@ Ship a trustworthy first-run experience:
 1. Fix confirmed encoding corruption that produces mojibake in compiled user-facing text.
 2. Update stale repo-truth documentation to the current verified release.
 3. Add an integrated first-run readiness test that pins the fresh-directory startup chain.
-4. Deliver a `FIRST-RUN.md` guide that answers the five questions a new user has in the first five minutes.
+4. Deliver a FIRST-RUN.md guide that answers the five questions a new user has in the first five minutes.
 
 ---
 
 ## Root Cause: Encoding Corruption
 
-**Confirmed:** The four affected `.cs` files are UTF-8 encoded **without BOM**:
+**Confirmed:** The four affected .cs files are UTF-8 encoded **without BOM**:
 
 | File | Non-ASCII bytes |
 |------|----------------|
-| `WindowsFormsApplication3/Program.cs` | 282 |
-| `WindowsFormsApplication3/Config/AppConfig.cs` | 1088 |
-| `WindowsFormsApplication3/Forms/SettingsForm.cs` | 1665 |
-| `WindowsFormsApplication3/OrderHistoryForm.cs` | 2289 |
+| WindowsFormsApplication3/Program.cs | 282 |
+| WindowsFormsApplication3/Config/AppConfig.cs | 1088 |
+| WindowsFormsApplication3/Forms/SettingsForm.cs | 1665 |
+| WindowsFormsApplication3/OrderHistoryForm.cs | 2289 |
 
-The .NET Framework `csc.exe` compiler reads UTF-8-without-BOM source files using the system default code page (Windows-1252 on English Windows). Non-ASCII characters in **string literals** are compiled as the Windows-1252 misinterpretation of their UTF-8 bytes, producing mojibake in the running binary.
+The .NET Framework csc.exe compiler reads UTF-8-without-BOM source files using the system default code page (Windows-1252 on English Windows). Non-ASCII characters in **string literals** compile as the Windows-1252 misinterpretation of their UTF-8 bytes, producing mojibake in the running binary.
 
-Comments are not compiled into the binary and do not affect runtime behavior. However, the same files contain `//` comment decorators using box-drawing characters (`--`, `──`) that appear as mojibake when the source is read with a Windows-1252 tool. These are cleaned up in the same commits for consistency.
+Comments are not compiled into the binary and do not affect runtime behavior. However, the same files contain comment decorators using box-drawing characters that appear as mojibake when source is read with a Windows-1252 tool. These are cleaned up in the same commits for consistency.
 
 ---
 
 ## Encoding Fix Rules
 
-| Category | Original | Replacement | Rationale |
-|----------|----------|-------------|-----------|
-| Dialog title separator | em dash `—` (U+2014) | ` - ` (ASCII space-dash-space) | Avoids encoding dependency; cosmetically equivalent |
-| Sort arrow ascending | `▲` (U+25B2) | `^` (ASCII) | Visually clear; no encoding dependency |
-| Sort arrow descending | `▼` (U+25BC) | `v` (ASCII) | Visually clear; no encoding dependency |
-| NZ region ū | `ū` (U+016B) | `ū` (C# Unicode escape) | Encoding-independent; preserves correct Maori place name |
-| Comment box-drawing | `──` / `─` (U+2500) | `--` / `-` (ASCII) | Source readability; only in files already being modified |
-| PowerShell scripts | n/a | no changes | Already ASCII; constraint preserved |
-| YAML files | n/a | no changes | Already ASCII; constraint preserved |
+| Category | Character | Replacement |
+|----------|-----------|-------------|
+| Dialog title separator | em dash U+2014 | ` - ` (ASCII space-dash-space) |
+| Sort arrow ascending | U+25B2 | `^` (caret, ASCII) |
+| Sort arrow descending | U+25BC | `v` (lowercase v, ASCII) |
+| NZ region macron | u in Manawatu-Whanganui (U+016B) | C# Unicode escape (see Task 2) |
+| Comment box-drawing | U+2500 and variants | `--` or `-` (ASCII dashes) |
+| PowerShell scripts | n/a | no changes - already ASCII, constraint preserved |
+| YAML files | n/a | no changes - already ASCII, constraint preserved |
 
 ---
 
@@ -57,13 +57,33 @@ Comments are not compiled into the binary and do not affect runtime behavior. Ho
 - `CLAUDE.md` -- references v2.63.0 / 508 tests
 - `PROJECT_HANDOFF.md` -- behind on current verified state
 
-**Changes:**
-- `README.md` line 4: `version-2.62.0` → `version-2.65.0`
-- `README.md` line 5: `tests-498%20passing` → `tests-526%20passing`
-- `CLAUDE.md` "Current Verified Handoff" section: update version to v2.65.0, test count to 526, CI run to 26267480166/26267480996, coverage 96.9%
-- `CLAUDE.md` validation commands: update expected count from `508` to `526`
-- `PROJECT_HANDOFF.md`: update to current verified release state (v2.65.0, 526 tests, CI run references above)
-- Clean any em dashes or non-ASCII in these docs while editing them (replace `—` with ` - `)
+**Changes to README.md:**
+```
+line 4:  version-2.62.0  ->  version-2.65.0
+line 5:  tests-498%20passing  ->  tests-526%20passing
+```
+
+**Changes to CLAUDE.md** -- "Current Verified Handoff" section:
+```
+version:   v2.65.0
+tests:     526/526
+coverage:  96.9%
+build run: 26267480166
+release run: 26267480996
+```
+Update the validation command expected count from 508 to 526.
+Replace any em dash or non-ASCII characters while editing.
+
+**Changes to PROJECT_HANDOFF.md** -- update to current verified state:
+```
+version:   v2.65.0
+tests:     526/526
+CI build/test run: 26267480166 (passed)
+CI release run:    26267480996 (passed, ZIP + sha256 published)
+release URL: https://github.com/ARSH871-bot/pizza-ordering-system/releases/tag/v2.65.0
+commit: 0ba8cd44a4aef93927cff1cb6bcef4a300364877
+```
+Replace any em dash or non-ASCII characters while editing.
 
 No code changes, no test changes. Test count stays at 526.
 
@@ -77,42 +97,54 @@ No code changes, no test changes. Test count stays at 526.
 - `WindowsFormsApplication3/OrderHistoryForm.cs`
 - `WindowsFormsApplication3/Config/AppConfig.cs`
 
-**Exact changes:**
+**Before editing each file:** search for any tests in `PizzaExpress.Tests/` that assert on the
+current string values. Run `grep` for `Pizza Express`, sort arrows, and `Manawat` in the test
+project and update those assertions to match the new strings before or alongside the source change.
 
-`Program.cs` line 66:
-```csharp
-// Before:
-"Pizza Express — Unexpected Error",
-// After:
-"Pizza Express - Unexpected Error",
+---
+
+**Program.cs line 66** -- dialog title for crash handler:
+
+Change the string argument to `MessageBox.Show` from:
 ```
-
-`SettingsForm.cs` line 49:
+"Pizza Express [em dash] Unexpected Error"
+```
+to:
 ```csharp
-// Before:
-Text = "Pizza Express — Settings";
-// After:
+"Pizza Express - Unexpected Error"
+```
+(Replace the em dash character U+2014 with ` - `, ASCII space-dash-space.)
+
+---
+
+**SettingsForm.cs line 49** -- form title in constructor:
+
+Change:
+```csharp
+Text = "Pizza Express - Settings";
+```
+(Replace the em dash character U+2014 in the current source with ` - `, ASCII space-dash-space.)
+
+The result:
+```csharp
 Text = "Pizza Express - Settings";
 ```
 
-`OrderHistoryForm.cs` line 210 (column header initial value):
+---
+
+**OrderHistoryForm.cs** -- column header and sort arrows:
+
+Line 210 (initial column header):
 ```csharp
-// Before:
-_listView.Columns.Add("Date / Time ▼",  150);
+// Before (triangle U+25BC in initial header):
+_listView.Columns.Add("Date / Time [down triangle]",  150);
+
 // After:
 _listView.Columns.Add("Date / Time v",  150);
 ```
 
-`OrderHistoryForm.cs` lines 298-301 (sort arrow replace/append):
+Lines 298-301 (sort arrow replace/append):
 ```csharp
-// Before:
-string baseName = _listView.Columns[i].Text
-    .Replace(" ▲", string.Empty)
-    .Replace(" ▼", string.Empty);
-_listView.Columns[i].Text = i == _sortColumn
-    ? baseName + (_sortAscending ? " ▲" : " ▼")
-    : baseName;
-
 // After:
 string baseName = _listView.Columns[i].Text
     .Replace(" ^", string.Empty)
@@ -121,20 +153,53 @@ _listView.Columns[i].Text = i == _sortColumn
     ? baseName + (_sortAscending ? " ^" : " v")
     : baseName;
 ```
+(Replace triangle characters U+25B2/U+25BC with `^` and `v` in both the strip-and-append
+logic and the initial header value above.)
 
-`AppConfig.cs` line 49 -- replace the `ū` character (U+016B) with the C# Unicode escape sequence. The escape is a literal backslash followed by u016B: `\` + `u016B`.
+---
 
-The resulting string in the source file must read:
+**AppConfig.cs line 49** -- NZ region list:
+
+The current source contains `"Manawatu-Whanganui"` where the u has a macron (U+016B).
+Without BOM, the compiler reads this as mojibake.
+
+The fix uses a C# Unicode escape, which is encoding-independent. Replace the u-with-macron
+character (U+016B) in the source file with the six ASCII characters that form the C# escape:
+backslash, lowercase-u, 0, 1, 6, B -- written immediately after "Manawat" with no spaces.
+
+In the source file the string literal must read:
+
 ```
-"Manawatū-Whanganui",
+"Manawatu-Whanganui"
 ```
-where `ū` is six ASCII characters (backslash, u, 0, 1, 6, B), not the Unicode character. This makes the NZ region name encoding-independent: the compiler reads the escape regardless of file code page.
 
-**Comment decorators in the same four files:** Replace all `// ──` and `// ─` occurrences with `// --` and `// -` respectively while these files are open. No other files.
+where the u is the escape sequence written as: backslash, lowercase u, zero, one, six,
+uppercase B -- in sequence with no spaces -- giving the six ASCII characters that form the
+C# escape. Either form is acceptable; the concatenation form is easier to verify in the spec
+since it avoids any encoding ambiguity.
 
-**Test impact:** Existing tests that assert on sort arrow characters or dialog title strings must be updated to match. Search for `▲`, `▼`, `—`, `Manawat` in `PizzaExpress.Tests/` before committing.
+---
 
-Run 526 tests after each file change. Expect 526/526 throughout -- this is a pure string-content change with no logic change.
+**Comment decorators in the same four files:**
+
+While these files are open for the string fixes above, also replace all occurrences of the
+box-drawing comment decorators. The pattern is:
+
+```
+// -- (using U+2500 box-drawing characters)
+```
+
+Replace with plain ASCII:
+
+```
+// -- (using ASCII dashes)
+```
+
+Do not modify comment decorators in files not already being changed for string-literal reasons.
+
+---
+
+**Test count after Task 2:** 526/526. This is a pure string-content change with no logic change.
 
 ---
 
@@ -143,7 +208,8 @@ Run 526 tests after each file change. Expect 526/526 throughout -- this is a pur
 **File:**
 - Create: `PizzaExpress.Tests/Tests/StartupReadinessTests.cs`
 
-**What it pins:** The full pre-UI startup chain against a fresh directory with no database. This is the contract the codebase makes to a first-time user: "run from any directory, get a working app."
+**What it pins:** The full pre-UI startup chain against a fresh directory with no database.
+This is the contract the codebase makes to a first-time user.
 
 ```csharp
 using System;
@@ -195,9 +261,10 @@ namespace PizzaExpress.Tests.Tests
 }
 ```
 
-**Class attributes:** `[TestClass]` only. No `[DoNotParallelize]` -- no WinForms, no STA, pure infrastructure.
+**Class attributes:** `[TestClass]` only. No `[DoNotParallelize]` -- no WinForms, no STA,
+pure infrastructure test.
 
-**Test count after this task:** 527 (526 + 1).
+**Test count after Task 3:** 527 (526 + 1).
 
 ---
 
@@ -205,11 +272,15 @@ namespace PizzaExpress.Tests.Tests
 
 **Files:**
 - Create: `FIRST-RUN.md` (repo root)
-- Modify: `scripts/Package-PortableRelease.ps1` (add one reference line to PORTABLE-README content)
+- Modify: `scripts/Package-PortableRelease.ps1` (add one reference line in PORTABLE-README content)
 
-**`FIRST-RUN.md` structure and content:**
+**FIRST-RUN.md must be ASCII-only throughout** (straight apostrophes, no curly quotes, no
+em dashes, no Unicode). The portable README script is a .ps1 file -- the ASCII constraint
+on PowerShell scripts applies; the generated README must also stay ASCII.
 
-```markdown
+**FIRST-RUN.md content:**
+
+```
 # Pizza Express - First Run Guide
 
 ## Before You Launch
@@ -220,7 +291,7 @@ Pizza Express runs on .NET Framework 4.8.
 
 - Windows 11: pre-installed. No action needed.
 - Windows 10: open Settings > Apps > Optional Features.
-  If .NET Framework 4.8 does not appear, download it free from:
+  If .NET Framework 4.8 does not appear, download it free from
   https://dotnet.microsoft.com/download/dotnet-framework/net48
 
 To check: open PowerShell and run:
@@ -228,104 +299,108 @@ To check: open PowerShell and run:
 
 A value of 528040 or higher means 4.8 is installed.
 
+
 ## Launching for the First Time
 
 1. Extract the ZIP to any folder (Desktop, Documents, etc.).
-2. Double-click `WindowsFormsApplication3.exe`.
+2. Double-click WindowsFormsApplication3.exe.
 3. No installer or admin rights required.
 
 On first launch the app automatically:
-- Creates a local database at `%APPDATA%\PizzaExpress\orders.db`
+- Creates a local database at %APPDATA%\PizzaExpress\orders.db
 - Seeds default menu prices (can be changed in Settings)
-- Runs an initial daily backup (see below)
+- Runs an initial daily backup (see Automatic Backups below)
 
 Nothing is stored inside the application folder.
+
 
 ## Where Your Data Lives
 
 All persistent data is stored in:
 
-    %APPDATA%\PizzaExpress\
+  %APPDATA%\PizzaExpress\
 
-| Path | Contents |
-|------|----------|
-| `orders.db` | All orders, settings, and menu prices |
-| `Logs\` | Crash logs (written only on error) |
-| `Backups\` | Daily automatic backups (last 7 kept) |
+  orders.db     All orders, settings, and menu prices
+  Logs\         Crash logs (written only on error)
+  Backups\      Daily automatic backups (last 7 kept)
 
-To open this folder: press Win+R, type `%APPDATA%\PizzaExpress`, press Enter.
+To open this folder: press Win+R, type %APPDATA%\PizzaExpress, press Enter.
+
 
 ## Default Settings
 
-On a fresh install, defaults are:
+On a fresh install the following defaults are active:
 
-| Setting | Default value |
-|---------|--------------|
-| Small pizza | $4.00 |
-| Medium pizza | $7.00 |
-| Large pizza | $10.00 |
-| Extra Large pizza | $13.00 |
-| Topping | $0.75 |
-| Canned drink | $1.45 |
-| Water | $1.25 |
-| Side | $3.00 |
-| Delivery estimate | 30 minutes |
-| Staff PIN | Not configured (no login required) |
+  Small pizza       $4.00
+  Medium pizza      $7.00
+  Large pizza       $10.00
+  Extra Large pizza $13.00
+  Topping           $0.75
+  Canned drink      $1.45
+  Water             $1.25
+  Side              $3.00
+  Delivery estimate 30 minutes
+  Staff PIN         Not configured (no login required)
 
 Change any price in Settings (menu bar > Settings).
+
 
 ## Staff PIN (Optional)
 
 By default no PIN is configured and the app launches directly to the order screen.
 
 To enable PIN protection: open Settings, scroll to Staff PIN, enter a 4-12 digit PIN,
-and click Save. From the next launch, a PIN prompt will appear before the order screen.
+and click Save. From the next launch, a PIN prompt appears before the order screen.
 
 To remove the PIN: open Settings, clear the Staff PIN field, and click Save.
+
 
 ## Automatic Backups
 
 The app creates one backup per day and keeps the last 7. Backups are stored at:
 
-    %APPDATA%\PizzaExpress\Backups\
+  %APPDATA%\PizzaExpress\Backups\
 
 To view or restore from a backup: open Settings > View Auto-Backups or Restore from Backup.
 
+
 ## Recovering from a Problem
 
-**App does not start:**
+App does not start:
 - Confirm .NET Framework 4.8 is installed (see above).
-- Check `%APPDATA%\PizzaExpress\Logs\` for a crash log.
+- Check %APPDATA%\PizzaExpress\Logs\ for a crash log.
 
-**Settings or prices look wrong:**
-- Open Settings and verify values. Prices can be reset to defaults by clearing the
-  field and saving (the app will use built-in defaults if the stored value is missing).
+Settings or prices look wrong:
+- Open Settings and verify values. Prices can be reset by clearing the field and saving;
+  the app will use built-in defaults if the stored value is missing.
 
-**Orders missing after moving the EXE:**
-- The database is in `%APPDATA%\PizzaExpress\orders.db`, not next to the EXE.
+Orders missing after moving the EXE:
+- The database is in %APPDATA%\PizzaExpress\orders.db, not next to the EXE.
   Copy the EXE to the new location; your data stays where it is.
 
-**Need to move data to a new machine:**
-- Copy `%APPDATA%\PizzaExpress\orders.db` to the same path on the new machine.
+Need to move data to a new machine:
+- Copy %APPDATA%\PizzaExpress\orders.db to the same path on the new machine.
   The app will pick it up automatically on the next launch.
 ```
 
-**`Package-PortableRelease.ps1` change:**
+**Package-PortableRelease.ps1 change:**
 
-In the `$portableReadme` here-string (after the "Local data" block and before "Verifying this download"), add one line:
+In the `$portableReadme` here-string, after the "Local data" block and before
+"Verifying this download", add one plain-ASCII line:
 
 ```
-First-run guide : See FIRST-RUN.md in this repository or the GitHub releases page.
+First-run guide : See FIRST-RUN.md in the GitHub repository for setup and recovery steps.
 ```
 
-The full PORTABLE-README content must stay ASCII (the script is a `.ps1` file -- constraint preserved). No Unicode characters in the script or in the README it generates.
+The complete PORTABLE-README.txt content must remain ASCII. No Unicode characters in the
+script or in the README it generates.
 
 ---
 
 ### Task 5: CHANGELOG entry, version bump, release validation, tag, push
 
 **Files:**
-- `WindowsFormsApplication3/Properties/AssemblyInfo.cs`: bump `2.65.0.0` to `2.66.0.0`
+- `WindowsFormsApplication3/Properties/AssemblyInfo.cs`: bump 2.65.0.0 to 2.66.0.0
 - `CHANGELOG.md`: add v2.66.0 entry (ASCII only)
 
 **CHANGELOG entry to prepend after the `# Changelog` header:**
@@ -336,8 +411,8 @@ The full PORTABLE-README content must stay ASCII (the script is a `.ps1` file --
 ### Fixed
 - Encoding corruption (mojibake) in compiled user-facing text caused by UTF-8-without-BOM
   source files being read as Windows-1252 by the .NET Framework compiler:
-  - Program.cs: crash dialog title "Pizza Express - Unexpected Error" now renders correctly
-  - SettingsForm.cs: settings window title "Pizza Express - Settings" now renders correctly
+  - Program.cs: crash dialog title now renders as "Pizza Express - Unexpected Error"
+  - SettingsForm.cs: settings window title now renders as "Pizza Express - Settings"
   - OrderHistoryForm.cs: sort arrows now render as ^ / v instead of corrupted sequences
   - AppConfig.cs: Manawatu-Whanganui region name now renders correctly via C# Unicode escape
 
@@ -346,24 +421,31 @@ The full PORTABLE-README content must stay ASCII (the script is a `.ps1` file --
   defaults, PIN setup, auto-backup, and recovery steps
 - StartupReadinessTests: integrated test pinning the fresh-directory startup chain
   (DatabaseMigrator -> settings seed -> CartService defaults -> PIN bypass -> auto-backup)
-  (527 total tests)
+  527 total tests
 - Portable README now references FIRST-RUN.md
 
 ### Changed
 - README, CLAUDE.md, PROJECT_HANDOFF.md updated to v2.65.0 / 526 tests / 96.9% coverage
-- CHANGELOG em dashes replaced with ASCII dashes
 ```
 
-**Validation sequence (same as v2.65.0):**
+**Validation sequence:**
 
 ```powershell
-.\scripts\Run-Tests.ps1 -Configuration Debug                           # expect 527/527
+.\scripts\Run-Tests.ps1 -Configuration Debug
+# expect 527/527
+
 dotnet build WindowsFormsApplication3.sln --configuration Release --no-restore -v minimal
-.\scripts\Run-Tests.ps1 -Configuration Release                         # expect 527/527
+.\scripts\Run-Tests.ps1 -Configuration Release
+# expect 527/527
+
 .\scripts\Run-Tests.ps1 -Configuration Debug -ResultsDirectory ".\TestResults" -LogFileName "results.trx" -CollectCoverage -CoverageOutput ".\TestResults\coverage.xml"
 .\scripts\Check-Coverage.ps1 -CoverageXml ".\TestResults\coverage.xml" -PackageFilter "WindowsFormsApplication3" -MinLineRate 0.75
+# expect gate pass (threshold 75%)
+
 .\scripts\Package-PortableRelease.ps1 -Configuration Release
 .\scripts\Test-PortablePackage.ps1 -PackagePath .\artifacts\PizzaExpress-*-portable.zip
+# expect smoke pass
+
 git add ...
 git commit -m "v2.66.0: fix encoding corruption, add FIRST-RUN.md, startup readiness test"
 git tag v2.66.0
@@ -376,28 +458,28 @@ git push origin master && git push origin v2.66.0
 
 | Action | File | Task |
 |--------|------|------|
-| Modify | `README.md` | 1 |
-| Modify | `CLAUDE.md` | 1 |
-| Modify | `PROJECT_HANDOFF.md` | 1 |
-| Modify | `WindowsFormsApplication3/Program.cs` | 2 |
-| Modify | `WindowsFormsApplication3/Forms/SettingsForm.cs` | 2 |
-| Modify | `WindowsFormsApplication3/OrderHistoryForm.cs` | 2 |
-| Modify | `WindowsFormsApplication3/Config/AppConfig.cs` | 2 |
-| Create | `PizzaExpress.Tests/Tests/StartupReadinessTests.cs` | 3 |
-| Create | `FIRST-RUN.md` | 4 |
-| Modify | `scripts/Package-PortableRelease.ps1` | 4 |
-| Modify | `WindowsFormsApplication3/Properties/AssemblyInfo.cs` | 5 |
-| Modify | `CHANGELOG.md` | 5 |
+| Modify | README.md | 1 |
+| Modify | CLAUDE.md | 1 |
+| Modify | PROJECT_HANDOFF.md | 1 |
+| Modify | WindowsFormsApplication3/Program.cs | 2 |
+| Modify | WindowsFormsApplication3/Forms/SettingsForm.cs | 2 |
+| Modify | WindowsFormsApplication3/OrderHistoryForm.cs | 2 |
+| Modify | WindowsFormsApplication3/Config/AppConfig.cs | 2 |
+| Create | PizzaExpress.Tests/Tests/StartupReadinessTests.cs | 3 |
+| Create | FIRST-RUN.md | 4 |
+| Modify | scripts/Package-PortableRelease.ps1 | 4 |
+| Modify | WindowsFormsApplication3/Properties/AssemblyInfo.cs | 5 |
+| Modify | CHANGELOG.md | 5 |
 
 ---
 
 ## Non-Goals and Guardrails
 
-- Do not add UTF-8 BOM to source files -- the targeted ASCII/escape approach is safer and does not require touching every file.
+- Do not add UTF-8 BOM to source files -- the targeted ASCII/escape approach is safer.
 - Do not fix comment decorators in files not already being modified for string-literal reasons.
-- Do not add non-ASCII characters to PowerShell scripts or YAML files (existing constraint preserved).
+- Do not add non-ASCII characters to PowerShell scripts or YAML files.
 - Do not create an installer in this version -- portable ZIP is the stable baseline.
 - Do not add Co-Authored-By trailers to commits.
-- `FIRST-RUN.md` must use only ASCII characters (no Unicode, no curly quotes, no em dashes).
-- The PORTABLE-README addition must be a single plain-ASCII line in the PowerShell here-string.
-- Test count: 526 after Tasks 1-2, 527 after Task 3 onwards.
+- FIRST-RUN.md must be ASCII-only throughout (straight apostrophes, no Unicode).
+- The PORTABLE-README addition must be a single plain-ASCII line in the here-string.
+- Test count: 526 after Tasks 1-2, 527 from Task 3 onwards.
