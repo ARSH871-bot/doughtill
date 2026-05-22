@@ -9,6 +9,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.65.0] - 2026-05-21
+
+### Added
+- LiveTotalService + ILiveTotalService + LiveTotalInputs + LiveDrinkInput + LiveTotalResult (new Services/ILiveTotalService.cs, Services/LiveTotalService.cs)
+- 9 pure unit tests in LiveTotalServiceTests (526 total)
+
+### Changed
+- Form1.RecalculateLiveTotal: inline accumulation and GST replaced with _liveTotalService.Calculate(inputs) call
+- Form1: DrinkRunning private static helper replaced by BuildDrinkInput (returns LiveDrinkInput or null) and AddDrinkIfValid (null-safe list append)
+- Form1 internal constructor: accepts optional ILiveTotalService liveTotalService parameter
+
+---
+
 ## [v2.64.0] - 2026-05-21
 
 ### Added
