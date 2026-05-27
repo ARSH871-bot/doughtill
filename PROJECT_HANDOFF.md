@@ -25,20 +25,20 @@ If these disagree, trust fresh code/test/workflow evidence first, then update th
 
 ## Latest Verified State
 
-Verified on 2026-05-22 from this workspace.
+Verified on 2026-05-27 from this workspace.
 
-- Current `master` / `origin/master`: `v2.65.0` -- CI-verified green (run 26267480166).
-- Commit title: `v2.65.0: extract LiveTotalService; 9 new tests (526 total)`.
-- Previous CI-verified baseline: `v2.64.0`.
-- Pre-push validation: Debug 526/526 passed, Release 526/526 passed, coverage gate passed, portable package smoke passed.
+- Current `master` / `origin/master`: `v2.66.0` -- CI-verified green (run 26490730454).
+- Commit title: `v2.66.0: fix encoding corruption, add FIRST-RUN.md, startup readiness test`.
+- Previous CI-verified baseline: `v2.65.0` (run 26267480166).
+- Pre-push validation: Debug 527/527 passed, Release 527/527 passed, coverage gate passed (96.9%), portable package smoke passed.
 - Coverage gate: passed (75% threshold, 96.9% actual on WindowsFormsApplication3 package per CI).
-- Release: https://github.com/ARSH871-bot/pizza-ordering-system/releases/tag/v2.65.0 (run 26267480996 green, ZIP + sha256 published).
+- Release: https://github.com/ARSH871-bot/pizza-ordering-system/releases/tag/v2.66.0 (run 26490739022 green, ZIP + sha256 published).
 - Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview, auto-generated Settings -- all untestable headlessly.
 
 ## Public Release State
 
-- Latest verified tag: `v2.65.0` CI green (run 26267480166). Verified baseline.
-- Commit: 0ba8cd44a4aef93927cff1cb6bcef4a300364877
+- Latest verified tag: `v2.66.0` CI green (run 26490730454). Verified baseline.
+- Commit: 44a9a920b0e3d4e9adb65c7b5213c89f6d6d57e4
 
 ## Important Recent History
 
