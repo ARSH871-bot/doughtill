@@ -9,7 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [v2.66.0] - 2026-05-22
+## [v2.66.0] - 2026-05-27
 
 ### Fixed
 - Encoding corruption (mojibake) in compiled user-facing text caused by UTF-8-without-BOM
@@ -28,7 +28,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Portable README now references FIRST-RUN.md
 
 ### Changed
-- README, CLAUDE.md, PROJECT_HANDOFF.md updated to v2.65.0 / 526 tests / 96.9% coverage
+- README, CLAUDE.md, PROJECT_HANDOFF.md updated to v2.66.0 / 527 tests / 96.9% coverage
 
 ---
 
