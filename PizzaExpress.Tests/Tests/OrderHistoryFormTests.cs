@@ -207,7 +207,7 @@ namespace PizzaExpress.Tests.Tests
                         // Second click on column 0 — descending (SortOrders lambda runs again)
                         mi.Invoke(form, new object[] { listView, new ColumnClickEventArgs(0) });
                         WinFormsTestHelper.PumpEvents();
-                        Assert.IsTrue(listView.Columns[0].Text.Contains("v"),
+                        Assert.IsTrue(listView.Columns[0].Text.Contains(" v"),
                             "Column 0 header should show descending arrow after second click.");
                     }
                 }
