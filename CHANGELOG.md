@@ -9,6 +9,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.66.0] - 2026-05-22
+
+### Fixed
+- Encoding corruption (mojibake) in compiled user-facing text caused by UTF-8-without-BOM
+  source files being read as Windows-1252 by the .NET Framework compiler:
+  - Program.cs: crash dialog title now renders as "Pizza Express - Unexpected Error"
+  - SettingsForm.cs: settings window title now renders as "Pizza Express - Settings"
+  - OrderHistoryForm.cs: sort arrows now render as ^ / v instead of corrupted sequences
+  - AppConfig.cs: Manawatu-Whanganui region name now renders correctly via C# Unicode escape
+
+### Added
+- FIRST-RUN.md: end-user first-launch guide covering .NET 4.8 requirement, data paths,
+  defaults, PIN setup, auto-backup, and recovery steps
+- StartupReadinessTests: integrated test pinning the fresh-directory startup chain
+  (DatabaseMigrator -> settings seed -> CartService defaults -> PIN bypass -> auto-backup)
+  527 total tests
+- Portable README now references FIRST-RUN.md
+
+### Changed
+- README, CLAUDE.md, PROJECT_HANDOFF.md updated to v2.65.0 / 526 tests / 96.9% coverage
+
+---
+
 ## [v2.65.0] - 2026-05-21
 
 ### Added
