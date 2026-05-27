@@ -25,20 +25,20 @@ If these disagree, trust fresh code/test/workflow evidence first, then update th
 
 ## Latest Verified State
 
-Verified on 2026-05-20 from this workspace.
+Verified on 2026-05-22 from this workspace.
 
-- Current `master` / `origin/master`: `v2.63.0` — CI-verified green (run 26158302385).
-- Commit title: `v2.63.0: extract ReceiptOptionsDialog from Form1; 10 new tests (508 total)`.
-- Previous CI-verified baseline: `v2.62.0` (CI green, run 26066333718).
-- Pre-push validation: Debug 508/508 passed, Release 508/508 passed, coverage gate passed, portable package smoke passed.
+- Current `master` / `origin/master`: `v2.65.0` -- CI-verified green (run 26267480166).
+- Commit title: `v2.65.0: extract LiveTotalService; 9 new tests (526 total)`.
+- Previous CI-verified baseline: `v2.64.0`.
+- Pre-push validation: Debug 526/526 passed, Release 526/526 passed, coverage gate passed, portable package smoke passed.
 - Coverage gate: passed (75% threshold, 96.9% actual on WindowsFormsApplication3 package per CI).
-- Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks (including new SaveReceiptText helper), print preview, auto-generated Settings — all untestable headlessly.
+- Release: https://github.com/ARSH871-bot/pizza-ordering-system/releases/tag/v2.65.0 (run 26267480996 green, ZIP + sha256 published).
+- Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview, auto-generated Settings -- all untestable headlessly.
 
 ## Public Release State
 
-- `v2.52.0` CI green (run 26030731842). New verified baseline.
-- `v2.53.0` tag and commits to be pushed to `origin/master`.
-- Next task: verify CI green for `v2.53.0`, then continue coverage improvements.
+- Latest verified tag: `v2.65.0` CI green (run 26267480166). Verified baseline.
+- Commit: 0ba8cd44a4aef93927cff1cb6bcef4a300364877
 
 ## Important Recent History
 
