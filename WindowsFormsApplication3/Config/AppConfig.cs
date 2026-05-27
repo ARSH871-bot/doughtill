@@ -9,12 +9,12 @@ namespace WindowsFormsApplication3.Config
     /// </summary>
     public static class AppConfig
     {
-        // ── Tax ─────────────────────────────────────────────────────────────
+        // -- Tax --
         public const decimal TaxRate    = 0.15m;   // NZ GST
         public const string  TaxLabel   = "GST";
         public const string  CurrencyCode = "NZD";
 
-        // ── Pizza prices ─────────────────────────────────────────────────────
+        // -- Pizza prices --
         public static readonly IReadOnlyDictionary<PizzaSize, decimal> PizzaPrices =
             new Dictionary<PizzaSize, decimal>
             {
@@ -24,13 +24,13 @@ namespace WindowsFormsApplication3.Config
                 { PizzaSize.ExtraLarge, 13.00m },
             };
 
-        // ── Add-on prices ────────────────────────────────────────────────────
+        // -- Add-on prices --
         public const decimal ToppingPrice  = 0.75m;
         public const decimal DrinkCanPrice = 1.45m;
         public const decimal WaterPrice    = 1.25m;
         public const decimal SidePrice     = 3.00m;
 
-        // ── Promo codes (code → discount rate 0–1) ───────────────────────────
+        // -- Promo codes (code -> discount rate 0-1) --
         public static readonly IReadOnlyDictionary<string, decimal> PromoCodes =
             new Dictionary<string, decimal>
             {
@@ -39,19 +39,19 @@ namespace WindowsFormsApplication3.Config
                 { "FREESHIP", 1.00m },
             };
 
-        // ── Delivery estimate ────────────────────────────────────────────────
+        // -- Delivery estimate --
         public const int DeliveryMinutes = 30;
 
-        // ── NZ regions ───────────────────────────────────────────────────────
+        // -- NZ regions --
         public static readonly IReadOnlyList<string> NZRegions = new List<string>
         {
             "Auckland", "Bay of Plenty", "Canterbury", "Gisborne",
-            "Hawke's Bay", "Manawatū-Whanganui", "Marlborough", "Nelson",
+            "Hawke's Bay", "Manawat\u016B-Whanganui", "Marlborough", "Nelson",
             "Northland", "Otago", "Southland", "Taranaki",
             "Tasman", "Waikato", "Wellington", "West Coast",
         };
 
-        // ── Payment methods ──────────────────────────────────────────────────
+        // -- Payment methods --
         public static readonly IReadOnlyList<string> PaymentMethods = new List<string>
         {
             "Cash", "Credit Card", "Debit Card", "Promo Card",

@@ -13,7 +13,7 @@ namespace WindowsFormsApplication3
         [STAThread]
         static void Main()
         {
-            // ── Global exception handlers ──────────────────────────────────────
+            // -- Global exception handlers --
             Application.ThreadException += OnUnhandledUiException;
             AppDomain.CurrentDomain.UnhandledException += OnUnhandledDomainException;
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -21,13 +21,13 @@ namespace WindowsFormsApplication3
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            // ── Composition root ───────────────────────────────────────────────
-            // All services are wired here — Form1 receives them via constructor.
+            // -- Composition root --
+            // All services are wired here  -  Form1 receives them via constructor.
             // This is the only place in the codebase that calls 'new' on concrete
             // service implementations; everywhere else depends on interfaces.
             string dataDir = DefaultDataDirectory();
 
-            // 1. Run database migrations (idempotent — safe on every startup).
+            // 1. Run database migrations (idempotent  -  safe on every startup).
             DatabaseMigrator.Run(dataDir);
 
             // 2a. Rolling daily auto-backup (keeps last 7; no-op when DB absent).
@@ -44,7 +44,7 @@ namespace WindowsFormsApplication3
                 using (var login = new PinLoginForm(settings))
                 {
                     if (login.ShowDialog() != System.Windows.Forms.DialogResult.OK)
-                        return;   // user cancelled — exit cleanly
+                        return;   // user cancelled  -  exit cleanly
                 }
             }
 
@@ -63,7 +63,7 @@ namespace WindowsFormsApplication3
                 $"An unexpected error occurred and has been logged.\n\n" +
                 $"Error: {e.Exception.Message}\n\n" +
                 $"Crash log saved to:\n{CrashLogPath()}",
-                "Pizza Express — Unexpected Error",
+                "Pizza Express - Unexpected Error",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error);
         }
@@ -95,7 +95,7 @@ namespace WindowsFormsApplication3
             }
             catch
             {
-                // If we can't write a log, swallow silently — never throw inside an exception handler.
+                // If we can't write a log, swallow silently  -  never throw inside an exception handler.
             }
         }
 

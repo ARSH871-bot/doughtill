@@ -12,7 +12,7 @@ namespace WindowsFormsApplication3.Forms
     /// <summary>
     /// Admin form for editing application settings stored in the SQLite
     /// <c>Settings</c> table.  Changes take effect immediately for the next
-    /// order — no restart required.
+    /// order  -  no restart required.
     /// </summary>
     public class SettingsForm : Form
     {
@@ -25,7 +25,7 @@ namespace WindowsFormsApplication3.Forms
         private Button _btnCancel;
         private Label _lblHint;
 
-        // ── Design tokens (matches OrderHistoryForm dark theme) ───────────────
+        // -- Design tokens (matches OrderHistoryForm dark theme) --
         private static readonly Color ClrBackground  = Color.FromArgb(26,  26,  26);
         private static readonly Color ClrSurface     = Color.FromArgb(38,  38,  38);
         private static readonly Color ClrBrand       = Color.FromArgb(200, 60,   0);
@@ -42,11 +42,11 @@ namespace WindowsFormsApplication3.Forms
             LoadSettings();
         }
 
-        // ── UI construction ───────────────────────────────────────────────────
+        // -- UI construction --
 
         private void BuildUi()
         {
-            Text            = "Pizza Express — Settings";
+            Text            = "Pizza Express - Settings";
             Size            = new Size(560, 560);
             MinimumSize     = new Size(440, 420);
             StartPosition   = FormStartPosition.CenterParent;
@@ -56,7 +56,7 @@ namespace WindowsFormsApplication3.Forms
             ForeColor       = ClrTextPrimary;
             Font            = new Font("Segoe UI", 9.5f);
 
-            // ── Header bar ────────────────────────────────────────────────────
+            // -- Header bar --
             var header = new Panel
             {
                 Dock      = DockStyle.Top,
@@ -73,7 +73,7 @@ namespace WindowsFormsApplication3.Forms
             };
             header.Controls.Add(lblTitle);
 
-            // ── Hint label ────────────────────────────────────────────────────
+            // -- Hint label --
             _lblHint = new Label
             {
                 Dock      = DockStyle.Top,
@@ -86,7 +86,7 @@ namespace WindowsFormsApplication3.Forms
                 Padding   = new Padding(6, 0, 0, 0),
             };
 
-            // ── DataGridView ──────────────────────────────────────────────────
+            // -- DataGridView --
             _grid = new DataGridView
             {
                 Dock                    = DockStyle.Fill,
@@ -129,7 +129,7 @@ namespace WindowsFormsApplication3.Forms
             _grid.Columns.Add(colKey);
             _grid.Columns.Add(colVal);
 
-            // ── Grid visual style ─────────────────────────────────────────────
+            // -- Grid visual style --
             _grid.DefaultCellStyle = new DataGridViewCellStyle
             {
                 BackColor          = ClrBackground,
@@ -164,7 +164,7 @@ namespace WindowsFormsApplication3.Forms
                 _grid.Rows[e.RowIndex].Cells[1].Style.BackColor = Color.Empty;
             };
 
-            // ── Button bar ────────────────────────────────────────────────────
+            // -- Button bar --
             _btnSave = new Button
             {
                 Text   = "Save Changes",
@@ -195,12 +195,12 @@ namespace WindowsFormsApplication3.Forms
             btnPanel.Controls.Add(_btnCancel);
             btnPanel.Controls.Add(_btnSave);
 
-            // ── Backup / Restore panel ────────────────────────────────────────
-            var btnBackup = new Button { Text = "Backup DB…", Width = 110, Height = 30 };
+            // -- Backup / Restore panel --
+            var btnBackup = new Button { Text = "Backup DB...", Width = 110, Height = 30 };
             ApplyButtonStyle(btnBackup, Color.FromArgb(30, 100, 50), Color.White);
             btnBackup.Click += BtnBackup_Click;
 
-            var btnRestore = new Button { Text = "Restore DB…", Width = 110, Height = 30 };
+            var btnRestore = new Button { Text = "Restore DB...", Width = 110, Height = 30 };
             ApplyButtonStyle(btnRestore, Color.FromArgb(120, 60, 0), Color.White);
             btnRestore.Click += BtnRestore_Click;
 
@@ -232,7 +232,7 @@ namespace WindowsFormsApplication3.Forms
             backupPanel.Controls.Add(btnViewBackups);
             backupPanel.Controls.Add(lblBackupInfo);
 
-            // ── Layout order (dock fills work bottom-up for DockStyle.Fill) ───
+            // -- Layout order (dock fills work bottom-up for DockStyle.Fill) --
             Controls.Add(_grid);
             Controls.Add(_lblHint);
             Controls.Add(header);
@@ -243,7 +243,7 @@ namespace WindowsFormsApplication3.Forms
             Load += (s, e) => RefreshDbSizeLabel(lblBackupInfo);
         }
 
-        // ── Data ──────────────────────────────────────────────────────────────
+        // -- Data --
 
         private void LoadSettings()
         {
@@ -366,16 +366,16 @@ namespace WindowsFormsApplication3.Forms
             return true;
         }
 
-        // ── Helpers ───────────────────────────────────────────────────────────
+        // -- Helpers --
 
         internal static string FriendlyName(string key)
         {
             switch (key)
             {
-                case "PizzaPrice.Small":       return "Pizza Price — Small ($)";
-                case "PizzaPrice.Medium":      return "Pizza Price — Medium ($)";
-                case "PizzaPrice.Large":       return "Pizza Price — Large ($)";
-                case "PizzaPrice.ExtraLarge":  return "Pizza Price — Extra Large ($)";
+                case "PizzaPrice.Small":       return "Pizza Price - Small ($)";
+                case "PizzaPrice.Medium":      return "Pizza Price - Medium ($)";
+                case "PizzaPrice.Large":       return "Pizza Price - Large ($)";
+                case "PizzaPrice.ExtraLarge":  return "Pizza Price - Extra Large ($)";
                 case "ToppingPrice":           return "Topping Price ($)";
                 case "DrinkCanPrice":          return "Drink Can Price ($)";
                 case "WaterPrice":             return "Water Price ($)";
@@ -406,7 +406,7 @@ namespace WindowsFormsApplication3.Forms
             btn.UseVisualStyleBackColor   = false;
         }
 
-        // ── Backup / Restore handlers ─────────────────────────────────────────
+        // -- Backup / Restore handlers --
 
         private void BtnBackup_Click(object sender, EventArgs e)
         {
@@ -508,7 +508,7 @@ namespace WindowsFormsApplication3.Forms
         {
             if (_dataDirectory == null) return;
             long kb = DatabaseBackupService.GetDatabaseSizeKb(_dataDirectory);
-            lbl.Text = kb > 0 ? $"DB: {kb} KB" : "DB: —";
+            lbl.Text = kb > 0 ? $"DB: {kb} KB" : "DB: -";
         }
 
         private void ShowNoDataDir()

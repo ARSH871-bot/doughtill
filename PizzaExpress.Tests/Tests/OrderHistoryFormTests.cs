@@ -201,13 +201,13 @@ namespace PizzaExpress.Tests.Tests
                         // First click on column 0 — ascending (SortOrders lambda runs)
                         mi.Invoke(form, new object[] { listView, new ColumnClickEventArgs(0) });
                         WinFormsTestHelper.PumpEvents();
-                        Assert.IsTrue(listView.Columns[0].Text.Contains("▲"),
+                        Assert.IsTrue(listView.Columns[0].Text.Contains("^"),
                             "Column 0 header should show ascending arrow after first click.");
 
                         // Second click on column 0 — descending (SortOrders lambda runs again)
                         mi.Invoke(form, new object[] { listView, new ColumnClickEventArgs(0) });
                         WinFormsTestHelper.PumpEvents();
-                        Assert.IsTrue(listView.Columns[0].Text.Contains("▼"),
+                        Assert.IsTrue(listView.Columns[0].Text.Contains("v"),
                             "Column 0 header should show descending arrow after second click.");
                     }
                 }

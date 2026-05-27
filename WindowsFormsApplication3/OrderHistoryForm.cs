@@ -14,7 +14,7 @@ namespace WindowsFormsApplication3
     /// <summary>
     /// Displays all past orders loaded from the SQLite store.
     /// Supports live SQL-backed text search, date range filtering, column sorting, and CSV export.
-    /// Built entirely in code — no Designer file.
+    /// Built entirely in code  -  no Designer file.
     /// </summary>
     public class OrderHistoryForm : Form
     {
@@ -51,8 +51,8 @@ namespace WindowsFormsApplication3
             LoadOrders();
         }
 
-        // ── UI construction ───────────────────────────────────────────────────
-        // ── Design tokens ─────────────────────────────────────────────────────
+        // -- UI construction --
+        // -- Design tokens --
         private static readonly Color _clrBackground  = Color.FromArgb(26,  26,  26);
         private static readonly Color _clrSurface     = Color.FromArgb(38,  38,  38);
         private static readonly Color _clrBrand       = Color.FromArgb(200, 60,   0);
@@ -74,7 +74,7 @@ namespace WindowsFormsApplication3
 
         private void BuildUi()
         {
-            Text            = "Pizza Express — Order History";
+            Text            = "Pizza Express - Order History";
             Size            = new Size(940, 600);
             MinimumSize     = new Size(700, 460);
             StartPosition   = FormStartPosition.CenterParent;
@@ -91,7 +91,7 @@ namespace WindowsFormsApplication3
                 if (e.KeyCode == Keys.V)      { VoidSelectedOrder();   e.Handled = true; }
             };
 
-            // ── Filter bar ────────────────────────────────────────────────────
+            // -- Filter bar --
             var filterPanel = new Panel
             {
                 Dock      = DockStyle.Top,
@@ -178,7 +178,7 @@ namespace WindowsFormsApplication3
                 _chkDateFilter, _dtpFrom, lblTo, _dtpTo,
             });
 
-            // ── Stats bar ─────────────────────────────────────────────────────
+            // -- Stats bar --
             var statsPanel = new Panel
             {
                 Dock      = DockStyle.Top,
@@ -195,7 +195,7 @@ namespace WindowsFormsApplication3
             };
             statsPanel.Controls.Add(_lblStats);
 
-            // ── Order list ────────────────────────────────────────────────────
+            // -- Order list --
             _listView = new ListView
             {
                 Dock          = DockStyle.Fill,
@@ -207,7 +207,7 @@ namespace WindowsFormsApplication3
                 ForeColor     = _clrTextPrimary,
                 BorderStyle   = BorderStyle.None,
             };
-            _listView.Columns.Add("Date / Time ▼",  150);
+            _listView.Columns.Add("Date / Time v",  150);
             _listView.Columns.Add("Customer",       160);
             _listView.Columns.Add("Region",         110);
             _listView.Columns.Add("Payment",        110);
@@ -231,7 +231,7 @@ namespace WindowsFormsApplication3
             ctxMenu.Items.Add(ctxDelete);
             _listView.ContextMenuStrip = ctxMenu;
 
-            // ── Button bar ────────────────────────────────────────────────────
+            // -- Button bar --
             _btnDetails = new Button { Text = "View Details", Width = 120, Height = 34 };
             _btnDetails.Click += (s, e) => ShowDetails();
             ApplyHistoryButtonStyle(_btnDetails, _clrBrand, Color.White);
@@ -266,10 +266,10 @@ namespace WindowsFormsApplication3
             btnPanel.Controls.Add(_btnDelete);
             btnPanel.Controls.Add(_btnExport);
 
-            // ── Tooltips ──────────────────────────────────────────────────────
+            // -- Tooltips --
             var tip = new ToolTip { AutoPopDelay = 5000, InitialDelay = 400 };
-            tip.SetToolTip(_lblStats,   "All-time totals across the entire database — unaffected by the current filter.");
-            tip.SetToolTip(_btnVoid,    "Mark the selected order as Voided — keeps it in the log but excludes it from revenue (V)");
+            tip.SetToolTip(_lblStats,   "All-time totals across the entire database  -  unaffected by the current filter.");
+            tip.SetToolTip(_btnVoid,    "Mark the selected order as Voided  -  keeps it in the log but excludes it from revenue (V)");
             tip.SetToolTip(_btnDelete,  "Permanently delete the selected order (Del)");
             tip.SetToolTip(_btnDetails, "Show full receipt for the selected order (Enter)");
             tip.SetToolTip(_btnExport,  "Save the currently visible rows to a CSV file");
@@ -280,7 +280,7 @@ namespace WindowsFormsApplication3
             Controls.Add(btnPanel);
         }
 
-        // ── Column-header click sorting ───────────────────────────────────────
+        // -- Column-header click sorting --
         private void ListView_ColumnClick(object sender, ColumnClickEventArgs e)
         {
             if (_sortColumn == e.Column)
@@ -295,10 +295,10 @@ namespace WindowsFormsApplication3
             for (int i = 0; i < _listView.Columns.Count; i++)
             {
                 string baseName = _listView.Columns[i].Text
-                    .Replace(" ▲", string.Empty)
-                    .Replace(" ▼", string.Empty);
+                    .Replace(" ^", string.Empty)
+                    .Replace(" v", string.Empty);
                 _listView.Columns[i].Text = i == _sortColumn
-                    ? baseName + (_sortAscending ? " ▲" : " ▼")
+                    ? baseName + (_sortAscending ? " ^" : " v")
                     : baseName;
             }
 
@@ -323,7 +323,7 @@ namespace WindowsFormsApplication3
             });
         }
 
-        // ── Data loading ──────────────────────────────────────────────────────
+        // -- Data loading --
         private void LoadOrders()
         {
             RefreshStats();
@@ -341,7 +341,7 @@ namespace WindowsFormsApplication3
                   $"Avg: {summary.AverageOrderValue.ToString("C2", new CultureInfo("en-NZ"))}";
         }
 
-        // ── Filtering (SQL-backed) ────────────────────────────────────────────
+        // -- Filtering (SQL-backed) --
         private void ApplyFilter()
         {
             string text    = (_txtSearch?.Text ?? string.Empty).Trim();
@@ -388,7 +388,7 @@ namespace WindowsFormsApplication3
             }
         }
 
-        // ── Detail view ───────────────────────────────────────────────────────
+        // -- Detail view --
         private void ShowDetails()
         {
             if (_listView.SelectedItems.Count == 0) return;
@@ -397,7 +397,7 @@ namespace WindowsFormsApplication3
             if (record == null) return;
 
             var sb = new StringBuilder();
-            sb.AppendLine("=== Pizza Express — Order Receipt ===");
+            sb.AppendLine("=== Pizza Express - Order Receipt ===");
             sb.AppendLine($"Order ID    : {record.Id}");
             sb.AppendLine($"Date / Time : {record.OrderDate:yyyy-MM-dd  HH:mm:ss}");
             sb.AppendLine();
@@ -423,7 +423,7 @@ namespace WindowsFormsApplication3
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
-        // ── Delete order ──────────────────────────────────────────────────────
+        // -- Delete order --
         private void DeleteSelectedOrder()
         {
             if (_listView.SelectedItems.Count == 0) return;
@@ -446,7 +446,7 @@ namespace WindowsFormsApplication3
             ApplyFilter();
         }
 
-        // ── Void order ────────────────────────────────────────────────────────
+        // -- Void order --
         private void VoidSelectedOrder()
         {
             if (_listView.SelectedItems.Count == 0) return;
@@ -485,7 +485,7 @@ namespace WindowsFormsApplication3
             return PinLoginForm.EnsureAuthorized(this, _settings, SensitiveActionAuthWindow);
         }
 
-        // ── CSV export ────────────────────────────────────────────────────────
+        // -- CSV export --
         private void ExportCsv()
         {
             if (_currentOrders.Count == 0) return;
