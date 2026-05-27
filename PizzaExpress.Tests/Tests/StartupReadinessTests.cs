@@ -30,9 +30,9 @@ namespace PizzaExpress.Tests.Tests
 
                 // 4. Cart default prices: non-zero after seeding
                 var cart = new CartService(settings);
-                Assert.IsTrue(cart.GetDrinkCanPrice() > 0m);
-                Assert.IsTrue(cart.GetWaterPrice()    > 0m);
-                Assert.IsTrue(cart.GetSidePrice()     > 0m);
+                Assert.AreEqual(1.45m, cart.GetDrinkCanPrice(), "DrinkCanPrice not seeded");
+                Assert.AreEqual(1.25m, cart.GetWaterPrice(),    "WaterPrice not seeded");
+                Assert.AreEqual(3.00m, cart.GetSidePrice(),     "SidePrice not seeded");
 
                 // 5. Auto-backup on fresh directory: must not throw
                 DatabaseBackupService.RunAutoBackup(tempDir);
