@@ -7,8 +7,7 @@
 Pizza Express runs on .NET Framework 4.8.
 
 - Windows 11: pre-installed. No action needed.
-- Windows 10: open Settings > Apps > Optional Features.
-  If .NET Framework 4.8 does not appear, download it free from
+- Windows 10: if not already installed, download .NET Framework 4.8 free from
   https://dotnet.microsoft.com/download/dotnet-framework/net48
 
 To check: open PowerShell and run:
@@ -78,7 +77,7 @@ The app creates one backup per day and keeps the last 7. Backups are stored at:
 
   %APPDATA%\PizzaExpress\Backups\
 
-To view or restore from a backup: open Settings > View Auto-Backups or Restore from Backup.
+To view or restore from a backup: open Settings > View Auto-Backups or Restore DB...
 
 
 ## Recovering from a Problem
