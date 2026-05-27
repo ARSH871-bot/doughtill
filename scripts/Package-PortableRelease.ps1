@@ -76,6 +76,7 @@ Local data (created automatically - never stored inside this folder)
   Database : %APPDATA%\PizzaExpress\orders.db
   Logs     : %APPDATA%\PizzaExpress\Logs\
   Backups  : %APPDATA%\PizzaExpress\Backups\
+First-run guide : See FIRST-RUN.md in the GitHub repository for setup and recovery steps.
 
 Verifying this download
   A SHA256 checksum file (.sha256) is published alongside this ZIP on the
