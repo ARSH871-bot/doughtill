@@ -25,20 +25,23 @@ If these disagree, trust fresh code/test/workflow evidence first, then update th
 
 ## Latest Verified State
 
-Verified on 2026-05-27 from this workspace.
+Verified on 2026-05-28 from this workspace.
 
-- Current `master` / `origin/master`: `v2.66.0` -- CI-verified green (run 26490730454).
-- Commit title: `v2.66.0: fix encoding corruption, add FIRST-RUN.md, startup readiness test`.
-- Previous CI-verified baseline: `v2.65.0` (run 26267480166).
+- Current `master` / `origin/master`: `9e3a1e00` (local and remote in sync, worktree clean).
+- Latest tag: `v2.67.0` -- tag commit `361cb7d2`.
+- Commit title: `v2.67.0: fix em dash encoding in report title strings`.
+- Previous CI-verified baseline: `v2.66.0` (run 26490730454).
 - Pre-push validation: Debug 527/527 passed, Release 527/527 passed, coverage gate passed (96.9%), portable package smoke passed.
 - Coverage gate: passed (75% threshold, 96.9% actual on WindowsFormsApplication3 package per CI).
-- Release: https://github.com/ARSH871-bot/pizza-ordering-system/releases/tag/v2.66.0 (run 26490739022 green, ZIP + sha256 published).
+- Release: https://github.com/ARSH871-bot/pizza-ordering-system/releases/tag/v2.67.0 (release run 26551963393 green, ZIP + sha256 published).
+- Build/Test run 26551962645: 527/527, 96.9% -- marked failed in GitHub UI due to artifact storage quota hit during upload only; code/tests/coverage all passed.
 - Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview, auto-generated Settings -- all untestable headlessly.
 
 ## Public Release State
 
-- Latest verified tag: `v2.66.0` CI green (run 26490730454). Verified baseline.
-- Commit: 44a9a920b0e3d4e9adb65c7b5213c89f6d6d57e4
+- Latest verified tag: `v2.67.0` release run green (26551963393). Verified baseline.
+- Tag commit: 361cb7d285095564086caa345b5a259282ddbd4b
+- Product download: `PizzaExpress-2.67.0-portable.zip` from the v2.67.0 GitHub release (not the source-code ZIP)
 
 ## Important Recent History
 
