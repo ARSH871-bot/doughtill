@@ -298,7 +298,7 @@ namespace WindowsFormsApplication3.Forms
         {
             var nzd = new CultureInfo("en-NZ");
             var sb = new StringBuilder();
-            sb.AppendLine("=== PIZZA EXPRESS — SALES REPORT ===");
+            sb.AppendLine("=== PIZZA EXPRESS - SALES REPORT ===");
             sb.AppendLine($"Period: {from:yyyy-MM-dd} to {to:yyyy-MM-dd}");
             decimal gst = summary.TotalRevenue - summary.TotalRevenue / 1.15m;
             sb.AppendLine($"Orders: {summary.TotalOrders},  Revenue: {summary.TotalRevenue.ToString("C2", nzd)},  GST: {gst.ToString("C2", nzd)},  Avg: {summary.AverageOrderValue.ToString("C2", nzd)}");

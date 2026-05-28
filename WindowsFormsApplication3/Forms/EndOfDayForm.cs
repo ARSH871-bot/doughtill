@@ -288,7 +288,7 @@ namespace WindowsFormsApplication3.Forms
         {
             var nzd = new CultureInfo("en-NZ");
             var sb = new StringBuilder();
-            sb.AppendLine("=== PIZZA EXPRESS — Z-REPORT ===");
+            sb.AppendLine("=== PIZZA EXPRESS - Z-REPORT ===");
             sb.AppendLine($"Date: {day:yyyy-MM-dd}");
             decimal gst = summary.TotalRevenue - summary.TotalRevenue / 1.15m;
             sb.AppendLine($"Orders: {summary.TotalOrders},  Revenue: {summary.TotalRevenue.ToString("C2", nzd)},  GST: {gst.ToString("C2", nzd)},  Avg: {summary.AverageOrderValue.ToString("C2", nzd)}");
@@ -317,7 +317,7 @@ namespace WindowsFormsApplication3.Forms
             string line = new string('-', 44);
 
             sb.AppendLine(sep);
-            sb.AppendLine(" PIZZA EXPRESS NZ — Z-REPORT");
+            sb.AppendLine(" PIZZA EXPRESS NZ - Z-REPORT");
             sb.AppendLine($" Date    : {day:dddd d MMMM yyyy}");
             sb.AppendLine($" Printed : {(printedAt ?? DateTime.Now):yyyy-MM-dd  HH:mm:ss}");
             sb.AppendLine(sep);

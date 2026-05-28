@@ -118,7 +118,7 @@ namespace PizzaExpress.Tests.Tests
                 new DateTime(2026, 5, 1), new DateTime(2026, 5, 31),
                 MakeSummary(), MakeDailySummaries(), MakeTopItems(), MakePayments());
 
-            StringAssert.Contains(csv, "=== PIZZA EXPRESS — SALES REPORT ===");
+            StringAssert.Contains(csv, "=== PIZZA EXPRESS - SALES REPORT ===");
         }
 
         [TestMethod]
@@ -208,7 +208,7 @@ namespace PizzaExpress.Tests.Tests
             string csv = EndOfDayForm.BuildZReportCsv(
                 new DateTime(2026, 5, 11), MakeSummary(), MakePayments(), MakeTopItems());
 
-            StringAssert.Contains(csv, "=== PIZZA EXPRESS — Z-REPORT ===");
+            StringAssert.Contains(csv, "=== PIZZA EXPRESS - Z-REPORT ===");
         }
 
         [TestMethod]
@@ -264,7 +264,7 @@ namespace PizzaExpress.Tests.Tests
                 new DateTime(2026, 5, 11), MakeSummary(), MakePayments(), MakeTopItems(),
                 printedAt: new DateTime(2026, 5, 11, 23, 0, 0));
 
-            StringAssert.Contains(text, "PIZZA EXPRESS NZ — Z-REPORT");
+            StringAssert.Contains(text, "PIZZA EXPRESS NZ - Z-REPORT");
             StringAssert.Contains(text, new string('=', 44));
         }
 
