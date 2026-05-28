@@ -9,6 +9,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.67.0] - 2026-05-28
+
+### Fixed
+- Encoding corruption (mojibake) in compiled report title strings caused by UTF-8-without-BOM
+  source files read as Windows-1252 by the .NET Framework compiler:
+  - EndOfDayForm.cs: Z-Report titles now render as "PIZZA EXPRESS - Z-REPORT"
+  - SalesReportForm.cs: Sales Report title now renders as "PIZZA EXPRESS - SALES REPORT"
+
+---
+
 ## [v2.66.0] - 2026-05-27
 
 ### Fixed
