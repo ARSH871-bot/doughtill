@@ -25,7 +25,7 @@ namespace WindowsFormsApplication3.Services
             if (inputs.SideCount > 0 && inputs.SideUnitPrice > 0)
                 subtotal += inputs.SideCount * inputs.SideUnitPrice;
 
-            decimal tax = Math.Round(subtotal * AppConfig.TaxRate, 2);
+            decimal tax = MoneyTruthService.RoundMoney(subtotal * AppConfig.TaxRate);
             return new LiveTotalResult(subtotal, tax, subtotal + tax);
         }
     }
