@@ -27,21 +27,21 @@ If these disagree, trust fresh code/test/workflow evidence first, then update th
 
 Verified on 2026-05-29 from this workspace.
 
-- Current `master` / `origin/master`: post-push (worktree clean after v2.68.0 commit).
-- Latest tag: `v2.68.0`.
-- Commit title: `v2.68.0: Phase 0 MoneyTruthService -- canonical discount-first money calculation`.
-- Previous CI-verified baseline: `v2.67.0` (build run 26551962645, release run 26551963393).
+- Current `master` / `origin/master`: post-push (worktree clean after v2.69.0 commit).
+- Latest tag: `v2.69.0`.
+- Commit title: `v2.69.0: Phase 1A -- fix Form1 promo wiring to pass pre-tax subtotal`.
+- Previous CI-verified baseline: `v2.68.0` (build run 26623553493, release run 26623554389).
 - Pre-push validation: Debug 537/537 passed, Release 537/537 passed, coverage gate passed, portable package smoke passed.
 - Coverage gate: passed (75% threshold, actual on WindowsFormsApplication3 package per CI).
-- Build/Test CI run: 26623553493 (537/537 passed, 96.9% coverage; marked failed in GitHub UI due to artifact storage quota hit during upload only -- code/tests/coverage all passed).
-- Release CI run: 26623554389 green, ZIP + sha256 published.
+- Build/Test CI run: 26635667396 (537/537 passed, 96.9% coverage; marked failed in GitHub UI due to artifact storage quota hit during upload only -- code/tests/coverage all passed).
+- Release CI run: 26635687632 green, ZIP + sha256 published.
 - Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview, auto-generated Settings -- all untestable headlessly.
 
 ## Public Release State
 
-- Latest verified tag: `v2.68.0` (release run 26623554389 green). Verified baseline.
-- Tag commit: 75e6164 (v2.68.0 version bump commit)
-- Product download: `PizzaExpress-2.68.0-portable.zip` from the v2.68.0 GitHub release (not the source-code ZIP)
+- Latest verified tag: `v2.69.0` (release run 26635687632 green). Verified baseline.
+- Tag commit: 0e72719 (v2.69.0 version bump commit)
+- Product download: `PizzaExpress-2.69.0-portable.zip` from the v2.69.0 GitHub release (not the source-code ZIP)
 
 ## Important Recent History
 
