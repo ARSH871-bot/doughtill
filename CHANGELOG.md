@@ -9,6 +9,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.70.0] - 2026-05-30
+
+### Fixed
+- ReceiptWriter: receipt totals now render in canonical money order
+  (Subtotal -> Discount -> Net -> GST -> Total) instead of
+  Subtotal -> GST -> Discount -> Total. When a discount applies, an explicit
+  Net line (subtotal minus discount) is shown ahead of GST, using the existing
+  Order.Net property. Presentation-only change; calculations were already
+  canonical via MoneyTruthService. Without a discount, the Discount and Net
+  lines collapse away and the receipt reads Subtotal -> GST -> Total.
+  Completes V4 Phase 1: the full chain from canonical calculation to the
+  user-facing receipt now reads correctly.
+- 3 new ReceiptWriter tests (canonical line order, net equals subtotal minus
+  discount, no-discount omits Discount and Net lines). 540 total tests.
+
+---
+
 ## [v2.69.0] - 2026-05-29
 
 ### Fixed

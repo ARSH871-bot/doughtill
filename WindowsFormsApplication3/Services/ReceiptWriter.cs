@@ -43,15 +43,17 @@ namespace WindowsFormsApplication3.Services
             }
 
             sb.AppendLine(new string('-', 55));
+            // Canonical money order: Subtotal -> Discount -> Net -> GST -> Total.
             sb.AppendLine(string.Format("{0,-44} {1,10}", "Subtotal:",                             order.Subtotal.ToString("C2")));
-            sb.AppendLine(string.Format("{0,-44} {1,10}", $"{AppConfig.TaxLabel} ({AppConfig.TaxRate:P0}):", order.Tax.ToString("C2")));
             if (order.Discount > 0)
             {
                 string label = string.IsNullOrWhiteSpace(order.DiscountDescription)
                     ? "Discount:"
                     : $"Discount ({order.DiscountDescription}):";
                 sb.AppendLine(string.Format("{0,-44} {1,10}", label, ("-" + order.Discount.ToString("C2"))));
+                sb.AppendLine(string.Format("{0,-44} {1,10}", "Net:",                              order.Net.ToString("C2")));
             }
+            sb.AppendLine(string.Format("{0,-44} {1,10}", $"{AppConfig.TaxLabel} ({AppConfig.TaxRate:P0}):", order.Tax.ToString("C2")));
             sb.AppendLine(string.Format("{0,-44} {1,10}", "Total Due:",                            order.AmountDue.ToString("C2")));
             sb.AppendLine();
 

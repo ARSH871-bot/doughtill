@@ -116,6 +116,55 @@ namespace PizzaExpress.Tests
         }
 
         [TestMethod]
+        public void Build_WithDiscount_LinesInCanonicalOrder()
+        {
+            // Canonical money order: Subtotal -> Discount -> Net -> GST -> Total.
+            var order = BuildSampleOrder();
+            order.Discount = 2.00m;
+            order.DiscountDescription = "PROMO10";
+
+            string receipt = _writer.Build(order);
+
+            int subtotal = receipt.IndexOf("Subtotal:", StringComparison.Ordinal);
+            int discount = receipt.IndexOf("Discount (PROMO10):", StringComparison.Ordinal);
+            int net      = receipt.IndexOf("Net:", StringComparison.Ordinal);
+            int gst      = receipt.IndexOf("GST", StringComparison.Ordinal);
+            int total    = receipt.IndexOf("Total Due:", StringComparison.Ordinal);
+
+            Assert.IsTrue(subtotal >= 0, "Subtotal line missing");
+            Assert.IsTrue(discount >= 0, "Discount line missing");
+            Assert.IsTrue(net >= 0, "Net line missing");
+            Assert.IsTrue(gst >= 0, "GST line missing");
+            Assert.IsTrue(total >= 0, "Total Due line missing");
+
+            Assert.IsTrue(subtotal < discount, "Subtotal must precede Discount");
+            Assert.IsTrue(discount < net, "Discount must precede Net");
+            Assert.IsTrue(net < gst, "Net must precede GST");
+            Assert.IsTrue(gst < total, "GST must precede Total Due");
+        }
+
+        [TestMethod]
+        public void Build_WithDiscount_NetEqualsSubtotalMinusDiscount()
+        {
+            var order = BuildSampleOrder();
+            order.Discount = 2.00m;
+            order.DiscountDescription = "PROMO10";
+
+            string receipt = _writer.Build(order);
+
+            StringAssert.Contains(receipt, order.Net.ToString("C2"));
+        }
+
+        [TestMethod]
+        public void Build_WithoutDiscount_OmitsDiscountAndNetLines()
+        {
+            string receipt = _writer.Build(BuildSampleOrder());
+
+            Assert.IsFalse(receipt.Contains("Discount"), "No discount line expected when discount is zero");
+            Assert.IsFalse(receipt.Contains("Net:"), "No net line expected when discount is zero");
+        }
+
+        [TestMethod]
         public void Build_UsesOrderDeliveryMinutes()
         {
             var order = BuildSampleOrder();
