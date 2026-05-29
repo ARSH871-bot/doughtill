@@ -1,0 +1,369 @@
+using System;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using WindowsFormsApplication3.Models;
+using WindowsFormsApplication3.Services;
+
+namespace PizzaExpress.Tests.Tests
+{
+    [TestClass]
+    public class CartStateServiceTests
+    {
+        private static CartLine MakeLine(string name = "Large Pizza", decimal unit = 10.00m, int qty = 1)
+            => new CartLine { Kind = "pizza", Name = name, UnitPrice = unit, Quantity = qty };
+
+        // 1. AddLine returns a stable non-empty Guid; Lines.Count == 1
+        [TestMethod]
+        public void AddLine_ReturnsStableId()
+        {
+            var svc = new CartStateService();
+            var id  = svc.AddLine(MakeLine());
+
+            Assert.AreNotEqual(Guid.Empty, id);
+            Assert.AreEqual(1, svc.Lines.Count);
+            Assert.AreEqual(id, svc.Lines[0].Id);
+        }
+
+        // 2. Duplicate creates a second line with a different Id
+        [TestMethod]
+        public void DuplicateLine_CreatesSecondLineWithDifferentId()
+        {
+            var svc  = new CartStateService();
+            var id   = svc.AddLine(MakeLine());
+            svc.DuplicateLine(id);
+
+            Assert.AreEqual(2, svc.Lines.Count);
+            Assert.AreNotEqual(svc.Lines[0].Id, svc.Lines[1].Id);
+        }
+
+        // 3. RemoveLine removes only the targeted line
+        [TestMethod]
+        public void RemoveLine_RemovesOnlyTargetLine()
+        {
+            var svc  = new CartStateService();
+            var id1  = svc.AddLine(MakeLine("First"));
+            var id2  = svc.AddLine(MakeLine("Second"));
+            svc.RemoveLine(id1);
+
+            Assert.AreEqual(1, svc.Lines.Count);
+            Assert.AreEqual(id2, svc.Lines[0].Id);
+        }
+
+        // 4. RemoveLine with a nonexistent Id must not throw and count must not change
+        [TestMethod]
+        public void RemoveLine_NonexistentId_DoesNotThrow()
+        {
+            var svc = new CartStateService();
+            svc.AddLine(MakeLine());
+
+            svc.RemoveLine(Guid.NewGuid()); // should not throw
+
+            Assert.AreEqual(1, svc.Lines.Count);
+        }
+
+        // 5. Increment updates quantity and LineTotal
+        [TestMethod]
+        public void Increment_UpdatesQuantityAndLineTotal()
+        {
+            var svc  = new CartStateService();
+            var line = new CartLine { Kind = "pizza", Name = "Test", UnitPrice = 5.00m, Quantity = 1 };
+            var id   = svc.AddLine(line);
+            svc.Increment(id);
+
+            Assert.AreEqual(2,      svc.Lines[0].Quantity);
+            Assert.AreEqual(10.00m, svc.Lines[0].LineTotal);
+        }
+
+        // 6. Decrement updates quantity and LineTotal
+        [TestMethod]
+        public void Decrement_UpdatesQuantity()
+        {
+            var svc  = new CartStateService();
+            var line = new CartLine { Kind = "pizza", Name = "Test", UnitPrice = 5.00m, Quantity = 2 };
+            var id   = svc.AddLine(line);
+            svc.Decrement(id);
+
+            Assert.AreEqual(1,     svc.Lines[0].Quantity);
+            Assert.AreEqual(5.00m, svc.Lines[0].LineTotal);
+        }
+
+        // 7. Decrement at qty=1 must not go below 1
+        [TestMethod]
+        public void Decrement_AtQuantityOne_DoesNotGoBelowOne()
+        {
+            var svc  = new CartStateService();
+            var line = new CartLine { Kind = "pizza", Name = "Test", UnitPrice = 5.00m, Quantity = 1 };
+            var id   = svc.AddLine(line);
+            svc.Decrement(id);
+
+            Assert.AreEqual(1, svc.Lines[0].Quantity);
+        }
+
+        // 8. Clear empties cart and cancels edit
+        [TestMethod]
+        public void Clear_EmptiesCartAndCancelsEdit()
+        {
+            var svc  = new CartStateService();
+            var id   = svc.AddLine(MakeLine());
+            svc.AddLine(MakeLine("Second"));
+            svc.BeginEdit(id);
+            Assert.IsNotNull(svc.CurrentEdit);
+
+            svc.Clear();
+
+            Assert.AreEqual(0, svc.Lines.Count);
+            Assert.IsNull(svc.CurrentEdit);
+        }
+
+        // 9. BeginEdit creates a draft from the original
+        [TestMethod]
+        public void BeginEdit_CreatesDraftFromOriginal()
+        {
+            var svc  = new CartStateService();
+            var line = MakeLine("My Pizza", 12.50m);
+            var id   = svc.AddLine(line);
+            svc.BeginEdit(id);
+
+            Assert.IsNotNull(svc.CurrentEdit);
+            Assert.AreEqual("My Pizza", svc.CurrentEdit.Original.Name);
+            Assert.AreEqual(line.LineTotal, svc.CurrentEdit.OriginalLineTotal);
+        }
+
+        // 10. SaveEdit replaces the line but does not append a new one
+        [TestMethod]
+        public void SaveEdit_ReplacesLineDoesNotAppend()
+        {
+            var svc     = new CartStateService();
+            var id      = svc.AddLine(MakeLine("Old Name"));
+            svc.BeginEdit(id);
+            svc.SaveEdit(new CartLine { Kind = "pizza", Name = "New Name", UnitPrice = 10.00m, Quantity = 1 });
+
+            Assert.AreEqual(1,          svc.Lines.Count);
+            Assert.AreEqual("New Name", svc.Lines[0].Name);
+        }
+
+        // 11. SaveEdit preserves the stable Id
+        [TestMethod]
+        public void SaveEdit_PreservesStableId()
+        {
+            var svc        = new CartStateService();
+            var id         = svc.AddLine(MakeLine());
+            svc.BeginEdit(id);
+            svc.SaveEdit(new CartLine { Kind = "pizza", Name = "Updated", UnitPrice = 10.00m, Quantity = 1 });
+
+            Assert.AreEqual(id, svc.Lines[0].Id);
+        }
+
+        // 12. CancelEdit preserves original line; CurrentEdit is null after
+        [TestMethod]
+        public void CancelEdit_PreservesOriginalLine()
+        {
+            var svc  = new CartStateService();
+            var id   = svc.AddLine(MakeLine("Original"));
+            svc.BeginEdit(id);
+            svc.CancelEdit();
+
+            Assert.AreEqual("Original", svc.Lines[0].Name);
+            Assert.IsNull(svc.CurrentEdit);
+        }
+
+        // 13. Canonical edit example: price difference is correct
+        [TestMethod]
+        public void PriceDifference_CorrectForCanonicalEditExample()
+        {
+            // Medium Margherita: qty=2, unit=7.75 (Medium $7 + 1 topping $0.75)
+            var orig = new CartLine { Kind = "pizza", Name = "Medium Margherita", Size = PizzaSize.Medium,
+                Quantity = 2, UnitPrice = 7.75m };
+            Assert.AreEqual(15.50m, orig.LineTotal);
+
+            var svc = new CartStateService();
+            svc.AddLine(orig);
+            svc.BeginEdit(orig.Id);
+
+            // Edit to Large, 3 toppings: qty=2, unit=12.25 (Large $10 + 3x$0.75)
+            var edited = new CartLine { Kind = "pizza", Name = "Large Margherita", Size = PizzaSize.Large,
+                Quantity = 2, UnitPrice = 12.25m };
+            Assert.AreEqual(24.50m, edited.LineTotal);
+
+            var session = svc.SaveEdit(edited);
+
+            Assert.AreEqual(24.50m, session.DraftLineTotal);
+            Assert.AreEqual(15.50m, session.OriginalLineTotal);
+            Assert.AreEqual(9.00m,  session.PriceDifference);
+        }
+
+        // 14. ToggleNoteChip adds a chip
+        [TestMethod]
+        public void ToggleNoteChip_AddsChip()
+        {
+            var svc = new CartStateService();
+            var id  = svc.AddLine(MakeLine());
+            svc.ToggleNoteChip(id, "Extra Cheese");
+
+            CollectionAssert.Contains(svc.Lines[0].NoteChips, "Extra Cheese");
+        }
+
+        // 15. Toggle same chip twice removes it
+        [TestMethod]
+        public void ToggleNoteChip_RemovesChipOnSecondToggle()
+        {
+            var svc = new CartStateService();
+            var id  = svc.AddLine(MakeLine());
+            svc.ToggleNoteChip(id, "Extra Cheese");
+            svc.ToggleNoteChip(id, "Extra Cheese");
+
+            Assert.AreEqual(0, svc.Lines[0].NoteChips.Count);
+        }
+
+        // 16. Mutated fires on AddLine
+        [TestMethod]
+        public void Mutated_FiresOnAdd()
+        {
+            var svc   = new CartStateService();
+            int count = 0;
+            svc.Mutated += (s, e) => count++;
+
+            svc.AddLine(MakeLine());
+
+            Assert.AreEqual(1, count);
+        }
+
+        // 17. Mutated fires on RemoveLine
+        [TestMethod]
+        public void Mutated_FiresOnRemove()
+        {
+            var svc   = new CartStateService();
+            var id    = svc.AddLine(MakeLine());
+            int count = 0;
+            svc.Mutated += (s, e) => count++;
+
+            svc.RemoveLine(id);
+
+            Assert.AreEqual(1, count);
+        }
+
+        // 18. Mutated fires on DuplicateLine
+        [TestMethod]
+        public void Mutated_FiresOnDuplicate()
+        {
+            var svc   = new CartStateService();
+            var id    = svc.AddLine(MakeLine());
+            int count = 0;
+            svc.Mutated += (s, e) => count++;
+
+            svc.DuplicateLine(id);
+
+            Assert.AreEqual(1, count);
+        }
+
+        // 19. Mutated fires on quantity change (Increment)
+        [TestMethod]
+        public void Mutated_FiresOnQuantityChange()
+        {
+            var svc   = new CartStateService();
+            var id    = svc.AddLine(MakeLine());
+            int count = 0;
+            svc.Mutated += (s, e) => count++;
+
+            svc.Increment(id);
+
+            Assert.AreEqual(1, count);
+        }
+
+        // 20. Mutated fires on BeginEdit
+        [TestMethod]
+        public void Mutated_FiresOnBeginEdit()
+        {
+            var svc   = new CartStateService();
+            var id    = svc.AddLine(MakeLine());
+            int count = 0;
+            svc.Mutated += (s, e) => count++;
+
+            svc.BeginEdit(id);
+
+            Assert.AreEqual(1, count);
+        }
+
+        // 21. Mutated fires on ToggleNoteChip
+        [TestMethod]
+        public void Mutated_FiresOnNoteChange()
+        {
+            var svc   = new CartStateService();
+            var id    = svc.AddLine(MakeLine());
+            int count = 0;
+            svc.Mutated += (s, e) => count++;
+
+            svc.ToggleNoteChip(id, "No Olives");
+
+            Assert.AreEqual(1, count);
+        }
+
+        // 22. GetTotals with no promo delegates to MoneyTruthService correctly
+        [TestMethod]
+        public void GetTotals_NoPromo_UsesMoneyTruthService()
+        {
+            var svc = new CartStateService();
+            svc.AddLine(new CartLine { Kind = "pizza", Name = "A", UnitPrice = 10.00m, Quantity = 1 });
+            svc.AddLine(new CartLine { Kind = "pizza", Name = "B", UnitPrice = 7.00m,  Quantity = 1 });
+            // subtotal = 17.00, no discount, gst = RoundMoney(17.00 * 0.15) = 2.55, total = 19.55
+
+            var totals = svc.GetTotals();
+
+            Assert.AreEqual(17.00m, totals.Subtotal);
+            Assert.AreEqual(0m,     totals.Discount);
+            Assert.AreEqual(17.00m, totals.Net);
+            Assert.AreEqual(MoneyTruthService.RoundMoney(17.00m * 0.15m), totals.Gst);
+            Assert.AreEqual(17.00m + totals.Gst, totals.Total);
+        }
+
+        // 23. GetTotals with PIZZA10 applies 10% discount and canonical numbers match
+        [TestMethod]
+        public void GetTotals_WithPIZZA10_AppliesDiscountOnSubtotal()
+        {
+            var svc = new CartStateService();
+            // Build lines summing to 32.90
+            // Large(10) + ExtraLarge(13) + Medium(7) + 2 toppings(1.50) + side(3) - 1.60 adjustment
+            // Simplest: one line at 32.90
+            svc.AddLine(new CartLine { Kind = "combo", Name = "Combo", UnitPrice = 32.90m, Quantity = 1 });
+
+            var totals = svc.GetTotals("PIZZA10");
+
+            // discount = RoundMoney(32.90 * 0.10) = 3.29
+            // net      = 32.90 - 3.29 = 29.61
+            // gst      = RoundMoney(29.61 * 0.15) = 4.44
+            // total    = 29.61 + 4.44 = 34.05
+            Assert.AreEqual(32.90m, totals.Subtotal, "Subtotal");
+            Assert.AreEqual(3.29m,  totals.Discount, "Discount");
+            Assert.AreEqual(29.61m, totals.Net,      "Net");
+            Assert.AreEqual(4.44m,  totals.Gst,      "GST");
+            Assert.AreEqual(34.05m, totals.Total,    "Total");
+        }
+
+        // 24. CurrentEdit is null when not editing
+        [TestMethod]
+        public void CurrentEdit_IsNull_WhenNotEditing()
+        {
+            var svc = new CartStateService();
+            Assert.IsNull(svc.CurrentEdit);
+        }
+
+        // 25. CurrentEdit is not null during edit; null after SaveEdit or CancelEdit
+        [TestMethod]
+        public void CurrentEdit_IsNotNull_DuringEdit()
+        {
+            var svc = new CartStateService();
+            var id  = svc.AddLine(MakeLine());
+
+            svc.BeginEdit(id);
+            Assert.IsNotNull(svc.CurrentEdit, "CurrentEdit must not be null during edit");
+
+            svc.CancelEdit();
+            Assert.IsNull(svc.CurrentEdit, "CurrentEdit must be null after CancelEdit");
+
+            svc.BeginEdit(id);
+            Assert.IsNotNull(svc.CurrentEdit, "CurrentEdit must not be null during second edit");
+
+            svc.SaveEdit(new CartLine { Kind = "pizza", Name = "Saved", UnitPrice = 10.00m, Quantity = 1 });
+            Assert.IsNull(svc.CurrentEdit, "CurrentEdit must be null after SaveEdit");
+        }
+    }
+}

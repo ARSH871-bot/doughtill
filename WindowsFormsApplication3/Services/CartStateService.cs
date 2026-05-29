@@ -1,0 +1,187 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using WindowsFormsApplication3.Config;
+using WindowsFormsApplication3.Models;
+
+namespace WindowsFormsApplication3.Services
+{
+    public sealed class CartStateService : ICartStateService
+    {
+        private readonly IMoneyTruthService _money;
+        private readonly List<CartLine>     _lines = new List<CartLine>();
+
+        public CartStateService(IMoneyTruthService money)
+        {
+            _money = money ?? throw new ArgumentNullException("money");
+        }
+
+        public CartStateService() : this(new MoneyTruthService()) { }
+
+        public IReadOnlyList<CartLine> Lines          => _lines.AsReadOnly();
+        public Guid?                   SelectedLineId { get; set; }
+        public CartEditSession         CurrentEdit    { get; private set; }
+
+        public event EventHandler Mutated;
+
+        private void OnMutated() => Mutated?.Invoke(this, EventArgs.Empty);
+
+        public Guid AddLine(CartLine line)
+        {
+            if (line == null) throw new ArgumentNullException("line");
+            if (line.Id == Guid.Empty) line.Id = Guid.NewGuid();
+            _lines.Add(line);
+            OnMutated();
+            return line.Id;
+        }
+
+        public void RemoveLine(Guid lineId)
+        {
+            _lines.RemoveAll(l => l.Id == lineId);
+            if (SelectedLineId == lineId) SelectedLineId = null;
+            OnMutated();
+        }
+
+        public void DuplicateLine(Guid lineId)
+        {
+            var src = _lines.FirstOrDefault(l => l.Id == lineId);
+            if (src == null) return;
+            var dup = new CartLine
+            {
+                Id           = Guid.NewGuid(),
+                Kind         = src.Kind,
+                Name         = src.Name,
+                Size         = src.Size,
+                Crust        = src.Crust,
+                Toppings     = new List<string>(src.Toppings),
+                Quantity     = src.Quantity,
+                UnitPrice    = src.UnitPrice,
+                NoteChips    = new List<string>(src.NoteChips),
+                FreeTextNote = src.FreeTextNote,
+            };
+            _lines.Add(dup);
+            OnMutated();
+        }
+
+        public void Clear()
+        {
+            _lines.Clear();
+            CurrentEdit    = null;
+            SelectedLineId = null;
+            OnMutated();
+        }
+
+        public void Increment(Guid lineId)
+        {
+            var line = _lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null) return;
+            line.Quantity++;
+            OnMutated();
+        }
+
+        public void Decrement(Guid lineId)
+        {
+            var line = _lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null || line.Quantity <= 1) return;
+            line.Quantity--;
+            OnMutated();
+        }
+
+        public void BeginEdit(Guid lineId)
+        {
+            var line = _lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null) return;
+            line.IsEditing = true;
+            var original = CloneLine(line);
+            var draft    = CloneLine(line);
+            CurrentEdit  = new CartEditSession
+            {
+                LineId            = lineId,
+                Original          = original,
+                Draft             = draft,
+                OriginalLineTotal = line.LineTotal,
+                DraftLineTotal    = line.LineTotal,
+                PriceDifference   = 0m,
+            };
+            OnMutated();
+        }
+
+        public CartEditSession SaveEdit(CartLine editedLine)
+        {
+            if (CurrentEdit == null || editedLine == null) return null;
+            var idx = _lines.FindIndex(l => l.Id == CurrentEdit.LineId);
+            if (idx < 0) { CurrentEdit = null; return null; }
+
+            editedLine.Id        = CurrentEdit.LineId; // preserve stable ID
+            editedLine.IsEditing = false;
+            _lines[idx] = editedLine;
+
+            CurrentEdit.Draft          = CloneLine(editedLine);
+            CurrentEdit.DraftLineTotal = editedLine.LineTotal;
+            CurrentEdit.PriceDifference = editedLine.LineTotal - CurrentEdit.OriginalLineTotal;
+
+            var completed = CurrentEdit;
+            CurrentEdit   = null;
+            OnMutated();
+            return completed;
+        }
+
+        public void CancelEdit()
+        {
+            if (CurrentEdit != null)
+            {
+                var line = _lines.FirstOrDefault(l => l.Id == CurrentEdit.LineId);
+                if (line != null) line.IsEditing = false;
+                CurrentEdit = null;
+            }
+            OnMutated();
+        }
+
+        public void ToggleNoteChip(Guid lineId, string chip)
+        {
+            var line = _lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null || string.IsNullOrEmpty(chip)) return;
+            if (line.NoteChips.Contains(chip))
+                line.NoteChips.Remove(chip);
+            else
+                line.NoteChips.Add(chip);
+            OnMutated();
+        }
+
+        public void SetFreeTextNote(Guid lineId, string note)
+        {
+            var line = _lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null) return;
+            line.FreeTextNote = note ?? string.Empty;
+            OnMutated();
+        }
+
+        public OrderTotals GetTotals(string promoCode = null)
+        {
+            decimal subtotal     = _lines.Sum(l => l.LineTotal);
+            decimal discountRate = 0m;
+            if (!string.IsNullOrWhiteSpace(promoCode))
+            {
+                string key = promoCode.Trim().ToUpperInvariant();
+                AppConfig.PromoCodes.TryGetValue(key, out discountRate);
+            }
+            decimal discountAmount = MoneyTruthService.RoundMoney(subtotal * discountRate);
+            return _money.Calculate(subtotal, discountAmount);
+        }
+
+        private static CartLine CloneLine(CartLine src) => new CartLine
+        {
+            Id           = src.Id,
+            Kind         = src.Kind,
+            Name         = src.Name,
+            Size         = src.Size,
+            Crust        = src.Crust,
+            Toppings     = new List<string>(src.Toppings),
+            Quantity     = src.Quantity,
+            UnitPrice    = src.UnitPrice,
+            NoteChips    = new List<string>(src.NoteChips),
+            FreeTextNote = src.FreeTextNote,
+            IsEditing    = src.IsEditing,
+        };
+    }
+}
