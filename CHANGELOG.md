@@ -9,6 +9,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.68.0] - 2026-05-29
+
+### Added
+- MoneyTruthService (IMoneyTruthService, OrderTotals): canonical subtotal/discount/net/gst/total
+  calculation using Math.Round(value, 2, MidpointRounding.AwayFromZero) via RoundMoney helper.
+  10 unit tests pinning the canonical test order (subtotal 32.90, discount 3.29, net 29.61,
+  gst 4.44, total 34.05, change 15.95).
+
+### Fixed
+- Order.cs: GST now calculated on net (subtotal minus discount) rather than gross subtotal.
+  Net = Max(Subtotal - Discount, 0); Tax = RoundMoney(Net x 0.15); Total = Net + Tax;
+  AmountDue = Total. Eliminates gross-GST-then-discount calculation from the active model path.
+- OrderConfirmationService: delegates totals to MoneyTruthService instead of inline Math.Round.
+- LiveTotalService: uses MoneyTruthService.RoundMoney for consistent midpoint rounding.
+- PromoEngine: discount rate now applied to pre-tax subtotal (not GST-inclusive total).
+  DiscountedTotal in PromoResult now holds the discounted subtotal.
+- CheckoutWorkflowService.ApplyPromo: parameter clarified as subtotal.
+  537 total tests.
+
+---
+
 ## [v2.67.0] - 2026-05-28
 
 ### Fixed
