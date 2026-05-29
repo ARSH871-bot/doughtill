@@ -47,7 +47,7 @@ Claude Code handoff for this repository.
 
 ## Current Verified Handoff
 
-- Current working version: `v2.68.0`. CI build/test/coverage/package steps (run TBD-post-push); Release workflow (run TBD-post-push).
+- Current working version: `v2.68.0`. CI build/test/coverage/package steps green (run 26623553493; artifact upload failed due to GitHub storage quota -- unrelated to code; 537/537 passed, 96.9% coverage confirmed in log); Release workflow 26623554389 green, ZIP + .sha256 assets uploaded.
 - `v2.44.0` failed because clipboard-dependent receipt-dialog smoke coverage timed out in headless CI. Do not reintroduce clipboard-dependent smoke tests.
 - Coverage plateau reached: remaining uncovered code is Main() entry point, SaveFileDialog/OpenFileDialog blocks, print preview code, and auto-generated Settings class - all legitimately untestable in headless CI.
 - Next task: focus on non-coverage improvements (architecture, docs, install experience).

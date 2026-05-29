@@ -33,13 +33,14 @@ Verified on 2026-05-29 from this workspace.
 - Previous CI-verified baseline: `v2.67.0` (build run 26551962645, release run 26551963393).
 - Pre-push validation: Debug 537/537 passed, Release 537/537 passed, coverage gate passed, portable package smoke passed.
 - Coverage gate: passed (75% threshold, actual on WindowsFormsApplication3 package per CI).
-- Build/Test CI run: (run TBD-post-push).
-- Release CI run: (run TBD-post-push).
+- Build/Test CI run: 26623553493 (537/537 passed, 96.9% coverage; marked failed in GitHub UI due to artifact storage quota hit during upload only -- code/tests/coverage all passed).
+- Release CI run: 26623554389 green, ZIP + sha256 published.
 - Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview, auto-generated Settings -- all untestable headlessly.
 
 ## Public Release State
 
-- Latest verified tag: `v2.68.0` (CI run TBD-post-push).
+- Latest verified tag: `v2.68.0` (release run 26623554389 green). Verified baseline.
+- Tag commit: 75e6164 (v2.68.0 version bump commit)
 - Product download: `PizzaExpress-2.68.0-portable.zip` from the v2.68.0 GitHub release (not the source-code ZIP)
 
 ## Important Recent History
