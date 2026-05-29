@@ -9,6 +9,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.69.0] - 2026-05-29
+
+### Fixed
+- Form1 promo wiring: pre-tax subtotal is now passed to PromoEngine.ApplyPromo instead of
+  the gross total (subtotal + GST). Final amount due is recomputed via MoneyTruthService
+  after the discounted subtotal is returned, eliminating the last gross-GST-then-discount
+  path from the active promo flow.
+- FormSmokeTests: weakened promo smoke test restored to exact-value assertions using
+  MoneyTruthService canonical calculation. Verifies discount is 10 percent of pre-tax
+  subtotal and persisted total equals net plus GST.
+  537 total tests.
+
+---
+
 ## [v2.68.0] - 2026-05-29
 
 ### Added
