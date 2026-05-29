@@ -38,9 +38,9 @@ namespace WindowsFormsApplication3.Services
         public ValidationResult ValidateCustomer(Customer customer)
             => _validator.ValidateCustomer(customer);
 
-        public PromoPaymentResult ApplyPromo(string promoCode, decimal originalTotal)
+        public PromoPaymentResult ApplyPromo(string promoCode, decimal subtotal)
         {
-            var result = _promoEngine.Apply(promoCode, originalTotal);
+            var result = _promoEngine.Apply(promoCode, subtotal);
             return result.Success
                 ? PromoPaymentResult.Succeeded(promoCode, result.DiscountedTotal, result.Message)
                 : PromoPaymentResult.Failed(result.Message);

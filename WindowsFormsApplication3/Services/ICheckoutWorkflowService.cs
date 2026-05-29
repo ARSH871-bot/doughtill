@@ -10,7 +10,7 @@ namespace WindowsFormsApplication3.Services
 
         ValidationResult ValidateCustomer(Customer customer);
 
-        PromoPaymentResult ApplyPromo(string promoCode, decimal originalTotal);
+        PromoPaymentResult ApplyPromo(string promoCode, decimal subtotal);
 
         StandardPaymentResult ProcessStandardPayment(string paymentMethod,
             decimal amountPaid, decimal totalDue);

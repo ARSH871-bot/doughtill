@@ -72,10 +72,10 @@ namespace PizzaExpress.Tests
         public void Apply_DiscountedTotal_IsRoundedToTwoDecimalPlaces()
         {
             var result = _engine.Apply("PIZZA10", 13.33m);
-            // 13.33 * 0.9 = 11.997 → rounds to 12.00
-            Assert.AreEqual(11.997m == System.Math.Round(13.33m * 0.9m, 2)
-                ? System.Math.Round(13.33m * 0.9m, 2)
-                : System.Math.Round(13.33m * 0.9m, 2), result.DiscountedTotal);
+            // subtotal=13.33, discountRate=0.10
+            // discountAmount = RoundMoney(13.33 * 0.10) = RoundMoney(1.333) = 1.33
+            // discountedSubtotal = 13.33 - 1.33 = 12.00
+            Assert.AreEqual(12.00m, result.DiscountedTotal);
         }
 
         [TestMethod]
@@ -100,11 +100,11 @@ namespace PizzaExpress.Tests
         }
 
         [TestMethod]
-        public void Apply_Pizza20_MessageContainsNewTotal()
+        public void Apply_Pizza20_MessageContainsDiscountAmount()
         {
             var result = _engine.Apply("PIZZA20", 50.00m);
-            // 50.00 * 0.8 = 40.00
-            StringAssert.Contains(result.Message, "40");
+            // subtotal=50.00, discountRate=0.20, discountAmount=10.00
+            StringAssert.Contains(result.Message, "10");
         }
     }
 }
