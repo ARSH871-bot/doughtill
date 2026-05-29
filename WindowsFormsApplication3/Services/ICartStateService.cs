@@ -24,6 +24,12 @@ namespace WindowsFormsApplication3.Services
         void             ToggleNoteChip(Guid lineId, string chip);
         void             SetFreeTextNote(Guid lineId, string note);
 
+        /// <summary>
+        /// Computes totals via MoneyTruthService. If promoCode is not null/empty but is not
+        /// a recognised code, no discount is applied and full-price totals are returned silently.
+        /// Callers should validate the code via PromoEngine before passing it here if an error
+        /// message is required.
+        /// </summary>
         OrderTotals      GetTotals(string promoCode = null);
 
         event EventHandler Mutated;

@@ -338,6 +338,19 @@ namespace PizzaExpress.Tests.Tests
             Assert.AreEqual(34.05m, totals.Total,    "Total");
         }
 
+        // 24a. RemoveLine clears SelectedLineId when the removed line was selected
+        [TestMethod]
+        public void RemoveLine_ClearsSelectedLineId_WhenRemovedLineWasSelected()
+        {
+            var svc = new CartStateService();
+            var id  = svc.AddLine(MakeLine());
+            svc.SelectedLineId = id;
+
+            svc.RemoveLine(id);
+
+            Assert.IsNull(svc.SelectedLineId);
+        }
+
         // 24. CurrentEdit is null when not editing
         [TestMethod]
         public void CurrentEdit_IsNull_WhenNotEditing()

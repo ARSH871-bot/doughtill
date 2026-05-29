@@ -91,8 +91,8 @@ namespace WindowsFormsApplication3.Services
         {
             var line = _lines.FirstOrDefault(l => l.Id == lineId);
             if (line == null) return;
-            line.IsEditing = true;
             var original = CloneLine(line);
+            line.IsEditing = true;
             var draft    = CloneLine(line);
             CurrentEdit  = new CartEditSession
             {
@@ -112,13 +112,14 @@ namespace WindowsFormsApplication3.Services
             var idx = _lines.FindIndex(l => l.Id == CurrentEdit.LineId);
             if (idx < 0) { CurrentEdit = null; return null; }
 
-            editedLine.Id        = CurrentEdit.LineId; // preserve stable ID
-            editedLine.IsEditing = false;
-            _lines[idx] = editedLine;
+            var saved        = CloneLine(editedLine);
+            saved.Id         = CurrentEdit.LineId; // preserve stable ID
+            saved.IsEditing  = false;
+            _lines[idx]      = saved;
 
-            CurrentEdit.Draft          = CloneLine(editedLine);
-            CurrentEdit.DraftLineTotal = editedLine.LineTotal;
-            CurrentEdit.PriceDifference = editedLine.LineTotal - CurrentEdit.OriginalLineTotal;
+            CurrentEdit.Draft           = CloneLine(saved);
+            CurrentEdit.DraftLineTotal  = saved.LineTotal;
+            CurrentEdit.PriceDifference = saved.LineTotal - CurrentEdit.OriginalLineTotal;
 
             var completed = CurrentEdit;
             CurrentEdit   = null;
@@ -133,8 +134,8 @@ namespace WindowsFormsApplication3.Services
                 var line = _lines.FirstOrDefault(l => l.Id == CurrentEdit.LineId);
                 if (line != null) line.IsEditing = false;
                 CurrentEdit = null;
+                OnMutated();
             }
-            OnMutated();
         }
 
         public void ToggleNoteChip(Guid lineId, string chip)
