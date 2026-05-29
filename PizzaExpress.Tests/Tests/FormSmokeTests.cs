@@ -8,6 +8,7 @@ using System.Windows.Forms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NSubstitute;
 using WindowsFormsApplication3;
+using WindowsFormsApplication3.Config;
 using WindowsFormsApplication3.Forms;
 using WindowsFormsApplication3.Infrastructure;
 using WindowsFormsApplication3.Models;
@@ -170,6 +171,8 @@ namespace PizzaExpress.Tests.Tests
 
                     decimal totalBeforeDiscount;
                     decimal totalAfterDiscount;
+                    decimal expectedDiscount = 0m;
+                    decimal expectedTotal    = 0m;
 
                     using (var form = new Form1(repo, cart, settings, showReceiptDialogs: false))
                     {
@@ -181,6 +184,8 @@ namespace PizzaExpress.Tests.Tests
                         WinFormsTestHelper.FindByName<CheckBox>(form, "cbExtraCheese").Checked = true;
                         WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
                         WinFormsTestHelper.PumpEvents();
+
+                        decimal subtotal = ParseCurrency(WinFormsTestHelper.FindByName<TextBox>(form, "txtSubtotal").Text);
 
                         WinFormsTestHelper.FindByName<Button>(form, "btnCheckOut").PerformClick();
                         WinFormsTestHelper.PumpEvents();
@@ -202,7 +207,15 @@ namespace PizzaExpress.Tests.Tests
                         WinFormsTestHelper.PumpEvents();
 
                         totalAfterDiscount = ParseCurrency(WinFormsTestHelper.FindByName<TextBox>(form, "txtAmountDue").Text);
-                        Assert.IsTrue(totalAfterDiscount < totalBeforeDiscount);
+
+                        // Canonical calculation for PIZZA10 (10% off pre-tax subtotal)
+                        expectedDiscount = MoneyTruthService.RoundMoney(subtotal * 0.10m);
+                        decimal expectedNet = subtotal - expectedDiscount;
+                        decimal expectedGst = MoneyTruthService.RoundMoney(expectedNet * AppConfig.TaxRate);
+                        expectedTotal    = expectedNet + expectedGst;
+
+                        Assert.AreEqual(expectedTotal, totalAfterDiscount,
+                            "Amount due after PIZZA10 must equal MoneyTruthService canonical total (discount on pre-tax subtotal)");
                         Assert.IsTrue(WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder").Enabled);
 
                         WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder").PerformClick();
@@ -215,7 +228,8 @@ namespace PizzaExpress.Tests.Tests
                     Assert.AreEqual("Promo Card", saved[0].PaymentMethod);
                     Assert.AreEqual("PIZZA10", saved[0].DiscountDescription);
                     Assert.IsTrue(saved[0].Discount > 0m);
-                    Assert.IsTrue(saved[0].Total < totalBeforeDiscount, "Persisted total should be less than pre-discount gross total");
+                    Assert.AreEqual(expectedTotal,    saved[0].Total,    "Persisted total must equal canonical amount due");
+                    Assert.AreEqual(expectedDiscount, saved[0].Discount, "Persisted discount must equal 10% of pre-tax subtotal, not gross total");
                 }
                 finally
                 {

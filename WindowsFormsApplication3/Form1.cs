@@ -84,6 +84,7 @@ namespace WindowsFormsApplication3
         private readonly List<ListViewItem> _stagedPizzas = new List<ListViewItem>();
         private string _lastReceiptText;   // cached for clipboard / print
         private string _appliedPromoCode;
+        private decimal _discountedSubtotal;
 
         // Validation colours
         private static readonly Color ColourValid   = Color.Honeydew;
@@ -761,22 +762,27 @@ namespace WindowsFormsApplication3
 
             if (cboPaymentMethod.Text == "Promo Card")
             {
-                string code = txtCardOrPromo.Text.Trim();
-                decimal originalTotal = ParseCurrencyOrZero(txtTotalDue.Text);
+                string  code     = txtCardOrPromo.Text.Trim();
+                decimal subtotal = ParseCurrencyOrZero(txtSubtotal.Text);   // pre-tax subtotal
 
-                var promoResult = _checkout.ApplyPromo(code, originalTotal);
+                var promoResult = _checkout.ApplyPromo(code, subtotal);
                 if (!promoResult.Success)
                 {
-                    _appliedPromoCode = null;
+                    _appliedPromoCode   = null;
+                    _discountedSubtotal = 0m;
                     btnSubmitOrder.Enabled = false;
                     MessageBox.Show(promoResult.Message, "Promo Error");
                     return;
                 }
 
-                decimal discountAmount = Math.Max(originalTotal - promoResult.DiscountedTotal, 0m);
-                _appliedPromoCode = promoResult.AppliedCode;
-                txtAmountDue.Text  = promoResult.DiscountedTotal.ToString("C2", CurrencyCulture);
-                txtAmountPaid.Text = promoResult.DiscountedTotal.ToString("F2", CultureInfo.InvariantCulture);
+                // promoResult.DiscountedTotal is the discounted subtotal; recompute final total via canonical path
+                _discountedSubtotal = promoResult.DiscountedTotal;
+                decimal discountAmount = subtotal - _discountedSubtotal;
+                var totals = new MoneyTruthService().Calculate(subtotal, discountAmount);
+
+                _appliedPromoCode  = promoResult.AppliedCode;
+                txtAmountDue.Text  = totals.Total.ToString("C2", CurrencyCulture);
+                txtAmountPaid.Text = totals.Total.ToString("F2", CultureInfo.InvariantCulture);
                 txtChange.Text     = 0m.ToString("C2", CurrencyCulture);
                 _logger.Info($"Promo applied  code={code}  savings={discountAmount:C2}");
                 MessageBox.Show(promoResult.Message, "Promo Applied");
@@ -817,8 +823,10 @@ namespace WindowsFormsApplication3
                 cboPaymentMethod.Text,
                 txtCardOrPromo.Text,
                 _appliedPromoCode,
-                ParseCurrencyOrZero(txtTotalDue.Text),
-                ParseCurrencyOrZero(txtAmountDue.Text),
+                ParseCurrencyOrZero(txtSubtotal.Text),                           // pre-tax subtotal
+                _appliedPromoCode != null
+                    ? _discountedSubtotal                                         // discounted subtotal for promo
+                    : ParseCurrencyOrZero(txtSubtotal.Text),                     // same as subtotal (no discount) for non-promo
                 ParseCurrencyOrZero(txtAmountPaid.Text),
                 _checkout.GetDeliveryMinutes(_settings),
                 items);
@@ -1241,7 +1249,8 @@ namespace WindowsFormsApplication3
 
         private void ResetValidatedPayment(bool clearAmountPaid, bool resetAmountDue)
         {
-            _appliedPromoCode = null;
+            _appliedPromoCode   = null;
+            _discountedSubtotal = 0m;
             btnSubmitOrder.Enabled = false;
             txtChange.Text = string.Empty;
 
@@ -1335,6 +1344,7 @@ namespace WindowsFormsApplication3
             btnSubmitOrder.Enabled = false;
             txtCardOrPromo.Enabled = false;
             _appliedPromoCode      = null;
+            _discountedSubtotal    = 0m;
             lblCardOrPromo.Text    = "Reference:";
             txtCardOrPromo.AccessibleName = "Payment Reference or Promo Code";
 
