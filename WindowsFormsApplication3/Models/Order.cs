@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using WindowsFormsApplication3.Config;
+using WindowsFormsApplication3.Services;
 
 namespace WindowsFormsApplication3.Models
 {
@@ -22,9 +23,10 @@ namespace WindowsFormsApplication3.Models
         public DateTime        OrderDate   { get; set; } = DateTime.Now;
 
         public decimal Subtotal => Items.Sum(i => i.TotalPrice);
-        public decimal Tax      => Math.Round(Subtotal * AppConfig.TaxRate, 2);
-        public decimal Total    => Subtotal + Tax;
-        public decimal AmountDue => Math.Max(Total - Discount, 0m);
+        public decimal Net      => Math.Max(Subtotal - Discount, 0m);
+        public decimal Tax      => MoneyTruthService.RoundMoney(Net * AppConfig.TaxRate);
+        public decimal Total    => Net + Tax;
+        public decimal AmountDue => Total;
         public decimal Change   => AmountPaid - AmountDue;
     }
 }

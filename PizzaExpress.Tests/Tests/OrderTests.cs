@@ -49,12 +49,15 @@ namespace PizzaExpress.Tests
         }
 
         [TestMethod]
-        public void AmountDue_SubtractsDiscount()
+        public void AmountDue_ReflectsDiscountInNet()
         {
             var order = BuildOrder(("Extra Large Pizza", 1, 13.00m));
             order.Discount = 3.00m;
 
-            Assert.AreEqual(order.Total - 3.00m, order.AmountDue);
+            // Net = 13.00 - 3.00 = 10.00; Tax = RoundMoney(10.00 * 0.15) = 1.50; Total = 11.50
+            Assert.AreEqual(10.00m, order.Net);
+            Assert.AreEqual(1.50m,  order.Tax);
+            Assert.AreEqual(11.50m, order.AmountDue);
         }
 
         [TestMethod]
