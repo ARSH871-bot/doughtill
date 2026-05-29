@@ -47,7 +47,7 @@ Claude Code handoff for this repository.
 
 ## Current Verified Handoff
 
-- Current working version: `v2.70.0`. Local pre-push validation green: Release 540/540, Debug coverage gate passed (96.9% on WindowsFormsApplication3, 75% threshold), portable package smoke passed. Previous CI-verified baseline `v2.69.0` (build run 26635667396, release run 26635687632; 537/537, 96.9%).
+- Current working version: `v2.71.0`. Local pre-push validation green: Release 566/566, Debug coverage gate passed (96.9% on WindowsFormsApplication3, 75% threshold), portable package smoke passed. CI run IDs: build run (run TBD-post-push), release run (run TBD-post-push). Previous CI-verified baseline `v2.69.0` (build run 26635667396, release run 26635687632; 537/537, 96.9%).
 - `v2.44.0` failed because clipboard-dependent receipt-dialog smoke coverage timed out in headless CI. Do not reintroduce clipboard-dependent smoke tests.
 - Coverage plateau reached: remaining uncovered code is Main() entry point, SaveFileDialog/OpenFileDialog blocks, print preview code, and auto-generated Settings class - all legitimately untestable in headless CI.
 - Next task: focus on non-coverage improvements (architecture, docs, install experience).
@@ -63,7 +63,7 @@ dotnet build WindowsFormsApplication3.sln --configuration Debug
 .\scripts\Run-Tests.ps1 -Configuration Debug
 ```
 
-Expected: 537 tests passing. Coverage gate: 75% line-rate on WindowsFormsApplication3 (currently 96.9% per CI).
+Expected: 566 tests passing. Coverage gate: 75% line-rate on WindowsFormsApplication3 (currently 96.9% per CI).
 
 Coverage validation:
 

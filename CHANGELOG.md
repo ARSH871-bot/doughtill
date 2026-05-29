@@ -9,6 +9,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.71.0] - 2026-05-30
+
+### Added
+- CartLine model: stable Guid Id, Kind, Name, Size (PizzaSize?), Crust (CrustType?),
+  Toppings, Quantity, UnitPrice, NoteChips, FreeTextNote, IsEditing;
+  LineTotal = RoundMoney(UnitPrice x max(Qty,1)).
+- CartEditSession model: LineId, Original, Draft, OriginalLineTotal, DraftLineTotal,
+  PriceDifference.
+- ICartStateService interface: Lines, SelectedLineId, CurrentEdit, AddLine, RemoveLine,
+  DuplicateLine, Clear, Increment, Decrement, BeginEdit, SaveEdit (returns CartEditSession),
+  CancelEdit, ToggleNoteChip, SetFreeTextNote, GetTotals(promoCode), Mutated event.
+- CartStateService implementation: in-memory cart state, MoneyTruthService for all totals,
+  stable line IDs, edit-session round trip, note chips, promo discount via AppConfig.
+  26 unit tests (566 total).
+- Canonical edit regression test: Medium-to-Large pizza edit; OriginalLineTotal=15.50,
+  DraftLineTotal=24.50, PriceDifference=+9.00.
+
+### Notes
+- No UI changes. No database migration. No OrderDrafts table. No VoidAudit.
+- CartStateService is the foundation for future sticky cart, edit-line, note chips,
+  and draft autosave. Those remain future phases.
+
+---
+
 ## [v2.70.0] - 2026-05-30
 
 ### Fixed
