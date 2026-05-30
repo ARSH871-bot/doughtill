@@ -113,8 +113,10 @@ dotnet build PizzaExpress.Tests\PizzaExpress.Tests.csproj --no-restore --configu
 
 ## Current Handoff State
 
-- Current verified `master` / `origin/master`: `a96e55e42d0245a3efa1a909e847dec08ef2d957`.
-- Build/Test run `26013196506` passed: Debug build, 424/424 tests, 90% app-package coverage against a 75% gate, Release build, and portable package smoke test.
-- `v2.44.0` failed because a clipboard-dependent receipt-dialog smoke test timed out in CI; `v2.44.1` replaced it with a Skip-button dialog test.
-- `gh release view v2.44.1` returned `release not found` during verification, and no exact remote `refs/tags/v2.44.1` tag was visible.
-- Next agent should verify/publish the latest release tag and GitHub Release before claiming `v2.44.1` is publicly shipped.
+This section is a pointer only; `PROJECT_HANDOFF.md` is the authoritative, always-current state. Trust fresh git/test/CI evidence over any summary here.
+
+- Current verified `master` / `origin/master`: `098fc9e` (worktree clean). Latest tag: `v2.72.0`.
+- 571/571 tests pass (Debug and Release); coverage 96.9% line-rate against the 75% gate; portable package smoke passes.
+- v2.72.0 (Phase 2) wired `Form1` to `CartStateService` (staged pizzas, confirm, remove, clear, status bar); release workflow green, `PizzaExpress-2.72.0-portable.zip` + `.sha256` published.
+- Known infra noise: the Build/Test badge can show red when only the artifact-upload steps fail on GitHub storage quota -- build/tests/coverage/release are unaffected. Read the run log, not the badge.
+- Historical note: `v2.44.0` failed on a clipboard-dependent receipt-dialog smoke test timeout in CI; `v2.44.1` replaced it with a Skip-button dialog test. Do not reintroduce clipboard-dependent smoke tests.
