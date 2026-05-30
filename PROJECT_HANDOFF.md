@@ -27,21 +27,21 @@ If these disagree, trust fresh code/test/workflow evidence first, then update th
 
 Verified on 2026-05-30 from this workspace.
 
-- Current `master` / `origin/master`: post-push (worktree clean after v2.71.0 commit).
-- Latest tag: `v2.71.0`.
-- Tag commit: `4627915`.
-- Commit title: `v2.71.0: CartStateService foundation -- cart lines, edit session, note chips, totals`.
-- Previous CI-verified baseline: `v2.69.0` (build run 26635667396, release run 26635687632).
-- Pre-push validation: Release 566/566 passed, Debug coverage gate passed (96.9%), portable package smoke passed.
+- Current `master` / `origin/master`: post-push (worktree clean after v2.72.0 commit).
+- Latest tag: `v2.72.0`.
+- Commit title: `v2.72.0: Phase 2 -- wire Form1 to CartStateService (staged pizzas, confirm, remove, clear, status bar)`.
+- Implementation commit (pre-bump): `7e84282` (Form1 cart wiring + Form1CartWiringTests, 5 new STA smoke tests).
+- Previous CI-verified baseline: `v2.71.0` (build run 26639492763 artifact-upload-only failure on quota; release run 26639516701 success; tag commit 4627915).
+- Pre-push validation: Release 571/571 passed, Debug coverage gate passed (96.9%), portable package smoke passed.
 - Coverage gate: passed (75% threshold, 96.9% actual on WindowsFormsApplication3 package).
-- Build/Test CI run: 26639492763 (failed artifact upload only -- storage quota; build/test/coverage/smoke all passed in log).
-- Release CI run: 26639516701 (success -- ZIP + sha256 published).
+- Build/Test CI run: pending on this push (badge may show failed on artifact-upload quota only -- check the log).
+- Release CI run: pending on tag push (ZIP + sha256 published automatically).
 - Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview, auto-generated Settings -- all untestable headlessly.
 
 ## Public Release State
 
-- Latest tag: `v2.71.0` (release workflow runs on tag push). Release run 26639516701 green.
-- Product download: `PizzaExpress-2.71.0-portable.zip` from the v2.71.0 GitHub release (not the source-code ZIP)
+- Latest tag: `v2.72.0` (release workflow runs on tag push). Previous verified baseline `v2.71.0` (release run 26639516701 green).
+- Product download: `PizzaExpress-2.72.0-portable.zip` from the v2.72.0 GitHub release (not the source-code ZIP)
 
 ## Important Recent History
 

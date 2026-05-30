@@ -9,6 +9,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.72.0] - 2026-05-30
+
+### Changed
+- Form1 now drives the cart through CartStateService (Phase 2 UI binding). Confirm Order
+  rebuilds CartState from staged pizzas + current pizza selection + drinks + sides, renders
+  lvOrder from CartState (each ListViewItem.Tag carries the CartLine.Id Guid), and sets
+  subtotal/GST/total via OrderConfirmationService. Add Pizza to Cart stages CartLines; Clear
+  Order wipes CartState, staged pizzas, and lvOrder; the lvOrder right-click "Remove selected
+  item" deletes the matching CartLine by Tag Guid and refreshes. Submit reads items from
+  CartState, so the receipt and persisted history derive from the same source -- the V4 money
+  chain (subtotal -> discount -> net -> GST -> total) stays intact end to end.
+- New status bar: shows cart item count and canonical total (incl. GST) via
+  CartStateService.GetTotals (MoneyTruthService); reads "Cart is empty" when empty.
+
+### Added
+- Form1CartWiringTests: 5 STA smoke tests covering Confirm (CartState populated + lvOrder Tag
+  Guids), context-menu Remove, Clear, status-bar total, and Add Pizza staging. 571 total tests.
+
+### Notes
+- No database migration. No OrderDrafts table. No VoidAudit. Edit-session / note-chip / quantity
+  stepper UI from ICartStateService are not yet surfaced in Form1 -- backend remains ready.
+
+---
+
 ## [v2.71.0] - 2026-05-30
 
 ### Added

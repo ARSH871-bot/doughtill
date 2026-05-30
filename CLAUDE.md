@@ -43,11 +43,12 @@ Claude Code handoff for this repository.
 - `Clipboard.SetText()` is unreliable in headless CI; never write tests that depend on it succeeding.
 - `CheckoutWorkflowService` owns customer assembly, promo application, standard payment processing, order assembly, order-record assembly, and delivery-minutes resolution. `Form1` only reads controls and calls this service.
 - `ICheckoutWorkflowService` + `CheckoutWorkflowService` live in `Services/`; tested via `CheckoutWorkflowServiceTests.cs` (16 tests).
+- `ICartStateService`/`CartStateService` is the cart backend; `Form1` drives the cart through it (Confirm rebuilds CartState, renders `lvOrder` from it with `CartLine.Id` in `lvi.Tag`, Remove/Clear/Submit/status bar all go through CartState). Edit-session/note-chip/quantity-stepper APIs exist but are not yet surfaced in the UI. Wiring tested via `Form1CartWiringTests.cs` (5 STA smoke tests).
 - Portable release package includes a SHA256 sidecar and is published automatically on tag push.
 
 ## Current Verified Handoff
 
-- Current working version: `v2.71.0`. Local pre-push validation green: Release 566/566, Debug coverage gate passed (96.9% on WindowsFormsApplication3, 75% threshold), portable package smoke passed. Build/Test CI run 26639492763 (failed artifact upload only -- quota; build/test/coverage/smoke all passed). Release CI run 26639516701 (success). Tag commit: 4627915. Previous CI-verified baseline `v2.69.0` (build run 26635667396, release run 26635687632; 537/537, 96.9%).
+- Current working version: `v2.72.0` (Phase 2: Form1 wired to CartStateService -- staged pizzas, confirm, remove, clear, status bar). Local pre-push validation green: Release 571/571, Debug coverage gate passed (96.9% on WindowsFormsApplication3, 75% threshold), portable package smoke passed. Previous CI-verified baseline `v2.71.0` (build run 26639492763 artifact-upload-only failure on quota; release run 26639516701 success; tag commit 4627915).
 - `v2.44.0` failed because clipboard-dependent receipt-dialog smoke coverage timed out in headless CI. Do not reintroduce clipboard-dependent smoke tests.
 - Coverage plateau reached: remaining uncovered code is Main() entry point, SaveFileDialog/OpenFileDialog blocks, print preview code, and auto-generated Settings class - all legitimately untestable in headless CI.
 - Next task: focus on non-coverage improvements (architecture, docs, install experience).
