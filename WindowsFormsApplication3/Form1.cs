@@ -26,6 +26,7 @@ namespace WindowsFormsApplication3
         private readonly bool _showReceiptDialogs;
         private readonly IOrderConfirmationService _confirmationService;
         private readonly ILiveTotalService _liveTotalService;
+        private          ICartStateService  _cartState;
 
         /// <summary>
         /// WinForms Designer constructor — uses default service implementations.
@@ -46,7 +47,7 @@ namespace WindowsFormsApplication3
         {
         }
 
-        internal Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings, bool showReceiptDialogs, IOrderConfirmationService confirmationService = null, ILiveTotalService liveTotalService = null)
+        internal Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings, bool showReceiptDialogs, IOrderConfirmationService confirmationService = null, ILiveTotalService liveTotalService = null, ICartStateService cartState = null)
         {
             _repo               = repo     ?? throw new ArgumentNullException("repo");
             _cart               = cart     ?? throw new ArgumentNullException("cart");
@@ -58,6 +59,7 @@ namespace WindowsFormsApplication3
             _checkout      = new CheckoutWorkflowService(new PromoEngine(), _validator);
             _confirmationService = confirmationService ?? new OrderConfirmationService(_validator);
             _liveTotalService    = liveTotalService    ?? new LiveTotalService();
+            _cartState           = cartState           ?? new CartStateService();
             InitializeComponent();
         }
 
@@ -81,7 +83,7 @@ namespace WindowsFormsApplication3
         internal string PaymentMethodAccessibleName => cboPaymentMethod.AccessibleName;
 
         // ── State ─────────────────────────────────────────────────────────────
-        private readonly List<ListViewItem> _stagedPizzas = new List<ListViewItem>();
+        private readonly List<CartLine>     _stagedPizzas = new List<CartLine>();
         private string _lastReceiptText;   // cached for clipboard / print
         private string _appliedPromoCode;
         private decimal _discountedSubtotal;
@@ -295,7 +297,12 @@ namespace WindowsFormsApplication3
             {
                 if (lvOrder.SelectedItems.Count > 0)
                 {
-                    lvOrder.Items.Remove(lvOrder.SelectedItems[0]);
+                    var lvi = lvOrder.SelectedItems[0];
+                    if (lvi.Tag is Guid lineId)
+                        _cartState.RemoveLine(lineId);
+                    else
+                        lvOrder.Items.Remove(lvi);  // fallback if Tag not set
+                    RefreshLvOrderFromCartState();
                     UpdateStatusBar();
                 }
             };
@@ -643,47 +650,45 @@ namespace WindowsFormsApplication3
             // Validate drink quantities
             if (!ValidateDrinkQuantities()) return;
 
-            lvOrder.Items.Clear();
+            // Rebuild CartState: staged pizzas + current pizza + drinks + sides
+            _cartState.Clear();
 
-            // Flush staged pizzas
-            foreach (var staged in _stagedPizzas)
-                lvOrder.Items.Add(staged);
+            foreach (var line in _stagedPizzas)
+                _cartState.AddLine(line);
 
-            // Build current pizza + toppings
-            foreach (var item in BuildCurrentPizzaItems())
-                lvOrder.Items.Add(item);
+            foreach (var line in BuildCurrentPizzaCartLines())
+                _cartState.AddLine(line);
 
-            // Add drinks
             decimal drinkCanPrice = _cart.GetDrinkCanPrice();
-            decimal waterPrice = _cart.GetWaterPrice();
-            decimal sidePrice = _cart.GetSidePrice();
+            decimal waterPrice    = _cart.GetWaterPrice();
+            decimal sidePrice     = _cart.GetSidePrice();
 
-            AddDrinkIfChecked(cbCoke, txtQtyCoke,  "Coke - Can",        drinkCanPrice);
-            AddDrinkIfChecked(cbDietCoke, txtQtyDietCoke,  "Diet Coke - Can",   drinkCanPrice);
-            AddDrinkIfChecked(cbIcedTea, txtQtyIcedTea,  "Iced Tea - Can",    drinkCanPrice);
-            AddDrinkIfChecked(cbGingerAle, txtQtyGingerAle,  "Ginger Ale - Can",  drinkCanPrice);
-            AddDrinkIfChecked(cbSprite, txtQtySprite,  "Sprite - Can",      drinkCanPrice);
-            AddDrinkIfChecked(cbRootBeer, txtQtyRootBeer,  "Root Beer - Can",   drinkCanPrice);
-            AddDrinkIfChecked(cbWater, txtQtyWater,  "Bottled Water",     waterPrice);
+            AddDrinkLineIfChecked(cbCoke,        txtQtyCoke,      "Coke - Can",         drinkCanPrice);
+            AddDrinkLineIfChecked(cbDietCoke,    txtQtyDietCoke,  "Diet Coke - Can",    drinkCanPrice);
+            AddDrinkLineIfChecked(cbIcedTea,     txtQtyIcedTea,   "Iced Tea - Can",     drinkCanPrice);
+            AddDrinkLineIfChecked(cbGingerAle,   txtQtyGingerAle, "Ginger Ale - Can",   drinkCanPrice);
+            AddDrinkLineIfChecked(cbSprite,      txtQtySprite,    "Sprite - Can",       drinkCanPrice);
+            AddDrinkLineIfChecked(cbRootBeer,    txtQtyRootBeer,  "Root Beer - Can",    drinkCanPrice);
+            AddDrinkLineIfChecked(cbWater,       txtQtyWater,     "Bottled Water",      waterPrice);
 
-            // Add sides / dips
-            AddSideIfChecked(cbChickenWings, "Chicken Wings",      sidePrice);
-            AddSideIfChecked(cbPoutine, "Poutine",            sidePrice);
-            AddSideIfChecked(cbOnionRings, "Onion Rings",        sidePrice);
-            AddSideIfChecked(cbCheesyGarlicBread, "Cheesy Garlic Bread",sidePrice);
-            AddSideIfChecked(cbGarlicDip, "Garlic Dip",         0m);
-            AddSideIfChecked(cbBBQDip, "BBQ Dip",            0m);
-            AddSideIfChecked(cbSourCreamDip, "Sour Cream Dip",     0m);
+            AddSideLineIfChecked(cbChickenWings,    "Chicken Wings",       sidePrice);
+            AddSideLineIfChecked(cbPoutine,         "Poutine",             sidePrice);
+            AddSideLineIfChecked(cbOnionRings,      "Onion Rings",         sidePrice);
+            AddSideLineIfChecked(cbCheesyGarlicBread, "Cheesy Garlic Bread", sidePrice);
+            AddSideLineIfChecked(cbGarlicDip,       "Garlic Dip",          0m);
+            AddSideLineIfChecked(cbBBQDip,          "BBQ Dip",             0m);
+            AddSideLineIfChecked(cbSourCreamDip,    "Sour Cream Dip",      0m);
 
-            var confirmation = _confirmationService.Confirm(BuildOrderItemsFromListView(lvOrder));
+            var confirmation = _confirmationService.Confirm(BuildOrderItemsFromCartState());
 
             if (!confirmation.IsValid)
             {
-                lvOrder.Items.Clear();
+                _cartState.Clear();
                 MessageBox.Show(confirmation.ErrorMessage, "Order Error");
                 return;
             }
 
+            RefreshLvOrderFromCartState();
             txtSubtotal.Text = confirmation.Subtotal.ToString("C2", CurrencyCulture);
             txtTax.Text      = confirmation.Tax.ToString("C2", CurrencyCulture);
             txtTotalDue.Text = confirmation.TotalDue.ToString("C2", CurrencyCulture);
@@ -695,13 +700,13 @@ namespace WindowsFormsApplication3
         // ── "Add Pizza to Cart" ───────────────────────────────────────────────
         private void btnAddPizzaToCart_Click(object sender, EventArgs e)
         {
-            var pizzaItems = BuildCurrentPizzaItems();
-            if (pizzaItems.Count == 0)
+            var cartLines = BuildCurrentPizzaCartLines();
+            if (cartLines.Count == 0)
             {
                 MessageBox.Show("Please select a pizza size and crust before adding to cart.", "Add to Cart");
                 return;
             }
-            _stagedPizzas.AddRange(pizzaItems);
+            _stagedPizzas.AddRange(cartLines);
             MessageBox.Show(
                 "Pizza added to cart! Configure another pizza or click Confirm Order when ready.",
                 "Pizza Added");
@@ -727,7 +732,7 @@ namespace WindowsFormsApplication3
 
         private void btnClearOrder_Click(object sender, EventArgs e)
         {
-            if (lvOrder.Items.Count == 0) return;
+            if (lvOrder.Items.Count == 0 && _cartState.Lines.Count == 0) return;
 
             if (MessageBox.Show(
                     "This will remove all items from the order. Are you sure?",
@@ -735,6 +740,8 @@ namespace WindowsFormsApplication3
                 != DialogResult.Yes)
                 return;
 
+            _cartState.Clear();
+            _stagedPizzas.Clear();
             lvOrder.Items.Clear();
             txtSubtotal.Text  = "";
             txtTax.Text       = "";
@@ -815,8 +822,8 @@ namespace WindowsFormsApplication3
 
         private void btnSubmitOrder_Click(object sender, EventArgs e)
         {
-            // Read items from the order list view
-            var items = BuildOrderItemsFromListView(lvOrder);
+            // Read items from CartState
+            var items = BuildOrderItemsFromCartState();
 
             var order = _checkout.AssembleOrder(
                 BuildCustomer(),
@@ -1046,10 +1053,7 @@ namespace WindowsFormsApplication3
 
             decimal stagedSubtotal = 0m;
             foreach (var staged in _stagedPizzas)
-            {
-                decimal p; decimal.TryParse(staged.SubItems[2].Text, out p);
-                stagedSubtotal += p;
-            }
+                stagedSubtotal += staged.LineTotal;
 
             decimal currentPizzaSubtotal = 0m;
             PizzaSize? size  = null;
@@ -1118,22 +1122,15 @@ namespace WindowsFormsApplication3
 
         private void UpdateStatusBar()
         {
-            int count = lvOrder.Items.Count;
+            var lines = _cartState.Lines;
+            int count = lines.Count;
             if (count == 0)
             {
                 _statusLabel.Text = "Cart is empty";
                 return;
             }
-
-            decimal subtotal = 0m;
-            foreach (ListViewItem lvi in lvOrder.Items)
-            {
-                decimal p;
-                decimal.TryParse(lvi.SubItems[2].Text, out p);
-                subtotal += p;
-            }
-            decimal total = subtotal + Math.Round(subtotal * AppConfig.TaxRate, 2);
-            _statusLabel.Text = $"{count} item{(count == 1 ? "" : "s")} in cart  |  Total (incl. GST): {total:C2}";
+            var totals = _cartState.GetTotals();
+            _statusLabel.Text = $"{count} item{(count == 1 ? "" : "s")} in cart  |  Total (incl. GST): {totals.Total:C2}";
         }
 
         private static void AllowDigitsOnly(KeyPressEventArgs e)
@@ -1191,53 +1188,78 @@ namespace WindowsFormsApplication3
             return names;
         }
 
-        private List<ListViewItem> BuildCurrentPizzaItems()
+        // Cart-aware drink line builder
+        private void AddDrinkLineIfChecked(CheckBox cb, TextBox qtyBox, string name, decimal unitPrice)
         {
-            var lvItems = new List<ListViewItem>();
+            if (!cb.Checked) { qtyBox.Text = ""; return; }
+            int qty;
+            if (!int.TryParse(qtyBox.Text, out qty) || qty <= 0) return;
+            _cartState.AddLine(new CartLine { Kind = "drink", Name = name, Quantity = qty, UnitPrice = unitPrice });
+        }
 
+        // Cart-aware side line builder
+        private void AddSideLineIfChecked(CheckBox cb, string name, decimal price)
+        {
+            if (!cb.Checked) return;
+            _cartState.AddLine(new CartLine { Kind = "side", Name = name, Quantity = 1, UnitPrice = price });
+        }
+
+        // Converts CartState lines to OrderItem list for checkout/submission
+        private List<OrderItem> BuildOrderItemsFromCartState()
+        {
+            var items = new List<OrderItem>();
+            foreach (var line in _cartState.Lines)
+                items.Add(new OrderItem(line.Name, line.Quantity, line.UnitPrice));
+            return items;
+        }
+
+        // Refreshes lvOrder from CartState lines; stores CartLine.Id in lvi.Tag
+        private void RefreshLvOrderFromCartState()
+        {
+            lvOrder.Items.Clear();
+            foreach (var line in _cartState.Lines)
+            {
+                var lvi = new ListViewItem(line.Name);
+                lvi.SubItems.Add(line.Quantity > 0 ? line.Quantity.ToString() : "");
+                lvi.SubItems.Add(line.LineTotal.ToString("F2"));
+                lvi.Tag = line.Id;
+                lvOrder.Items.Add(lvi);
+            }
+        }
+
+        // Builds CartLine list from current pizza selection (replaces BuildCurrentPizzaItems for cart use)
+        private List<CartLine> BuildCurrentPizzaCartLines()
+        {
             PizzaSize? size  = null;
             CrustType? crust = null;
 
-            if (rbSizeSmall.Checked)       size  = PizzaSize.Small;
-            else if (rbSizeMedium.Checked)      size  = PizzaSize.Medium;
-            else if (rbSizeLarge.Checked)       size  = PizzaSize.Large;
-            else if (rbSizeExtraLarge.Checked)  size  = PizzaSize.ExtraLarge;
-            if (rbCrustNormal.Checked)     crust = CrustType.Normal;
-            else if (rbCrustCheesy.Checked)     crust = CrustType.Cheesy;
-            else if (rbCrustSausage.Checked)    crust = CrustType.Sausage;
+            if (rbSizeSmall.Checked)           size  = PizzaSize.Small;
+            else if (rbSizeMedium.Checked)     size  = PizzaSize.Medium;
+            else if (rbSizeLarge.Checked)      size  = PizzaSize.Large;
+            else if (rbSizeExtraLarge.Checked) size  = PizzaSize.ExtraLarge;
+            if (rbCrustNormal.Checked)         crust = CrustType.Normal;
+            else if (rbCrustCheesy.Checked)    crust = CrustType.Cheesy;
+            else if (rbCrustSausage.Checked)   crust = CrustType.Sausage;
 
-            if (!size.HasValue || !crust.HasValue) return lvItems;
+            if (!size.HasValue || !crust.HasValue) return new List<CartLine>();
 
             var orderItems = _cart.BuildPizzaItems(size.Value, crust.Value,
                                                    (int)nudPizzaQty.Value,
                                                    CollectSelectedToppingNames());
+            var lines = new List<CartLine>();
             foreach (var oi in orderItems)
             {
-                var lvi = new ListViewItem(oi.Name);
-                lvi.SubItems.Add(oi.Quantity > 0 ? oi.Quantity.ToString() : "");
-                lvi.SubItems.Add(oi.TotalPrice.ToString("F2"));
-                lvItems.Add(lvi);
+                lines.Add(new CartLine
+                {
+                    Kind      = oi.Name.TrimStart() != oi.Name ? "topping" : "pizza",
+                    Name      = oi.Name,
+                    Size      = size,
+                    Crust     = crust,
+                    Quantity  = oi.Quantity,
+                    UnitPrice = oi.UnitPrice,
+                });
             }
-            return lvItems;
-        }
-
-        private void AddDrinkIfChecked(CheckBox cb, TextBox qtyBox, string name, decimal unitPrice)
-        {
-            if (!cb.Checked) { qtyBox.Text = ""; return; }
-            int qty = int.Parse(qtyBox.Text);
-            var item = new ListViewItem(name);
-            item.SubItems.Add(qty.ToString());
-            item.SubItems.Add((qty * unitPrice).ToString("F2"));
-            lvOrder.Items.Add(item);
-        }
-
-        private void AddSideIfChecked(CheckBox cb, string name, decimal price)
-        {
-            if (!cb.Checked) return;
-            var item = new ListViewItem(name);
-            item.SubItems.Add("");
-            item.SubItems.Add(price.ToString("F2"));
-            lvOrder.Items.Add(item);
+            return lines;
         }
 
         private Customer BuildCustomer() => _checkout.BuildCustomer(
@@ -1263,19 +1285,6 @@ namespace WindowsFormsApplication3
 
         private static decimal ParseCurrencyOrZero(string text)
             => CheckoutWorkflowService.ParseCurrencyOrZero(text);
-
-        private static List<OrderItem> BuildOrderItemsFromListView(ListView listView)
-        {
-            var items = new List<OrderItem>();
-            foreach (ListViewItem lvi in listView.Items)
-            {
-                decimal lineTotal; decimal.TryParse(lvi.SubItems[2].Text, out lineTotal);
-                int     qty;       int.TryParse(lvi.SubItems[1].Text, out qty);
-                decimal unitPrice = lineTotal / Math.Max(qty, 1);
-                items.Add(new OrderItem(lvi.Text, qty, unitPrice));
-            }
-            return items;
-        }
 
         private void ResetPizzaAndToppings()
         {
@@ -1338,6 +1347,7 @@ namespace WindowsFormsApplication3
             rbSizeSmall.Checked  = true;
             rbCrustNormal.Checked  = true;
             nudPizzaQty.Value  = 1;
+            _cartState.Clear();
             _stagedPizzas.Clear();
 
             // Payment state
