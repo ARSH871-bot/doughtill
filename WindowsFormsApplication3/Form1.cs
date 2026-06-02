@@ -292,7 +292,7 @@ namespace WindowsFormsApplication3
 
             // ── ListView right-click: Remove selected item ─────────────────────
             _lvContextMenu = new ContextMenuStrip();
-            var menuRemove = new ToolStripMenuItem("Remove selected item");
+            var menuRemove = new ToolStripMenuItem("Remove selected item") { Name = "menuRemoveItem" };
             menuRemove.Click += (s, ev) =>
             {
                 if (lvOrder.SelectedItems.Count > 0)

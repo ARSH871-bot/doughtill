@@ -108,7 +108,7 @@ namespace PizzaExpress.Tests.Tests
 
                         // Fire the context menu Remove item via reflection (same pattern as FormSmokeTests)
                         var ctxMenu    = WinFormsTestHelper.GetPrivateField<ContextMenuStrip>(form, "_lvContextMenu");
-                        var menuRemove = (ToolStripMenuItem)ctxMenu.Items[0];
+                        var menuRemove = (ToolStripMenuItem)ctxMenu.Items.Find("menuRemoveItem", false)[0];
                         var onClickMethod = typeof(ToolStripItem).GetMethod(
                             "OnClick", BindingFlags.NonPublic | BindingFlags.Instance);
                         onClickMethod.Invoke(menuRemove, new object[] { EventArgs.Empty });
