@@ -290,8 +290,30 @@ namespace WindowsFormsApplication3
 
             RecalculateLiveTotal();
 
-            // ── ListView right-click: Remove selected item ─────────────────────
+            // ── ListView right-click: per-line quick actions + Remove (Phase 3A) ──
             _lvContextMenu = new ContextMenuStrip();
+
+            // Shared shape: act on the selected line's Guid, then re-render + status.
+            Action<Action<Guid>> runOnSelectedLine = act =>
+            {
+                if (lvOrder.SelectedItems.Count > 0
+                    && lvOrder.SelectedItems[0].Tag is Guid lineId)
+                {
+                    act(lineId);
+                    RefreshLvOrderFromCartState();
+                    UpdateStatusBar();
+                }
+            };
+
+            var menuIncrease  = new ToolStripMenuItem("Increase quantity") { Name = "menuIncreaseQty" };
+            menuIncrease.Click  += (s, ev) => runOnSelectedLine(id => _cartState.Increment(id));
+
+            var menuDecrease  = new ToolStripMenuItem("Decrease quantity") { Name = "menuDecreaseQty" };
+            menuDecrease.Click  += (s, ev) => runOnSelectedLine(id => _cartState.Decrement(id));
+
+            var menuDuplicate = new ToolStripMenuItem("Duplicate line") { Name = "menuDuplicateLine" };
+            menuDuplicate.Click += (s, ev) => runOnSelectedLine(id => _cartState.DuplicateLine(id));
+
             var menuRemove = new ToolStripMenuItem("Remove selected item") { Name = "menuRemoveItem" };
             menuRemove.Click += (s, ev) =>
             {
@@ -306,7 +328,43 @@ namespace WindowsFormsApplication3
                     UpdateStatusBar();
                 }
             };
+
+            _lvContextMenu.Items.Add(menuIncrease);
+            _lvContextMenu.Items.Add(menuDecrease);
+            _lvContextMenu.Items.Add(menuDuplicate);
+            _lvContextMenu.Items.Add(new ToolStripSeparator());
             _lvContextMenu.Items.Add(menuRemove);
+
+            // Grey out actions when there is no valid line selection; "Decrease" also
+            // greys at qty 1 (backend Decrement floors at 1, so a click would be a no-op).
+            _lvContextMenu.Opening += (s, ev) =>
+            {
+                bool hasSel = lvOrder.SelectedItems.Count > 0
+                              && lvOrder.SelectedItems[0].Tag is Guid;
+                menuIncrease.Enabled  = hasSel;
+                menuDecrease.Enabled  = hasSel;
+                menuDuplicate.Enabled = hasSel;
+                menuRemove.Enabled    = hasSel;
+                if (hasSel && lvOrder.SelectedItems[0].Tag is Guid selId)
+                {
+                    int qty = 0;
+                    foreach (var line in _cartState.Lines)
+                        if (line.Id == selId) { qty = line.Quantity; break; }
+                    if (qty > 0) menuDecrease.Enabled = qty > 1;
+                }
+            };
+
+            // Right-click should target the row under the cursor: WinForms ListView
+            // does not change selection on right-click by default.
+            lvOrder.MouseDown += (s, ev) =>
+            {
+                if (ev.Button == MouseButtons.Right)
+                {
+                    var hit = lvOrder.GetItemAt(ev.X, ev.Y);
+                    if (hit != null) hit.Selected = true;
+                }
+            };
+
             lvOrder.ContextMenuStrip = _lvContextMenu;
 
             // ── Tooltips ───────────────────────────────────────────────────────

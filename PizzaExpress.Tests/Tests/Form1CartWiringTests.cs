@@ -271,6 +271,176 @@ namespace PizzaExpress.Tests.Tests
             });
         }
 
+        // ── Phase 3A: Increase quantity ───────────────────────────────────────────
+
+        [TestMethod]
+        public void ContextMenuIncrease_RaisesQuantityAndTotal()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var repo      = new OrderRepository(tempDir);
+                    var settings  = new SettingsRepository(tempDir);
+                    var cart      = new CartService(settings);
+                    var cartState = new CartStateService();
+
+                    using (var form = new Form1(repo, cart, settings, showReceiptDialogs: false,
+                                                confirmationService: null, liveTotalService: null,
+                                                cartState: cartState))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+                        WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+
+                        var lvOrder = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
+                        lvOrder.Items[0].Selected = true;
+                        WinFormsTestHelper.PumpEvents();
+                        Guid id = (Guid)lvOrder.Items[0].Tag;
+
+                        int     qtyBefore   = cartState.Lines.First(l => l.Id == id).Quantity;
+                        decimal totalBefore = cartState.GetTotals().Total;
+
+                        var ctxMenu = WinFormsTestHelper.GetPrivateField<ContextMenuStrip>(form, "_lvContextMenu");
+                        var menuIncrease = (ToolStripMenuItem)ctxMenu.Items.Find("menuIncreaseQty", false)[0];
+                        var onClick = typeof(ToolStripItem).GetMethod(
+                            "OnClick", BindingFlags.NonPublic | BindingFlags.Instance);
+                        onClick.Invoke(menuIncrease, new object[] { EventArgs.Empty });
+                        WinFormsTestHelper.PumpEvents();
+
+                        Assert.AreEqual(qtyBefore + 1, cartState.Lines.First(l => l.Id == id).Quantity,
+                            "Increase quantity should raise the line quantity by 1.");
+                        Assert.IsTrue(cartState.GetTotals().Total > totalBefore,
+                            "Increase quantity should raise the cart total.");
+                    }
+                }
+                finally { DeleteTempDataDirectory(tempDir); }
+            });
+        }
+
+        // ── Phase 3A: Decrease quantity (floors at 1, greys out at qty 1) ──────────
+
+        [TestMethod]
+        public void ContextMenuDecrease_FloorsAtOne_AndGreysOutAtQtyOne()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var repo      = new OrderRepository(tempDir);
+                    var settings  = new SettingsRepository(tempDir);
+                    var cart      = new CartService(settings);
+                    var cartState = new CartStateService();
+
+                    using (var form = new Form1(repo, cart, settings, showReceiptDialogs: false,
+                                                confirmationService: null, liveTotalService: null,
+                                                cartState: cartState))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+                        WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+
+                        var lvOrder = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
+                        lvOrder.Items[0].Selected = true;
+                        WinFormsTestHelper.PumpEvents();
+                        Guid id = (Guid)lvOrder.Items[0].Tag;
+
+                        var ctxMenu = WinFormsTestHelper.GetPrivateField<ContextMenuStrip>(form, "_lvContextMenu");
+                        var menuDecrease = (ToolStripMenuItem)ctxMenu.Items.Find("menuDecreaseQty", false)[0];
+                        var onOpening = typeof(ToolStripDropDown).GetMethod(
+                            "OnOpening", BindingFlags.NonPublic | BindingFlags.Instance);
+                        var onClick = typeof(ToolStripItem).GetMethod(
+                            "OnClick", BindingFlags.NonPublic | BindingFlags.Instance);
+
+                        // At qty 1, Decrease is greyed out.
+                        onOpening.Invoke(ctxMenu, new object[] { new System.ComponentModel.CancelEventArgs() });
+                        Assert.IsFalse(menuDecrease.Enabled, "Decrease should be disabled at qty 1.");
+
+                        // Raise to qty 2, then Decrease is enabled and floors back to 1.
+                        cartState.Increment(id);
+                        WinFormsTestHelper.PumpEvents();
+                        onOpening.Invoke(ctxMenu, new object[] { new System.ComponentModel.CancelEventArgs() });
+                        Assert.IsTrue(menuDecrease.Enabled, "Decrease should be enabled at qty 2.");
+
+                        onClick.Invoke(menuDecrease, new object[] { EventArgs.Empty });
+                        WinFormsTestHelper.PumpEvents();
+
+                        Assert.AreEqual(1, cartState.Lines.First(l => l.Id == id).Quantity,
+                            "Decrease should reduce qty 2 -> 1.");
+                    }
+                }
+                finally { DeleteTempDataDirectory(tempDir); }
+            });
+        }
+
+        // ── Phase 3A: Duplicate line ───────────────────────────────────────────────
+
+        [TestMethod]
+        public void ContextMenuDuplicate_AddsMatchingLine()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var repo      = new OrderRepository(tempDir);
+                    var settings  = new SettingsRepository(tempDir);
+                    var cart      = new CartService(settings);
+                    var cartState = new CartStateService();
+
+                    using (var form = new Form1(repo, cart, settings, showReceiptDialogs: false,
+                                                confirmationService: null, liveTotalService: null,
+                                                cartState: cartState))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+                        WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+
+                        var lvOrder = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
+                        lvOrder.Items[0].Selected = true;
+                        WinFormsTestHelper.PumpEvents();
+                        Guid id = (Guid)lvOrder.Items[0].Tag;
+
+                        var src       = cartState.Lines.First(l => l.Id == id);
+                        string srcName = src.Name;
+                        int    srcQty  = src.Quantity;
+                        int    countBefore = cartState.Lines.Count;
+
+                        var ctxMenu = WinFormsTestHelper.GetPrivateField<ContextMenuStrip>(form, "_lvContextMenu");
+                        var menuDuplicate = (ToolStripMenuItem)ctxMenu.Items.Find("menuDuplicateLine", false)[0];
+                        var onClick = typeof(ToolStripItem).GetMethod(
+                            "OnClick", BindingFlags.NonPublic | BindingFlags.Instance);
+                        onClick.Invoke(menuDuplicate, new object[] { EventArgs.Empty });
+                        WinFormsTestHelper.PumpEvents();
+
+                        Assert.AreEqual(countBefore + 1, cartState.Lines.Count,
+                            "Duplicate should add exactly one line.");
+                        Assert.IsTrue(
+                            cartState.Lines.Any(l => l.Id != id && l.Name == srcName && l.Quantity == srcQty),
+                            "Duplicate should add a line matching the source's Name and Quantity with a new Id.");
+                    }
+                }
+                finally { DeleteTempDataDirectory(tempDir); }
+            });
+        }
+
         // ── Helpers ───────────────────────────────────────────────────────────────
 
         private static string CreateTempDataDirectory()
