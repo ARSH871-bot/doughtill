@@ -7,6 +7,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Order Review list (`lvOrder`) right-click actions: increase quantity, decrease
+  quantity (greyed out at qty 1), and duplicate a line. Right-click now selects the
+  row under the cursor for deterministic targeting. Backed by the existing
+  CartStateService (Increment/Decrement/DuplicateLine); no pricing or persistence
+  changes. 3 new Form1CartWiringTests smoke tests (574 total).
+
 ---
 
 ## [v2.72.0] - 2026-05-30
