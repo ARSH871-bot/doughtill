@@ -5,14 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [v2.73.0] - 2026-06-04
 
 ### Added
-- Order Review list (`lvOrder`) right-click actions: increase quantity, decrease
-  quantity (greyed out at qty 1), and duplicate a line. Right-click now selects the
-  row under the cursor for deterministic targeting. Backed by the existing
-  CartStateService (Increment/Decrement/DuplicateLine); no pricing or persistence
-  changes. 3 new Form1CartWiringTests smoke tests (574 total).
+- Order Review list (`lvOrder`) right-click actions (Phase 3A): increase quantity,
+  decrease quantity (greyed out at qty 1 via the menu Opening event), and duplicate
+  a line. Right-click now selects the row under the cursor (`MouseDown`) for
+  deterministic targeting, which also hardens the existing Remove action. Each action
+  routes through the existing CartStateService (Increment/Decrement/DuplicateLine)
+  then RefreshLvOrderFromCartState + UpdateStatusBar; no pricing or persistence
+  changes. Context-menu items now carry stable Names; the two index-pinned Remove
+  tests (Form1CartWiringTests, FormSmokeTests) were switched to Name-based lookup.
+  3 new Form1CartWiringTests smoke tests (574 total, 96.7% line coverage).
+
+### Notes
+- Edit-session (BeginEdit/SaveEdit/CancelEdit) and note-chip / free-text-note APIs on
+  ICartStateService remain implemented but not yet surfaced in the UI -- deferred to
+  Phase 3B with its own design pass.
 
 ---
 

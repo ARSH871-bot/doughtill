@@ -115,8 +115,8 @@ dotnet build PizzaExpress.Tests\PizzaExpress.Tests.csproj --no-restore --configu
 
 This section is a pointer only; `PROJECT_HANDOFF.md` is the authoritative, always-current state. Trust fresh git/test/CI evidence over any summary here.
 
-- Current verified `master` / `origin/master`: `098fc9e` (worktree clean). Latest tag: `v2.72.0`.
-- 571/571 tests pass (Debug and Release); coverage 96.9% line-rate against the 75% gate; portable package smoke passes.
-- v2.72.0 (Phase 2) wired `Form1` to `CartStateService` (staged pizzas, confirm, remove, clear, status bar); release workflow green, `PizzaExpress-2.72.0-portable.zip` + `.sha256` published.
+- Working version `v2.73.0` (Phase 3A): `master` is ahead of `origin/master` (worktree clean), validated locally but not yet pushed; the push to master and the annotated tag are user-gated this session. Latest published tag remains `v2.72.0`.
+- 574/574 tests pass (Debug and Release); coverage 96.7% line-rate against the 75% gate; portable package smoke passes.
+- v2.73.0 (Phase 3A) surfaced `lvOrder` right-click quantity steppers + duplicate from `CartStateService` (Increment/Decrement greyed at qty 1, DuplicateLine, MouseDown row targeting). v2.72.0 (Phase 2) wired `Form1` to `CartStateService`; its release workflow was green and `PizzaExpress-2.72.0-portable.zip` + `.sha256` are published.
 - Known infra noise: the Build/Test badge can show red when only the artifact-upload steps fail on GitHub storage quota -- build/tests/coverage/release are unaffected. Read the run log, not the badge.
 - Historical note: `v2.44.0` failed on a clipboard-dependent receipt-dialog smoke test timeout in CI; `v2.44.1` replaced it with a Skip-button dialog test. Do not reintroduce clipboard-dependent smoke tests.
