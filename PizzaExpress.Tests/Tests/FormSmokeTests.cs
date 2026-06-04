@@ -1206,7 +1206,7 @@ namespace PizzaExpress.Tests.Tests
                         Assert.AreEqual(countBefore + 1, lvOrder.Items.Count, "Item should have been added.");
 
                         var ctxMenu    = WinFormsTestHelper.GetPrivateField<ContextMenuStrip>(form, "_lvContextMenu");
-                        var menuRemove = (ToolStripMenuItem)ctxMenu.Items[0];
+                        var menuRemove = (ToolStripMenuItem)ctxMenu.Items.Find("menuRemoveItem", false)[0];
                         // PerformClick bails when the ContextMenuStrip is not open (Available==false).
                         // Invoke OnClick directly to fire the Click event handlers.
                         var onClickMethod = typeof(ToolStripItem).GetMethod(
