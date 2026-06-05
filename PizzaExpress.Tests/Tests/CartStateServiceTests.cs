@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WindowsFormsApplication3.Models;
 using WindowsFormsApplication3.Services;
@@ -25,6 +26,31 @@ namespace PizzaExpress.Tests.Tests
 
             CollectionAssert.AreEqual(new[] { "Extra hot", "No onion" }, svc.Lines[0].NoteChips.ToArray());
             Assert.IsTrue(mutated, "SetNoteChips should raise Mutated.");
+        }
+
+        // ── Phase 3B-2a: pizza group seam ─────────────────────────────────────────
+
+        private static (CartStateService svc, Guid gid, Guid baseId, Guid topId) MakeGroup()
+        {
+            var svc = new CartStateService();
+            var gid = Guid.NewGuid();
+            var baseId = svc.AddLine(new CartLine { Kind = "pizza",   Name = "Large Pizza",            UnitPrice = 10m,   Quantity = 1, GroupId = gid });
+            var topId  = svc.AddLine(new CartLine { Kind = "topping", Name = "  Extra Cheese Toppings", UnitPrice = 0.75m, Quantity = 0, GroupId = gid });
+            return (svc, gid, baseId, topId);
+        }
+
+        [TestMethod]
+        public void GetGroupLines_ReturnsOnlyMembersSharingGroupId_InOrder()
+        {
+            var svc = new CartStateService();
+            var gid = Guid.NewGuid();
+            var baseId = svc.AddLine(new CartLine { Kind = "pizza",   Name = "Large Pizza",            UnitPrice = 10m,   Quantity = 1, GroupId = gid });
+            var topId  = svc.AddLine(new CartLine { Kind = "topping", Name = "  Extra Cheese Toppings", UnitPrice = 0.75m, Quantity = 0, GroupId = gid });
+            svc.AddLine(new CartLine { Kind = "drink", Name = "Coke - Can", UnitPrice = 2.90m, Quantity = 1 }); // GroupId null
+
+            var members = svc.GetGroupLines(gid);
+
+            CollectionAssert.AreEqual(new[] { baseId, topId }, members.Select(m => m.Id).ToArray());
         }
 
         // 1. AddLine returns a stable non-empty Guid; Lines.Count == 1

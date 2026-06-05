@@ -16,6 +16,7 @@ namespace WindowsFormsApplication3.Models
         public List<string> NoteChips   { get; set; } = new List<string>();
         public string      FreeTextNote { get; set; } = string.Empty;
         public bool        IsEditing    { get; set; }
+        public Guid?       GroupId      { get; set; }   // null for standalone/non-pizza lines (in-memory only)
 
         public decimal LineTotal =>
             Math.Round(UnitPrice * Math.Max(Quantity, 1), 2, MidpointRounding.AwayFromZero);

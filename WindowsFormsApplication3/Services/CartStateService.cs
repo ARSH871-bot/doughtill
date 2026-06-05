@@ -22,6 +22,14 @@ namespace WindowsFormsApplication3.Services
         public Guid?                   SelectedLineId { get; set; }
         public CartEditSession         CurrentEdit    { get; private set; }
 
+        private const string PizzaKind = "pizza";
+
+        public IReadOnlyList<CartLine> GetGroupLines(Guid groupId)
+            => _lines.Where(l => l.GroupId == groupId).ToList();
+
+        private CartLine BaseLineOfGroup(Guid groupId)
+            => _lines.FirstOrDefault(l => l.GroupId == groupId && l.Kind == PizzaKind);
+
         public event EventHandler Mutated;
 
         private void OnMutated() => Mutated?.Invoke(this, EventArgs.Empty);
@@ -194,6 +202,7 @@ namespace WindowsFormsApplication3.Services
             NoteChips    = new List<string>(src.NoteChips),
             FreeTextNote = src.FreeTextNote,
             IsEditing    = src.IsEditing,
+            GroupId      = src.GroupId,
         };
     }
 }
