@@ -168,6 +168,49 @@ namespace PizzaExpress.Tests.Tests
             Assert.IsFalse(svc.CanDecrementLineOrGroup(Guid.NewGuid()), "unknown id -> false");
         }
 
+        [TestMethod]
+        public void Primitives_AreGroupSafe_OnGroupedLines()
+        {
+            // Increment primitive on a grouped base line scales the whole group
+            var (s1, _, b1, t1) = MakeGroup();
+            s1.Increment(b1);
+            Assert.AreEqual(2, s1.Lines.First(l => l.Id == b1).Quantity);
+            Assert.AreEqual(2, s1.Lines.First(l => l.Id == t1).Quantity);
+
+            // Decrement primitive on a grouped topping line scales the whole group (floor 1)
+            var (s2, _, b2, t2) = MakeGroup();
+            s2.IncrementGroup(s2.Lines.First(l => l.Id == b2).GroupId.Value); // -> 2
+            s2.Decrement(t2); // via topping row -> all back to 1
+            Assert.AreEqual(1, s2.Lines.First(l => l.Id == b2).Quantity);
+            Assert.AreEqual(1, s2.Lines.First(l => l.Id == t2).Quantity);
+
+            // DuplicateLine primitive on a grouped line duplicates the whole group
+            var (s3, _, _, t3) = MakeGroup();
+            s3.DuplicateLine(t3);
+            Assert.AreEqual(4, s3.Lines.Count);
+
+            // RemoveLine primitive on a grouped line removes the whole group
+            var (s4, _, b4, _) = MakeGroup();
+            s4.RemoveLine(b4);
+            Assert.AreEqual(0, s4.Lines.Count);
+        }
+
+        [TestMethod]
+        public void Primitives_OnUngroupedLine_DoSingleLineBehavior_AndNoOpUnknownId()
+        {
+            var svc = new CartStateService();
+            var drinkId = svc.AddLine(new CartLine { Kind = "drink", Name = "Coke - Can", UnitPrice = 2.90m, Quantity = 1 });
+            svc.Increment(drinkId);
+            Assert.AreEqual(2, svc.Lines.First(l => l.Id == drinkId).Quantity);
+
+            bool mutated = false;
+            svc.Mutated += (s, e) => mutated = true;
+            svc.RemoveLine(Guid.NewGuid());   // unknown id
+            Assert.IsFalse(mutated, "unknown-id RemoveLine is a no-op and does not raise Mutated");
+            Assert.AreEqual(1, svc.Lines.Count, "only the drink line exists; nothing was duplicated");
+            Assert.AreEqual(2, svc.Lines.First(l => l.Id == drinkId).Quantity);
+        }
+
         // 1. AddLine returns a stable non-empty Guid; Lines.Count == 1
         [TestMethod]
         public void AddLine_ReturnsStableId()

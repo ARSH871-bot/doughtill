@@ -75,37 +75,11 @@ namespace WindowsFormsApplication3.Services
             OnMutated();
         }
 
-        public void IncrementLineOrGroup(Guid lineId)
-        {
-            var line = _lines.FirstOrDefault(l => l.Id == lineId);
-            if (line == null) return;
-            if (line.GroupId.HasValue) IncrementGroup(line.GroupId.Value);
-            else                       Increment(lineId);
-        }
-
-        public void DecrementLineOrGroup(Guid lineId)
-        {
-            var line = _lines.FirstOrDefault(l => l.Id == lineId);
-            if (line == null) return;
-            if (line.GroupId.HasValue) DecrementGroup(line.GroupId.Value);
-            else                       Decrement(lineId);
-        }
-
-        public void DuplicateLineOrGroup(Guid lineId)
-        {
-            var line = _lines.FirstOrDefault(l => l.Id == lineId);
-            if (line == null) return;
-            if (line.GroupId.HasValue) DuplicateGroup(line.GroupId.Value);
-            else                       DuplicateLine(lineId);
-        }
-
-        public void RemoveLineOrGroup(Guid lineId)
-        {
-            var line = _lines.FirstOrDefault(l => l.Id == lineId);
-            if (line == null) return;   // unknown id is a no-op (do not raise Mutated)
-            if (line.GroupId.HasValue) RemoveGroup(line.GroupId.Value);
-            else                       RemoveLine(lineId);
-        }
+        // Routing lives in the primitives below; these remain as explicit call-site names.
+        public void IncrementLineOrGroup(Guid lineId) => Increment(lineId);
+        public void DecrementLineOrGroup(Guid lineId) => Decrement(lineId);
+        public void DuplicateLineOrGroup(Guid lineId) => DuplicateLine(lineId);
+        public void RemoveLineOrGroup(Guid lineId)    => RemoveLine(lineId);
 
         public bool CanDecrementLineOrGroup(Guid lineId)
         {
@@ -134,6 +108,9 @@ namespace WindowsFormsApplication3.Services
 
         public void RemoveLine(Guid lineId)
         {
+            var line = _lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null) return;
+            if (line.GroupId.HasValue) { RemoveGroup(line.GroupId.Value); return; }
             _lines.RemoveAll(l => l.Id == lineId);
             if (SelectedLineId == lineId) SelectedLineId = null;
             OnMutated();
@@ -143,6 +120,7 @@ namespace WindowsFormsApplication3.Services
         {
             var src = _lines.FirstOrDefault(l => l.Id == lineId);
             if (src == null) return;
+            if (src.GroupId.HasValue) { DuplicateGroup(src.GroupId.Value); return; }
             var dup = new CartLine
             {
                 Id           = Guid.NewGuid(),
@@ -172,6 +150,7 @@ namespace WindowsFormsApplication3.Services
         {
             var line = _lines.FirstOrDefault(l => l.Id == lineId);
             if (line == null) return;
+            if (line.GroupId.HasValue) { IncrementGroup(line.GroupId.Value); return; }
             line.Quantity++;
             OnMutated();
         }
@@ -179,7 +158,9 @@ namespace WindowsFormsApplication3.Services
         public void Decrement(Guid lineId)
         {
             var line = _lines.FirstOrDefault(l => l.Id == lineId);
-            if (line == null || line.Quantity <= 1) return;
+            if (line == null) return;
+            if (line.GroupId.HasValue) { DecrementGroup(line.GroupId.Value); return; }
+            if (line.Quantity <= 1) return;
             line.Quantity--;
             OnMutated();
         }
