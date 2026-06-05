@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- Toppings now scale with pizza quantity (money-correctness). Previously a topping was
+  charged once regardless of pizza quantity (topping lines had Quantity 0), so e.g.
+  "Large x3 + pepperoni" charged 1x pepperoni. Topping lines now carry the pizza quantity
+  (priced toppingPrice x quantity), pizza-group Increase/Decrease keep base and toppings
+  synchronized, and the public cart primitives are group-safe. Topping rows/receipt now
+  show a quantity and scaled price; legacy persisted orders are unchanged. Resolves the
+  topping-pricing question deferred (money-neutral) in Phase 3B-2a.
+
+---
+
 ## [v2.75.0] - 2026-06-05
 
 ### Changed

@@ -145,6 +145,54 @@ namespace PizzaExpress.Tests.Tests
         }
 
         [TestMethod]
+        public void Submit_ToppedPizzaQty3_ReceiptShowsScaledTopping_AndPersistsScaledLine()
+        {
+            var repo = MakeRepo();
+            var submission = new OrderSubmissionService(repo, new ReceiptWriter());
+
+            var order = new Order { Customer = new Customer(), PaymentMethod = "Cash" };
+            order.Items.Add(new OrderItem("Normal Crust Large Pizza", 3, 10.00m));
+            order.Items.Add(new OrderItem("  Extra Cheese Toppings",  3, 0.75m)); // topping qty = pizza qty
+
+            var submitted = submission.Submit(order);
+
+            StringAssert.Contains(submitted.ReceiptText, "  Extra Cheese Toppings");
+            StringAssert.Contains(submitted.ReceiptText, "2.25");
+
+            var reloaded = repo.LoadAll().Single(o => o.Id == submitted.Record.Id);
+            var topping  = reloaded.Lines.Single(l => l.Item == "  Extra Cheese Toppings");
+            Assert.AreEqual(3, topping.Quantity, "persisted topping quantity scaled");
+            Assert.AreEqual(2.25m, topping.Price, "persisted topping line total scaled (0.75 x 3)");
+        }
+
+        [TestMethod]
+        public void LegacyToppingRow_Quantity0_LoadsAndDisplaysStoredPriceUnchanged()
+        {
+            var repo = MakeRepo();
+            var record = new OrderRecord
+            {
+                Id = "LEGACY01",
+                OrderDate = DateTime.Now,
+                CustomerName = "Legacy",
+                Status = "Active",
+                Lines = new List<OrderLineRecord>
+                {
+                    new OrderLineRecord { Item = "Normal Crust Large Pizza", Quantity = 1, Price = 10.00m },
+                    new OrderLineRecord { Item = "  Pepperoni Toppings",      Quantity = 0, Price = 0.75m },
+                },
+            };
+            repo.Save(record);
+
+            var reloaded = repo.LoadAll().Single(o => o.Id == "LEGACY01");
+            var legacyTopping = reloaded.Lines.Single(l => l.Item == "  Pepperoni Toppings");
+            Assert.AreEqual(0, legacyTopping.Quantity, "stored quantity unchanged");
+            Assert.AreEqual(0.75m, legacyTopping.Price, "stored price unchanged (not recomputed)");
+
+            var text = WindowsFormsApplication3.OrderHistoryForm.BuildOrderDetailText(reloaded);
+            StringAssert.Contains(text, "Pepperoni Toppings");
+        }
+
+        [TestMethod]
         public void Save_PreservesAllFields()
         {
             var repo = MakeRepo();

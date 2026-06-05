@@ -630,7 +630,7 @@ namespace PizzaExpress.Tests.Tests
         }
 
         [TestMethod]
-        public void ContextMenuQuantity_OnToppedPizza_ScalesBaseOnly_AndGreysDecreaseAtOne()
+        public void ContextMenuQuantity_OnToppedPizza_ScalesGroupTogether_AndGreysDecreaseAtOne()
         {
             WinFormsTestHelper.RunInSta(() =>
             {
@@ -674,24 +674,60 @@ namespace PizzaExpress.Tests.Tests
                         var onClick   = typeof(ToolStripItem).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance);
                         var onOpening = typeof(ToolStripDropDown).GetMethod("OnOpening", BindingFlags.NonPublic | BindingFlags.Instance);
 
-                        // Increase: base 1 -> 2, topping stays 0
+                        // Increase: base AND topping go to 2
                         selectBase();
                         onClick.Invoke(inc, new object[] { EventArgs.Empty });
                         WinFormsTestHelper.PumpEvents();
                         Assert.AreEqual(2, cartState.Lines.First(l => l.Id == baseId).Quantity, "base quantity rises");
-                        Assert.AreEqual(0, cartState.Lines.First(l => l.Id == topId).Quantity, "topping stays at 0");
+                        Assert.AreEqual(2, cartState.Lines.First(l => l.Id == topId).Quantity, "topping scales with base");
 
-                        // Decrease: base 2 -> 1
+                        // Decrease: base AND topping back to 1
                         selectBase();
                         onClick.Invoke(dec, new object[] { EventArgs.Empty });
                         WinFormsTestHelper.PumpEvents();
                         Assert.AreEqual(1, cartState.Lines.First(l => l.Id == baseId).Quantity, "base quantity falls");
-                        Assert.AreEqual(0, cartState.Lines.First(l => l.Id == topId).Quantity, "topping still 0");
+                        Assert.AreEqual(1, cartState.Lines.First(l => l.Id == topId).Quantity, "topping tracks base");
 
                         // At base quantity 1, Decrease greys out via CanDecrementLineOrGroup
                         selectBase();
                         onOpening.Invoke(ctxMenu, new object[] { new System.ComponentModel.CancelEventArgs() });
                         Assert.IsFalse(dec.Enabled, "Decrease greyed out at base quantity 1");
+                    }
+                }
+                finally { DeleteTempDataDirectory(tempDir); }
+            });
+        }
+
+        [TestMethod]
+        public void ConfirmToppedPizzaQty3_ReviewSubtotalReflectsBaseAndToppingScaled()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var repo      = new OrderRepository(tempDir);
+                    var settings  = new SettingsRepository(tempDir);
+                    var cart      = new CartService(settings);
+                    var cartState = new CartStateService();
+
+                    using (var form = new Form1(repo, cart, settings, showReceiptDialogs: false,
+                                                confirmationService: null, liveTotalService: null,
+                                                cartState: cartState))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+                        WinFormsTestHelper.FindByName<CheckBox>(form, "cbExtraCheese").Checked     = true;
+                        WinFormsTestHelper.FindByName<NumericUpDown>(form, "nudPizzaQty").Value     = 3;
+                        WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+
+                        // Large x3 = 30.00 + Extra Cheese x3 = 2.25 -> subtotal 32.25
+                        Assert.AreEqual(32.25m, cartState.GetTotals().Subtotal);
                     }
                 }
                 finally { DeleteTempDataDirectory(tempDir); }
