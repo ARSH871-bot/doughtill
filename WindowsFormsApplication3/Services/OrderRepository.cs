@@ -81,13 +81,14 @@ namespace WindowsFormsApplication3.Services
                 if (record.Lines != null && record.Lines.Count > 0)
                 {
                     conn.Execute(
-                        "INSERT INTO OrderLines (OrderId, Item, Quantity, Price) VALUES (@OrderId, @Item, @Quantity, @Price)",
+                        "INSERT INTO OrderLines (OrderId, Item, Quantity, Price, Notes) VALUES (@OrderId, @Item, @Quantity, @Price, @Notes)",
                         record.Lines.Select(l => new
                         {
                             OrderId = record.Id,
                             l.Item,
                             l.Quantity,
                             l.Price,
+                            Notes = l.Notes ?? string.Empty,
                         }),
                         tx);
                 }
@@ -333,7 +334,7 @@ namespace WindowsFormsApplication3.Services
 
             var ids = orders.Select(o => o.Id).ToArray();
             var lines = conn.Query<LineRow>(
-                "SELECT OrderId, Item, Quantity, Price FROM OrderLines WHERE OrderId IN @Ids",
+                "SELECT OrderId, Item, Quantity, Price, Notes FROM OrderLines WHERE OrderId IN @Ids",
                 new { Ids = ids }).ToList();
 
             var grouped = lines
@@ -345,6 +346,7 @@ namespace WindowsFormsApplication3.Services
                         Item = l.Item,
                         Quantity = (int)l.Quantity,
                         Price = Math.Round((decimal)l.Price, 2),
+                        Notes = l.Notes ?? string.Empty,
                     }).ToList());
 
             foreach (var order in orders)
@@ -430,6 +432,7 @@ namespace WindowsFormsApplication3.Services
             public string Item { get; set; }
             public long Quantity { get; set; }
             public double Price { get; set; }
+            public string Notes { get; set; }
         }
 
         private sealed class SummaryRow

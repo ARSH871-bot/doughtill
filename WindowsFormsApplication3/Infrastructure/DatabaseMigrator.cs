@@ -70,7 +70,8 @@ namespace WindowsFormsApplication3.Infrastructure
                     OrderId  TEXT NOT NULL REFERENCES Orders(Id) ON DELETE CASCADE,
                     Item     TEXT,
                     Quantity INTEGER NOT NULL DEFAULT 0,
-                    Price    REAL NOT NULL DEFAULT 0
+                    Price    REAL NOT NULL DEFAULT 0,
+                    Notes    TEXT
                 );
                 CREATE TABLE IF NOT EXISTS Settings (
                     Key   TEXT PRIMARY KEY NOT NULL,
@@ -153,6 +154,14 @@ namespace WindowsFormsApplication3.Infrastructure
                         "Orders",
                         "PaymentReference",
                         "ALTER TABLE Orders ADD COLUMN PaymentReference TEXT;");
+                }),
+                new Migration("0005_AddOrderLineNotes", conn =>
+                {
+                    EnsureColumnExists(
+                        conn,
+                        "OrderLines",
+                        "Notes",
+                        "ALTER TABLE OrderLines ADD COLUMN Notes TEXT;");
                 }),
             };
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WindowsFormsApplication3.Models;
 using WindowsFormsApplication3.Services;
@@ -58,6 +59,30 @@ namespace PizzaExpress.Tests.Tests
             List<OrderRecord> loaded = repo.LoadAll();
 
             Assert.AreEqual(3, loaded.Count);
+        }
+
+        [TestMethod]
+        public void Save_ThenLoad_PreservesLineNotes_AndEmptyNotesLoadEmpty()
+        {
+            var repo = MakeRepo();
+            var record = new OrderRecord
+            {
+                Id = "NOTE0001",
+                OrderDate = DateTime.Now,
+                CustomerName = "Test",
+                Status = "Active",
+                Lines = new List<OrderLineRecord>
+                {
+                    new OrderLineRecord { Item = "Large Pizza", Quantity = 1, Price = 10m, Notes = "No onion, Extra hot - ring on arrival" },
+                    new OrderLineRecord { Item = "Coke - Can",  Quantity = 2, Price = 2.90m, Notes = "" },
+                },
+            };
+
+            repo.Save(record);
+            var loaded = repo.LoadAll().Single(o => o.Id == "NOTE0001");
+
+            Assert.AreEqual("No onion, Extra hot - ring on arrival", loaded.Lines[0].Notes);
+            Assert.AreEqual(string.Empty, loaded.Lines[1].Notes ?? string.Empty);
         }
 
         [TestMethod]
