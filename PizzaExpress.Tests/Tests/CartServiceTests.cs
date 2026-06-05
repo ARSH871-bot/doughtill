@@ -54,6 +54,16 @@ namespace PizzaExpress.Tests.Tests
         }
 
         [TestMethod]
+        public void BuildPizzaItems_Qty3_ToppingQuantityAndPriceScale()
+        {
+            var items = _cart.BuildPizzaItems(PizzaSize.Large, CrustType.Normal, 3,
+                new List<string> { "Pepperoni" });
+            // items[0] = base pizza, items[1] = topping
+            Assert.AreEqual(3, items[1].Quantity, "topping quantity tracks the pizza quantity");
+            Assert.AreEqual(2.25m, items[1].TotalPrice, "topping price scales: 0.75 x 3");
+        }
+
+        [TestMethod]
         public void BuildPizzaItems_ToppingName_HasIndentPrefix()
         {
             var items = _cart.BuildPizzaItems(PizzaSize.Small, CrustType.Normal, 1,
@@ -148,7 +158,8 @@ namespace PizzaExpress.Tests.Tests
                 new List<string> { "Pepperoni" });
 
             Assert.AreEqual(11.00m, items[0].TotalPrice);
-            Assert.AreEqual(1.25m, items[1].TotalPrice);
+            Assert.AreEqual(2, items[1].Quantity);        // topping scales with pizza quantity
+            Assert.AreEqual(2.50m, items[1].TotalPrice);  // 1.25 x 2
         }
 
         [TestMethod]

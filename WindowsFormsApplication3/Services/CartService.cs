@@ -47,7 +47,7 @@ namespace WindowsFormsApplication3.Services
                 foreach (string topping in selectedToppings)
                 {
                     if (!string.IsNullOrWhiteSpace(topping))
-                        items.Add(new OrderItem($"  {topping} Toppings", 0, GetToppingPrice()));
+                        items.Add(new OrderItem($"  {topping} Toppings", qty, GetToppingPrice()));
                 }
             }
 
