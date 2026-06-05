@@ -10,7 +10,7 @@
 
 Local-first Pizza Express POS and ordering software for Windows, built in C# WinForms on .NET Framework 4.8 with SQLite + Dapper persistence. This repository is a serious prototype / strong portfolio project focused on truth, operator flow, and zero-budget maintainability.
 
-For maintainers or AI coding agents resuming from lost context, start with [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md). It records the latest verified source, CI, coverage, and release state.
+For maintainers or AI coding agents resuming from lost context, start with [`PROJECT_HANDOFF.md`](PROJECT_HANDOFF.md) for the latest verified source, CI, coverage, and release state. For the canonical long-term roadmap and product strategy, read [`docs/LIFETIME_PRODUCT_STRATEGY.md`](docs/LIFETIME_PRODUCT_STRATEGY.md).
 
 ## What The App Does
 
@@ -92,7 +92,7 @@ For maintainers or AI coding agents resuming from lost context, start with [`PRO
 
 1. Go to the [Releases page](https://github.com/ARSH871-bot/pizza-ordering-system/releases) and download the latest `PizzaExpress-*-portable.zip`.
 2. Extract the ZIP to any folder (e.g. `Desktop\PizzaExpress`).
-3. Double-click `WindowsFormsApplication3.exe` — no installer or elevated permissions needed.
+3. Double-click `WindowsFormsApplication3.exe` - no installer or elevated permissions needed.
 
 **Requirements:** Windows 10 or 11 with .NET Framework 4.8.
 .NET Framework 4.8 is pre-installed on Windows 11.
@@ -196,10 +196,10 @@ scripts/
 
 ## Roadmap
 
-- Keep shrinking high-risk logic out of `Form1.cs`
-- Publish and verify the latest public release tag/assets when source has moved ahead of GitHub Releases
-- Improve install experience beyond the portable ZIP
-- Continue cleaning older doc/comment encoding artifacts
+- Complete the manual GUI check for the v2.74 cart-line notes flow.
+- Start Phase 3B-2 with a read-only PizzaGroup/GroupId design pass before editing pizza lines.
+- Keep shrinking high-risk logic out of `Form1.cs` where it directly supports the next product slice.
+- Improve install experience beyond the portable ZIP when distribution becomes the priority.
 
 ## Recent Release Highlights
 
@@ -207,7 +207,7 @@ scripts/
 |---|---|
 | `v2.54.0` | 4 new tests: SettingsForm Cancel button, PinLoginForm IsLockedOut expiry/ResetLockout, CLR+Back locked-out guards; 473 total, 94.6% |
 | `v2.53.0` | 4 new tests: postal code KeyPress lambda, PinLoginForm CLR/Back pad buttons, SettingsForm invalid-PIN save path; 469 total, 94.3% |
-| `v2.52.0` | Fix: `ExportCsv` empty-list guard used `_listView.Items.Count` but `ApplyFilter` inserts a placeholder — changed to `_currentOrders.Count == 0`; 3 new tests (ConfirmOrder no-pizza, ClearOrder empty list, ViewAutoBackups null-dir); 465 total |
+| `v2.52.0` | Fix: `ExportCsv` empty-list guard used `_listView.Items.Count` but `ApplyFilter` inserts a placeholder - changed to `_currentOrders.Count == 0`; 3 new tests (ConfirmOrder no-pizza, ClearOrder empty list, ViewAutoBackups null-dir); 465 total |
 | `v2.51.0` | Fix: replace headless-hanging `ExportCsv_EmptyList` button-click test with reflection invocation; add `PinLoginForm` correct-PIN success path; 462 total, 92.2% |
 | `v2.50.0` | 2 new tests: `SettingsForm` Restore button null-dir guard and Restore with dataDir cancel confirmation; 461 total, 92.2% |
 | `v2.49.0` | 2 new tests: `ProcessCmdKey` Alt+W with valid settings opens SettingsForm; `OrderHistoryForm` ExportCsv empty-list guard; 459 total, 92.2% |
@@ -220,14 +220,14 @@ scripts/
 | `v2.42.0` | 3 new `OrderHistoryForm` tests (column-click sort toggle, all sort columns, KeyDown Delete guard); covers `ListView_ColumnClick`, `SortOrders` lambda all branches; 419 total, coverage 89.5% |
 | `v2.41.0` | 1 new `Form1` smoke test covering receipt-options dialog block (`showReceiptDialogs: true` path); `DialogAutoCloser` closes both sequential dialogs; covers `ResetFullForm`; 416 total, coverage 89.0% |
 | `v2.40.0` | 3 new `Form1` smoke tests (Exit Yes closes form, About dialog, Keyboard Help via reflection); covers `btnExit_Click`, `ShowAboutDialog`, `ShowKeyboardHelp`; 415 total, coverage 87.5% |
-| `v2.39.0` | 4 new `SalesReportForm` smoke tests (Run Report with orders, Today/This Week/This Month quick-date buttons); `SalesReportForm` 85.2%→95.1%; 412 total, coverage 86.1% |
-| `v2.38.0` | 2 new `EndOfDayForm` tests: KPI/payment-list population with real orders (covers non-empty branches) and Print Report with `DialogAutoCloser`; `EndOfDayForm` 80%→95.6%; 408 total, coverage 85.5% |
-| `v2.37.0` | 3 new `SettingsForm` smoke tests (Backup Unavailable dialog with null data dir, View Auto-Backups with no backups, View Auto-Backups with backups); `SettingsForm` 74.3%→80.9%; 406 total, coverage 84.4% |
-| `v2.36.0` | 4 new `OrderHistoryForm` smoke tests (search filter, no-match row, view details dialog, date filter toggle); `OrderHistoryForm` 79.3%→87.9%; 403 total, coverage 83.9% |
-| `v2.35.0` | 8 new keyboard tests for `PinLoginForm.OnKeyDown` (digit, numpad, backspace, delete, Enter, Escape, unhandled key, max-length guard); promoted to `internal`; `PinLoginForm` 73.6%→85.5%; 399 total, coverage 83.2% |
+| `v2.39.0` | 4 new `SalesReportForm` smoke tests (Run Report with orders, Today/This Week/This Month quick-date buttons); `SalesReportForm` 85.2%->95.1%; 412 total, coverage 86.1% |
+| `v2.38.0` | 2 new `EndOfDayForm` tests: KPI/payment-list population with real orders (covers non-empty branches) and Print Report with `DialogAutoCloser`; `EndOfDayForm` 80%->95.6%; 408 total, coverage 85.5% |
+| `v2.37.0` | 3 new `SettingsForm` smoke tests (Backup Unavailable dialog with null data dir, View Auto-Backups with no backups, View Auto-Backups with backups); `SettingsForm` 74.3%->80.9%; 406 total, coverage 84.4% |
+| `v2.36.0` | 4 new `OrderHistoryForm` smoke tests (search filter, no-match row, view details dialog, date filter toggle); `OrderHistoryForm` 79.3%->87.9%; 403 total, coverage 83.9% |
+| `v2.35.0` | 8 new keyboard tests for `PinLoginForm.OnKeyDown` (digit, numpad, backspace, delete, Enter, Escape, unhandled key, max-length guard); promoted to `internal`; `PinLoginForm` 73.6%->85.5%; 399 total, coverage 83.2% |
 | `v2.34.0` | 5 new tests: 4 Form1 smoke tests (OrderAgain nav, GoBack nav, debit card checkout, cash underpayment) + OrderItem parameterless constructor; error dialogs in `btnPay_Click` given titles; 391 total, coverage 82.3% |
 | `v2.33.0` | 11 new tests for `SettingsForm.GetDisplayValue` and `TrySaveStaffPin`; both promoted to `internal static`; 386 total, coverage 82.2% |
-| `v2.32.0` | 2 new smoke tests: credit card checkout (masks card ref, persists order) and Clear Order confirm flow; Form1 coverage 63%→65%, overall 81.9% |
+| `v2.32.0` | 2 new smoke tests: credit card checkout (masks card ref, persists order) and Clear Order confirm flow; Form1 coverage 63%->65%, overall 81.9% |
 | `v2.31.0` | 24 new tests for `SettingsForm.FriendlyName` and `IsNumericKey`; methods promoted to `internal static`; 373 total, coverage 81.6% |
 | `v2.30.0` | 15 new tests for `CheckoutWorkflowService` (constructor guards, `BuildOrderRecord`, `GetDeliveryMinutes` with settings, `ParseCurrencyOrZero` edge cases); 349 total |
 | `v2.29.0` | 27 new tests for `PinSecurity` and `StaffAuthSession`; `StaffAuthSession` to 100%, `PinSecurity` to 97%; coverage up to 81.5% |

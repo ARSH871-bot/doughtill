@@ -4,7 +4,9 @@
 
 Repository guidance for humans and coding agents working on Pizza Express NZ.
 
-If account/session context is lost, read `PROJECT_HANDOFF.md` first. It records the latest verified repo state, CI/release status, and next-best path.
+If account/session context is lost, read `PROJECT_HANDOFF.md` first for current
+verified repo/CI/release state, then read `docs/LIFETIME_PRODUCT_STRATEGY.md` before
+making roadmap, architecture, product, or "what next" decisions.
 
 This project is a production-style, zero-budget, Windows-only desktop POS built with:
 
@@ -89,6 +91,10 @@ dotnet build PizzaExpress.Tests\PizzaExpress.Tests.csproj --no-restore --configu
 
 ## Docs Synchronization Rules
 
+- `docs/LIFETIME_PRODUCT_STRATEGY.md` is the canonical lifetime strategy and
+  supersedes older overlapping strategy/question-bank docs. If it disagrees with
+  code/tests/migrations/release artifacts, the code evidence wins and the document
+  must be corrected.
 - Do not hardcode test totals unless you validated and updated every place that mentions them.
 - Keep README feature lists truthful to the current app, not aspirational.
 - Keep `USER_STORIES.md` aligned with actual implementation status.
@@ -113,10 +119,22 @@ dotnet build PizzaExpress.Tests\PizzaExpress.Tests.csproj --no-restore --configu
 
 ## Current Handoff State
 
-This section is a pointer only; `PROJECT_HANDOFF.md` is the authoritative, always-current state. Trust fresh git/test/CI evidence over any summary here.
+This section is a pointer only; `PROJECT_HANDOFF.md` is the authoritative current
+state and `docs/LIFETIME_PRODUCT_STRATEGY.md` is the authoritative long-term
+strategy. Trust fresh git/test/CI evidence over any summary here.
 
-- Working version `v2.74.0` (Phase 3B-1): `master` is ahead of `origin/master` (worktree clean), validated locally but not yet pushed; the push to master and the annotated tag are user-gated this session. Latest published tag remains `v2.73.0`.
-- 592/592 tests pass (Debug and Release); coverage 96.7% line-rate against the 75% gate; portable package smoke passes; fresh-DB + pre-0005 upgrade migration tests pass.
-- v2.74.0 (Phase 3B-1) added cart line notes end to end: right-click "Edit notes..." opens `LineNotesDialog` (chips from `AppConfig.NoteChips` + free text), notes render as an indented `lvOrder` sub-row, print on the receipt, and persist via the `OrderLines.Notes` column (migration 0005); `NoteFormatter` is the single canonical formatter. v2.73.0 (Phase 3A) surfaced `lvOrder` right-click quantity steppers + duplicate; its CI build + release runs were green and assets published. Phase 3B-2 (edit pizza size/crust/toppings with live price-difference) remains a separate future design.
+- Working version `v2.74.0` (Phase 3B-1): `master == origin/master == 2d41289`, tag
+  `v2.74.0` is published, Build/Test run `26994173879` and Release run `26994177571`
+  are green, and assets are published.
+- 592/592 tests pass; coverage is 96.7% line-rate on the WindowsFormsApplication3
+  package against the 75% gate; portable package smoke passes; fresh-DB + pre-0005
+  upgrade migration tests pass.
+- v2.74.0 added cart line notes end to end: right-click "Edit notes..." opens
+  `LineNotesDialog` (chips from `AppConfig.NoteChips` + free text), notes render as
+  an indented `lvOrder` sub-row, print on the receipt, and persist via the
+  `OrderLines.Notes` column (migration 0005); `NoteFormatter` is the single canonical
+  formatter. Phase 3B-2 (edit pizza size/crust/toppings with live price-difference)
+  remains a separate future design and should start with a PizzaGroup / GroupId
+  read-only design pass.
 - Known infra noise: the Build/Test badge can show red when only the artifact-upload steps fail on GitHub storage quota -- build/tests/coverage/release are unaffected. Read the run log, not the badge.
 - Historical note: `v2.44.0` failed on a clipboard-dependent receipt-dialog smoke test timeout in CI; `v2.44.1` replaced it with a Skip-button dialog test. Do not reintroduce clipboard-dependent smoke tests.

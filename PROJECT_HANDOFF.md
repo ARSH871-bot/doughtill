@@ -1,6 +1,8 @@
 # Project Handoff
 
-This file is the durable "start here if context is lost" handoff for Pizza Express NZ. Keep it truthful, short, and evidence-based.
+This file is the short "current state" handoff for Pizza Express NZ. Keep it truthful,
+short, and evidence-based. For the long-term product strategy, roadmap, architecture
+forks, QA gates, and future-agent prompts, read `docs/LIFETIME_PRODUCT_STRATEGY.md`.
 
 ## Project Identity
 
@@ -14,32 +16,38 @@ This file is the durable "start here if context is lost" handoff for Pizza Expre
 
 ## Source Of Truth Files
 
-- `PROJECT_HANDOFF.md`: current verified state and next-best path.
+- `docs/LIFETIME_PRODUCT_STRATEGY.md`: canonical lifetime strategy, operating rules,
+  roadmap, architecture guidance, MVP/production-readiness gates, and agent prompts.
+- `PROJECT_HANDOFF.md`: current verified repo, CI, release, and next-best path.
 - `AGENTS.md`: general repo rules for all coding agents.
 - `CLAUDE.md`: Claude-specific short handoff. Keep it aligned with `AGENTS.md` and this file.
 - `README.md`: public user/contributor overview.
 - `CHANGELOG.md`: chronological project history. Verify claims before repeating them.
 - `USER_STORIES.md`: story-level product intent and implemented status.
 
-If these disagree, trust fresh code/test/workflow evidence first, then update the docs.
+If these disagree, trust fresh code/test/workflow evidence first. Strategy docs guide
+decisions; code, tests, migrations, and release artifacts are the highest truth.
 
 ## Latest Verified State
 
-Verified on 2026-06-04 from this workspace.
+Verified on 2026-06-05 from this workspace.
 
-- Current `master`: ahead of `origin/master` by 14 commits (worktree clean). All local; nothing pushed -- the push to master and the v2.74.0 tag are user-gated this session.
-- Working version: `v2.74.0` (Phase 3B-1: cart line notes -- chips + free text, end to end through receipt + persisted history). Annotated tag not yet created/pushed.
-- Implementation: 10 TDD task commits `5c184e6`..`8f9de8e` + pre-0005 DB upgrade test `725fce6`; spec `ecc361b`, plan `8478ae3`.
-- Previous published tag: `v2.73.0` (Phase 3A; `master`==`origin`==`e13edf9`, CI build run 26941584692 + release run 26941590302 both green, assets published). Previous CI-verified baseline: `v2.71.0` (release run 26639516701 success).
-- Pre-push validation: Release 592/592 passed, Debug coverage gate passed (96.7%), portable package smoke passed, fresh-DB + pre-0005 upgrade migration tests passed.
-- Coverage gate: passed (75% threshold, 96.7% actual on WindowsFormsApplication3 package).
-- Build/Test + Release CI runs: pending on the user's push (badge may show failed on artifact-upload quota only -- check the log).
+- Current `master`: `2d412897795c670367c3a7198049937d9e00e466`.
+- Branch state at release verification: `master == origin/master`.
+- Working version: `v2.74.0` (Phase 3B-1: cart line notes -- chips + free text, end to end through receipt + persisted history).
+- Latest published tag: `v2.74.0`.
+- Build/Test CI run: `26994173879`, success.
+- Release CI run: `26994177571`, success.
+- Tests: `592/592` passing.
+- Coverage gate: passed (75% threshold, 96.7% line-rate on the WindowsFormsApplication3 package).
+- Release artifact: `PizzaExpress-2.74.0-portable.zip` plus `.sha256`.
+- Fresh-DB and pre-0005 upgrade migration coverage is present for the `OrderLines.Notes` migration.
 - Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview, auto-generated Settings -- all untestable headlessly.
 
 ## Public Release State
 
-- Latest published tag: `v2.73.0` (release workflow runs on tag push; assets published, both CI runs green). `v2.74.0` is validated locally but not yet tagged/pushed. Previous verified baseline `v2.71.0` (release run 26639516701 green).
-- Product download: `PizzaExpress-2.73.0-portable.zip` from the v2.73.0 GitHub release (not the source-code ZIP). The v2.74.0 ZIP + sha256 will be produced by the release workflow once the tag is pushed.
+- Latest published tag: `v2.74.0` (release workflow runs on tag push; assets published, both CI runs green).
+- Product download: `PizzaExpress-2.74.0-portable.zip` from the v2.74.0 GitHub release (not the source-code ZIP).
 
 ## Important Recent History
 
@@ -107,11 +115,11 @@ gh release view <tag>
 
 ## Next Best Work
 
-1. Publish and verify the missing/latest public release tag if it is still absent.
-2. Keep shrinking `Form1.cs` workflow logic into focused services.
-3. Improve install experience beyond the portable ZIP.
-4. Add focused tests only where they raise trust; avoid brittle WinForms automation that depends on clipboard, printer, or OS dialogs.
-5. Continue docs truth cleanup, especially stale release/test/coverage statements.
+1. Complete the user-owned manual GUI check for v2.74 notes: right-click `Edit notes...`, chip/free-text editing, indented `lvOrder` sub-row, receipt note line, and Order History detail note.
+2. Start Phase 3B-2 with a read-only PizzaGroup/GroupId design pass. Do not code edit-pizza UI until the base-line-plus-sibling-toppings model is resolved.
+3. Keep shrinking `Form1.cs` only where it reduces real product risk or makes the next product slice easier.
+4. Improve install experience beyond the portable ZIP when distribution becomes the priority.
+5. Add focused tests only where they raise trust; avoid brittle WinForms automation that depends on clipboard, printer, or OS dialogs.
 
 ## Agent Guardrails
 

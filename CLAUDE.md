@@ -6,6 +6,8 @@ Claude Code handoff for this repository.
 
 - Start with `AGENTS.md` for the full repo operating rules.
 - Read `PROJECT_HANDOFF.md` before making claims about current CI/release status.
+- Read `docs/LIFETIME_PRODUCT_STRATEGY.md` before making roadmap, architecture,
+  product, V4, or "what next" decisions. It is the canonical lifetime strategy.
 - This file is a short Claude-focused summary of the current architecture, the latest high-value changes, and the safest next steps.
 
 ## Project Summary
@@ -48,10 +50,13 @@ Claude Code handoff for this repository.
 
 ## Current Verified Handoff
 
-- Current working version: `v2.74.0` (Phase 3B-1: cart line notes -- chips + free text, end to end through receipt + persisted history). Local pre-push validation green: Release 592/592, Debug coverage gate passed (96.7% on WindowsFormsApplication3, 75% threshold), portable package smoke passed, fresh-DB + pre-0005 upgrade migration tests passed. Release validated but tag/push are user-gated. Previous version `v2.73.0` (Phase 3A: lvOrder right-click quantity steppers + duplicate; CI build run 26941584692 + release run 26941590302 both green). Previous CI-verified baseline `v2.71.0` (release run 26639516701 success).
+- Current published version: `v2.74.0` (Phase 3B-1: cart line notes -- chips + free text, end to end through receipt + persisted history).
+- Current release state: `master == origin/master == 2d41289`; tag `v2.74.0` is live on GitHub; `PizzaExpress-2.74.0-portable.zip` plus `.sha256` assets are published.
+- CI evidence: Build/Test run `26994173879` success; Release run `26994177571` success.
+- Quality evidence: 592/592 tests passing; coverage gate passed at 96.7% line-rate on the WindowsFormsApplication3 package against the 75% threshold; portable package smoke passed; fresh-DB + pre-0005 upgrade migration tests passed.
 - `v2.44.0` failed because clipboard-dependent receipt-dialog smoke coverage timed out in headless CI. Do not reintroduce clipboard-dependent smoke tests.
 - Coverage plateau reached: remaining uncovered code is Main() entry point, SaveFileDialog/OpenFileDialog blocks, print preview code, and auto-generated Settings class - all legitimately untestable in headless CI.
-- Next task: focus on non-coverage improvements (architecture, docs, install experience).
+- Next task: Phase 3B-2 should begin with a read-only PizzaGroup/GroupId design pass. Do not code the edit-pizza UI until the base-line-plus-sibling-toppings model is resolved.
 - Lesson: never call `form.Show()` + `PerformClick()` on buttons in `OrderHistoryForm` in a test that doesn't need the window visible - use reflection to invoke private methods directly.
 
 ## Validation Commands
@@ -85,11 +90,12 @@ dotnet build WindowsFormsApplication3.sln --configuration Release --no-restore -
 
 ## Next Best Improvements
 
-All originally planned improvements have been implemented. Meaningful next areas:
+Meaningful next areas:
 
-- Publish and verify the latest public release tag/assets if `v2.44.1` is still absent.
-- Shrink remaining workflow logic from `Form1.cs` into services.
-- Improve install experience beyond the portable ZIP.
+- Complete the user-owned manual GUI check for v2.74 notes: right-click `Edit notes...`, chip/free-text editing, indented `lvOrder` sub-row, receipt note line, and Order History detail note.
+- Start Phase 3B-2 with a read-only design pass for PizzaGroup/GroupId, because the cart currently represents one pizza as a base line plus sibling topping lines.
+- Continue shrinking `Form1.cs` only where it reduces real product risk or makes Phase 3B-2 easier.
+- Improve install experience beyond the portable ZIP when user-facing distribution becomes the priority.
 
 ## Guardrails For Future Claude Sessions
 
