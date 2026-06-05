@@ -5,14 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [v2.74.0] - 2026-06-04
 
 ### Added
 - Cart line notes (Phase 3B-1): a right-click "Edit notes..." item on the Order Review
-  list opens a modal dialog with quick-chips (AppConfig.NoteChips) plus a free-text note.
-  Notes render as an indented sub-row under the line, print on the receipt, and persist
-  to order history via a new OrderLines.Notes column (DatabaseMigrator 0005). A single
-  NoteFormatter produces the canonical "chips - free text" string everywhere.
+  list opens a modal dialog (LineNotesDialog) with quick-chips (AppConfig.NoteChips) plus
+  a free-text note. Notes render as an indented sub-row under the line, print on the
+  receipt, and persist to order history via a new OrderLines.Notes column
+  (DatabaseMigrator migration 0005). A single NoteFormatter produces the canonical
+  "chips - free text" string everywhere (lvOrder, receipt, persisted line), so they
+  cannot diverge. New ICartStateService.SetNoteChips replace-set applies dialog state.
+  18 new tests (592 total, 96.7% line coverage), including a pre-0005 DB upgrade test.
+
+### Notes
+- No pricing change; notes are operator instructions, not priced. The OrderLines.Notes
+  migration is additive and backward-safe (legacy rows load as empty).
+- Phase 3B-2 (edit pizza size/crust/toppings with live price-difference) remains a
+  separate future design -- the cart models a pizza as a base line plus sibling topping
+  lines, which the line-scoped edit-session API does not yet represent.
 
 ---
 

@@ -27,20 +27,19 @@ If these disagree, trust fresh code/test/workflow evidence first, then update th
 
 Verified on 2026-06-04 from this workspace.
 
-- Current `master`: ahead of `origin/master` by 8 commits (worktree clean). All local; nothing pushed -- the push to master and the tag are user-gated this session.
-- Working version: `v2.73.0` (Phase 3A: lvOrder right-click quantity steppers + duplicate, surfaced from CartStateService). Annotated tag not yet created/pushed.
-- Implementation commit (pre-bump): `2b7f1e3` (feat: lvOrder right-click quantity steppers + duplicate); index-shift test fixes `0978b5a` + `5517a68`; changelog `c1914e2`.
-- Previous tag: `v2.72.0` (Phase 2: Form1 wired to CartStateService). Previous CI-verified baseline: `v2.71.0` (build run 26639492763 artifact-upload-only failure on quota; release run 26639516701 success; tag commit 4627915).
-- Pre-push validation: Release 574/574 passed, Debug coverage gate passed (96.7%), portable package smoke passed.
+- Current `master`: ahead of `origin/master` by 14 commits (worktree clean). All local; nothing pushed -- the push to master and the v2.74.0 tag are user-gated this session.
+- Working version: `v2.74.0` (Phase 3B-1: cart line notes -- chips + free text, end to end through receipt + persisted history). Annotated tag not yet created/pushed.
+- Implementation: 10 TDD task commits `5c184e6`..`8f9de8e` + pre-0005 DB upgrade test `725fce6`; spec `ecc361b`, plan `8478ae3`.
+- Previous published tag: `v2.73.0` (Phase 3A; `master`==`origin`==`e13edf9`, CI build run 26941584692 + release run 26941590302 both green, assets published). Previous CI-verified baseline: `v2.71.0` (release run 26639516701 success).
+- Pre-push validation: Release 592/592 passed, Debug coverage gate passed (96.7%), portable package smoke passed, fresh-DB + pre-0005 upgrade migration tests passed.
 - Coverage gate: passed (75% threshold, 96.7% actual on WindowsFormsApplication3 package).
-- Build/Test CI run: pending on this push (badge may show failed on artifact-upload quota only -- check the log).
-- Release CI run: pending on tag push (ZIP + sha256 published automatically).
+- Build/Test + Release CI runs: pending on the user's push (badge may show failed on artifact-upload quota only -- check the log).
 - Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview, auto-generated Settings -- all untestable headlessly.
 
 ## Public Release State
 
-- Latest published tag: `v2.72.0` (release workflow runs on tag push). `v2.73.0` is validated locally but not yet tagged/pushed. Previous verified baseline `v2.71.0` (release run 26639516701 green).
-- Product download: `PizzaExpress-2.72.0-portable.zip` from the v2.72.0 GitHub release (not the source-code ZIP). The v2.73.0 ZIP + sha256 will be produced by the release workflow once the tag is pushed.
+- Latest published tag: `v2.73.0` (release workflow runs on tag push; assets published, both CI runs green). `v2.74.0` is validated locally but not yet tagged/pushed. Previous verified baseline `v2.71.0` (release run 26639516701 green).
+- Product download: `PizzaExpress-2.73.0-portable.zip` from the v2.73.0 GitHub release (not the source-code ZIP). The v2.74.0 ZIP + sha256 will be produced by the release workflow once the tag is pushed.
 
 ## Important Recent History
 

@@ -43,12 +43,12 @@ Claude Code handoff for this repository.
 - `Clipboard.SetText()` is unreliable in headless CI; never write tests that depend on it succeeding.
 - `CheckoutWorkflowService` owns customer assembly, promo application, standard payment processing, order assembly, order-record assembly, and delivery-minutes resolution. `Form1` only reads controls and calls this service.
 - `ICheckoutWorkflowService` + `CheckoutWorkflowService` live in `Services/`; tested via `CheckoutWorkflowServiceTests.cs` (16 tests).
-- `ICartStateService`/`CartStateService` is the cart backend; `Form1` drives the cart through it (Confirm rebuilds CartState, renders `lvOrder` from it with `CartLine.Id` in `lvi.Tag`, Remove/Clear/Submit/status bar all go through CartState). Phase 3A surfaced quantity steppers (Increment/Decrement, Decrease greyed at qty 1) and DuplicateLine as `lvOrder` right-click items; right-click selects the row under the cursor via a `MouseDown` handler. Edit-session and note-chip / free-text-note APIs exist but are still not surfaced in the UI (Phase 3B). Wiring tested via `Form1CartWiringTests.cs` (8 STA smoke tests).
+- `ICartStateService`/`CartStateService` is the cart backend; `Form1` drives the cart through it (Confirm rebuilds CartState, renders `lvOrder` from it with `CartLine.Id` in `lvi.Tag`, Remove/Clear/Submit/status bar all go through CartState). Phase 3A surfaced quantity steppers (Increment/Decrement, Decrease greyed at qty 1) and DuplicateLine as `lvOrder` right-click items; right-click selects the row under the cursor via a `MouseDown` handler. Phase 3B-1 surfaced cart line notes: a right-click "Edit notes..." item opens `LineNotesDialog` (chips from `AppConfig.NoteChips` + free text), applied via `SetNoteChips`/`SetFreeTextNote`; notes render as an indented `lvOrder` sub-row, print on the receipt, and persist to history via the `OrderLines.Notes` column (migration 0005). `NoteFormatter` is the single canonical "chips - free text" formatter. Edit-session (BeginEdit/SaveEdit) is still not surfaced -- deferred to Phase 3B-2. Wiring tested via `Form1CartWiringTests.cs` (10 STA smoke tests).
 - Portable release package includes a SHA256 sidecar and is published automatically on tag push.
 
 ## Current Verified Handoff
 
-- Current working version: `v2.73.0` (Phase 3A: lvOrder right-click quantity steppers + duplicate, surfaced from CartStateService). Local pre-push validation green: Release 574/574, Debug coverage gate passed (96.7% on WindowsFormsApplication3, 75% threshold), portable package smoke passed. Implementation commit `2b7f1e3` (feat); release validated but tag/push are user-gated. Previous version `v2.72.0` (Phase 2: Form1 wired to CartStateService). Previous CI-verified baseline `v2.71.0` (build run 26639492763 artifact-upload-only failure on quota; release run 26639516701 success; tag commit 4627915).
+- Current working version: `v2.74.0` (Phase 3B-1: cart line notes -- chips + free text, end to end through receipt + persisted history). Local pre-push validation green: Release 592/592, Debug coverage gate passed (96.7% on WindowsFormsApplication3, 75% threshold), portable package smoke passed, fresh-DB + pre-0005 upgrade migration tests passed. Release validated but tag/push are user-gated. Previous version `v2.73.0` (Phase 3A: lvOrder right-click quantity steppers + duplicate; CI build run 26941584692 + release run 26941590302 both green). Previous CI-verified baseline `v2.71.0` (release run 26639516701 success).
 - `v2.44.0` failed because clipboard-dependent receipt-dialog smoke coverage timed out in headless CI. Do not reintroduce clipboard-dependent smoke tests.
 - Coverage plateau reached: remaining uncovered code is Main() entry point, SaveFileDialog/OpenFileDialog blocks, print preview code, and auto-generated Settings class - all legitimately untestable in headless CI.
 - Next task: focus on non-coverage improvements (architecture, docs, install experience).
@@ -64,7 +64,7 @@ dotnet build WindowsFormsApplication3.sln --configuration Debug
 .\scripts\Run-Tests.ps1 -Configuration Debug
 ```
 
-Expected: 574 tests passing. Coverage gate: 75% line-rate on WindowsFormsApplication3 (currently 96.7%).
+Expected: 592 tests passing. Coverage gate: 75% line-rate on WindowsFormsApplication3 (currently 96.7%).
 
 Coverage validation:
 
