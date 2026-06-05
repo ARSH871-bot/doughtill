@@ -71,6 +71,50 @@ namespace WindowsFormsApplication3.Services
             OnMutated();
         }
 
+        public void IncrementLineOrGroup(Guid lineId)
+        {
+            var line = _lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null) return;
+            if (line.GroupId.HasValue) IncrementGroup(line.GroupId.Value);
+            else                       Increment(lineId);
+        }
+
+        public void DecrementLineOrGroup(Guid lineId)
+        {
+            var line = _lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null) return;
+            if (line.GroupId.HasValue) DecrementGroup(line.GroupId.Value);
+            else                       Decrement(lineId);
+        }
+
+        public void DuplicateLineOrGroup(Guid lineId)
+        {
+            var line = _lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null) return;
+            if (line.GroupId.HasValue) DuplicateGroup(line.GroupId.Value);
+            else                       DuplicateLine(lineId);
+        }
+
+        public void RemoveLineOrGroup(Guid lineId)
+        {
+            var line = _lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null) return;   // unknown id is a no-op (do not raise Mutated)
+            if (line.GroupId.HasValue) RemoveGroup(line.GroupId.Value);
+            else                       RemoveLine(lineId);
+        }
+
+        public bool CanDecrementLineOrGroup(Guid lineId)
+        {
+            var line = _lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null) return false;
+            if (line.GroupId.HasValue)
+            {
+                var baseLine = BaseLineOfGroup(line.GroupId.Value);
+                return baseLine != null && baseLine.Quantity > 1;
+            }
+            return line.Quantity > 1;
+        }
+
         public event EventHandler Mutated;
 
         private void OnMutated() => Mutated?.Invoke(this, EventArgs.Empty);

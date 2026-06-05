@@ -117,6 +117,56 @@ namespace PizzaExpress.Tests.Tests
                 "total follows canonical aggregate GST rounding, not before.Total * 2");
         }
 
+        [TestMethod]
+        public void DispatchOps_RouteToGroup_WhenLineHasGroupId_FromBaseOrToppingRow()
+        {
+            // Remove via topping row removes whole group
+            var (svc1, _, _, topId1) = MakeGroup();
+            svc1.RemoveLineOrGroup(topId1);
+            Assert.AreEqual(0, svc1.Lines.Count);
+
+            // Duplicate via topping row duplicates whole group
+            var (svc2, _, _, topId2) = MakeGroup();
+            svc2.DuplicateLineOrGroup(topId2);
+            Assert.AreEqual(4, svc2.Lines.Count);
+
+            // Increment via base row scales base only
+            var (svc3, _, baseId3, topId3) = MakeGroup();
+            svc3.IncrementLineOrGroup(baseId3);
+            Assert.AreEqual(2, svc3.Lines.First(l => l.Id == baseId3).Quantity);
+            Assert.AreEqual(0, svc3.Lines.First(l => l.Id == topId3).Quantity);
+        }
+
+        [TestMethod]
+        public void DispatchOps_RouteToLinePrimitive_WhenGroupIdNull()
+        {
+            var svc = new CartStateService();
+            var drinkId = svc.AddLine(new CartLine { Kind = "drink", Name = "Coke - Can", UnitPrice = 2.90m, Quantity = 1 });
+            svc.IncrementLineOrGroup(drinkId);
+            Assert.AreEqual(2, svc.Lines.First(l => l.Id == drinkId).Quantity);
+            svc.DuplicateLineOrGroup(drinkId);
+            Assert.AreEqual(2, svc.Lines.Count(l => l.Name == "Coke - Can"));
+            svc.RemoveLineOrGroup(drinkId);
+            Assert.AreEqual(1, svc.Lines.Count(l => l.Name == "Coke - Can"));
+        }
+
+        [TestMethod]
+        public void CanDecrementLineOrGroup_ReflectsBaseQuantity_AndLineQuantity()
+        {
+            var (svc, gid, baseId, topId) = MakeGroup();
+            Assert.IsFalse(svc.CanDecrementLineOrGroup(baseId), "base qty 1 -> false");
+            Assert.IsFalse(svc.CanDecrementLineOrGroup(topId),  "topping mirrors base qty 1 -> false");
+            svc.IncrementGroup(gid); // base -> 2
+            Assert.IsTrue(svc.CanDecrementLineOrGroup(baseId));
+            Assert.IsTrue(svc.CanDecrementLineOrGroup(topId));
+
+            var drinkId = svc.AddLine(new CartLine { Kind = "drink", Name = "Coke - Can", UnitPrice = 2.90m, Quantity = 1 });
+            Assert.IsFalse(svc.CanDecrementLineOrGroup(drinkId));
+            svc.Increment(drinkId);
+            Assert.IsTrue(svc.CanDecrementLineOrGroup(drinkId));
+            Assert.IsFalse(svc.CanDecrementLineOrGroup(Guid.NewGuid()), "unknown id -> false");
+        }
+
         // 1. AddLine returns a stable non-empty Guid; Lines.Count == 1
         [TestMethod]
         public void AddLine_ReturnsStableId()

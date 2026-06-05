@@ -23,6 +23,12 @@ namespace WindowsFormsApplication3.Services
         void             IncrementGroup(Guid groupId);
         void             DecrementGroup(Guid groupId);
 
+        void             IncrementLineOrGroup(Guid lineId);
+        void             DecrementLineOrGroup(Guid lineId);
+        void             DuplicateLineOrGroup(Guid lineId);
+        void             RemoveLineOrGroup(Guid lineId);
+        bool             CanDecrementLineOrGroup(Guid lineId);
+
         void             BeginEdit(Guid lineId);
         CartEditSession  SaveEdit(CartLine editedLine);
         void             CancelEdit();
