@@ -86,6 +86,28 @@ namespace PizzaExpress.Tests.Tests
         }
 
         [TestMethod]
+        public void BuildOrderDetailText_RendersIndentedNoteUnderLine()
+        {
+            var record = new OrderRecord
+            {
+                Id = "HIST0001",
+                OrderDate = DateTime.Now,
+                CustomerName = "Test",
+                Status = "Active",
+                Lines = new List<OrderLineRecord>
+                {
+                    new OrderLineRecord { Item = "Large Pizza", Quantity = 1, Price = 10m, Notes = "No onion, Extra hot" },
+                    new OrderLineRecord { Item = "Coke - Can",  Quantity = 2, Price = 2.90m, Notes = "" },
+                },
+            };
+
+            string text = WindowsFormsApplication3.OrderHistoryForm.BuildOrderDetailText(record);
+
+            StringAssert.Contains(text, "      - No onion, Extra hot");
+            Assert.AreEqual(1, System.Text.RegularExpressions.Regex.Matches(text, @"      - ").Count);
+        }
+
+        [TestMethod]
         public void Save_PreservesAllFields()
         {
             var repo = MakeRepo();

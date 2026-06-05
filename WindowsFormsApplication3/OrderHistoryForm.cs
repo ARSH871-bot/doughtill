@@ -396,6 +396,12 @@ namespace WindowsFormsApplication3
             var record = _listView.SelectedItems[0].Tag as OrderRecord;
             if (record == null) return;
 
+            MessageBox.Show(BuildOrderDetailText(record), "Order Details",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        internal static string BuildOrderDetailText(OrderRecord record)
+        {
             var sb = new StringBuilder();
             sb.AppendLine("=== Pizza Express - Order Receipt ===");
             sb.AppendLine($"Order ID    : {record.Id}");
@@ -408,7 +414,11 @@ namespace WindowsFormsApplication3
             sb.AppendLine();
             sb.AppendLine("--- Items ---");
             foreach (var line in record.Lines)
+            {
                 sb.AppendLine($"  {line.Item,-35}  x{line.Quantity,2}   {line.Price,8:C2}");
+                if (!string.IsNullOrWhiteSpace(line.Notes))
+                    sb.AppendLine($"      - {line.Notes}");
+            }
             sb.AppendLine();
             sb.AppendLine($"{"Subtotal",-40}  {record.Subtotal,8:C2}");
             sb.AppendLine($"{"GST (15%)",-40}  {record.Tax,8:C2}");
@@ -418,9 +428,7 @@ namespace WindowsFormsApplication3
             if (!string.IsNullOrWhiteSpace(record.PaymentReference))
                 sb.AppendLine($"Reference   : {record.PaymentReference}");
             sb.AppendLine($"Status      : {record.Status ?? "Active"}");
-
-            MessageBox.Show(sb.ToString(), "Order Details",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return sb.ToString();
         }
 
         // -- Delete order --
