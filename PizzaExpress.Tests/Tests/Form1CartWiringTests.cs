@@ -441,6 +441,95 @@ namespace PizzaExpress.Tests.Tests
             });
         }
 
+        // ── Phase 3B-1: notes ───────────────────────────────────────────────────
+
+        [TestMethod]
+        public void ApplyLineNotes_SetsCartLineNotes_AndRendersIndentedSubRow()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var repo      = new OrderRepository(tempDir);
+                    var settings  = new SettingsRepository(tempDir);
+                    var cart      = new CartService(settings);
+                    var cartState = new CartStateService();
+
+                    using (var form = new Form1(repo, cart, settings, showReceiptDialogs: false,
+                                                confirmationService: null, liveTotalService: null,
+                                                cartState: cartState))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+                        WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+
+                        Guid id = cartState.Lines[0].Id;
+
+                        typeof(Form1).GetMethod("ApplyLineNotes", BindingFlags.NonPublic | BindingFlags.Instance)
+                            .Invoke(form, new object[] { id, new List<string> { "No onion", "Extra hot" }, "ring on arrival" });
+                        WinFormsTestHelper.PumpEvents();
+
+                        CollectionAssert.AreEqual(new[] { "No onion", "Extra hot" }, cartState.Lines[0].NoteChips.ToArray());
+                        Assert.AreEqual("ring on arrival", cartState.Lines[0].FreeTextNote);
+
+                        var lvOrder = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
+                        bool hasNoteRow = lvOrder.Items.Cast<ListViewItem>()
+                            .Any(i => i.Text.Contains("No onion, Extra hot - ring on arrival"));
+                        Assert.IsTrue(hasNoteRow, "An indented note sub-row should render for the noted line.");
+                    }
+                }
+                finally { DeleteTempDataDirectory(tempDir); }
+            });
+        }
+
+        [TestMethod]
+        public void EditNotesMenuItem_ExistsAndEnablesOnSelection()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var repo      = new OrderRepository(tempDir);
+                    var settings  = new SettingsRepository(tempDir);
+                    var cart      = new CartService(settings);
+                    var cartState = new CartStateService();
+
+                    using (var form = new Form1(repo, cart, settings, showReceiptDialogs: false,
+                                                confirmationService: null, liveTotalService: null,
+                                                cartState: cartState))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+                        WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+
+                        var lvOrder = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
+                        lvOrder.Items[0].Selected = true;
+
+                        var ctxMenu = WinFormsTestHelper.GetPrivateField<ContextMenuStrip>(form, "_lvContextMenu");
+                        var edit = (ToolStripMenuItem)ctxMenu.Items.Find("menuEditNotes", false)[0];
+
+                        typeof(ToolStripDropDown).GetMethod("OnOpening", BindingFlags.NonPublic | BindingFlags.Instance)
+                            .Invoke(ctxMenu, new object[] { new System.ComponentModel.CancelEventArgs() });
+
+                        Assert.IsTrue(edit.Enabled, "Edit notes should be enabled when a line is selected.");
+                    }
+                }
+                finally { DeleteTempDataDirectory(tempDir); }
+            });
+        }
+
         // ── Helpers ───────────────────────────────────────────────────────────────
 
         private static string CreateTempDataDirectory()

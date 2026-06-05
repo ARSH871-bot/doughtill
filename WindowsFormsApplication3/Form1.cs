@@ -314,6 +314,20 @@ namespace WindowsFormsApplication3
             var menuDuplicate = new ToolStripMenuItem("Duplicate line") { Name = "menuDuplicateLine" };
             menuDuplicate.Click += (s, ev) => runOnSelectedLine(id => _cartState.DuplicateLine(id));
 
+            var menuEditNotes = new ToolStripMenuItem("Edit notes...") { Name = "menuEditNotes" };
+            menuEditNotes.Click += (s, ev) =>
+            {
+                if (lvOrder.SelectedItems.Count == 0 || !(lvOrder.SelectedItems[0].Tag is Guid noteId)) return;
+                CartLine line = null;
+                foreach (var l in _cartState.Lines) if (l.Id == noteId) { line = l; break; }
+                if (line == null) return;
+                using (var dlg = new LineNotesDialog(line.Name, line.NoteChips, line.FreeTextNote, AppConfig.NoteChips))
+                {
+                    if (dlg.ShowDialog(this) == DialogResult.OK)
+                        ApplyLineNotes(noteId, dlg.SelectedChips, dlg.FreeText);
+                }
+            };
+
             var menuRemove = new ToolStripMenuItem("Remove selected item") { Name = "menuRemoveItem" };
             menuRemove.Click += (s, ev) =>
             {
@@ -332,6 +346,7 @@ namespace WindowsFormsApplication3
             _lvContextMenu.Items.Add(menuIncrease);
             _lvContextMenu.Items.Add(menuDecrease);
             _lvContextMenu.Items.Add(menuDuplicate);
+            _lvContextMenu.Items.Add(menuEditNotes);
             _lvContextMenu.Items.Add(new ToolStripSeparator());
             _lvContextMenu.Items.Add(menuRemove);
 
@@ -344,6 +359,7 @@ namespace WindowsFormsApplication3
                 menuIncrease.Enabled  = hasSel;
                 menuDecrease.Enabled  = hasSel;
                 menuDuplicate.Enabled = hasSel;
+                menuEditNotes.Enabled = hasSel;
                 menuRemove.Enabled    = hasSel;
                 if (hasSel && lvOrder.SelectedItems[0].Tag is Guid selId)
                 {
@@ -1267,7 +1283,10 @@ namespace WindowsFormsApplication3
         {
             var items = new List<OrderItem>();
             foreach (var line in _cartState.Lines)
-                items.Add(new OrderItem(line.Name, line.Quantity, line.UnitPrice));
+                items.Add(new OrderItem(line.Name, line.Quantity, line.UnitPrice)
+                {
+                    Notes = NoteFormatter.Format(line.NoteChips, line.FreeTextNote),
+                });
             return items;
         }
 
@@ -1282,7 +1301,24 @@ namespace WindowsFormsApplication3
                 lvi.SubItems.Add(line.LineTotal.ToString("F2"));
                 lvi.Tag = line.Id;
                 lvOrder.Items.Add(lvi);
+
+                string notes = NoteFormatter.Format(line.NoteChips, line.FreeTextNote);
+                if (notes.Length > 0)
+                {
+                    var noteRow = new ListViewItem("  - " + notes) { Tag = line.Id };
+                    lvOrder.Items.Add(noteRow);
+                }
             }
+        }
+
+        // Applies a line's notes through the cart service, then re-renders. The
+        // "Edit notes..." menu handler calls this on dialog OK; tests call it directly.
+        internal void ApplyLineNotes(Guid lineId, System.Collections.Generic.IEnumerable<string> chips, string freeText)
+        {
+            _cartState.SetNoteChips(lineId, chips);
+            _cartState.SetFreeTextNote(lineId, freeText);
+            RefreshLvOrderFromCartState();
+            UpdateStatusBar();
         }
 
         // Builds CartLine list from current pizza selection (replaces BuildCurrentPizzaItems for cart use)
