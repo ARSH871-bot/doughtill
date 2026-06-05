@@ -22,6 +22,7 @@ namespace WindowsFormsApplication3.Services
         void             CancelEdit();
 
         void             ToggleNoteChip(Guid lineId, string chip);
+        void             SetNoteChips(Guid lineId, IEnumerable<string> chips);
         void             SetFreeTextNote(Guid lineId, string note);
 
         /// <summary>

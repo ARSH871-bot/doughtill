@@ -11,6 +11,22 @@ namespace PizzaExpress.Tests.Tests
         private static CartLine MakeLine(string name = "Large Pizza", decimal unit = 10.00m, int qty = 1)
             => new CartLine { Kind = "pizza", Name = name, UnitPrice = unit, Quantity = qty };
 
+        [TestMethod]
+        public void SetNoteChips_ReplacesList_TrimsAndDropsEmpties_PreservesOrder_RaisesMutated()
+        {
+            var svc = new CartStateService();
+            var id  = svc.AddLine(new CartLine { Kind = "pizza", Name = "Large Pizza", UnitPrice = 10m });
+            svc.ToggleNoteChip(id, "Old chip");
+
+            bool mutated = false;
+            svc.Mutated += (s, e) => mutated = true;
+
+            svc.SetNoteChips(id, new[] { "  Extra hot ", "", "  ", "No onion" });
+
+            CollectionAssert.AreEqual(new[] { "Extra hot", "No onion" }, svc.Lines[0].NoteChips.ToArray());
+            Assert.IsTrue(mutated, "SetNoteChips should raise Mutated.");
+        }
+
         // 1. AddLine returns a stable non-empty Guid; Lines.Count == 1
         [TestMethod]
         public void AddLine_ReturnsStableId()

@@ -149,6 +149,17 @@ namespace WindowsFormsApplication3.Services
             OnMutated();
         }
 
+        public void SetNoteChips(Guid lineId, IEnumerable<string> chips)
+        {
+            var line = _lines.FirstOrDefault(l => l.Id == lineId);
+            if (line == null) return;
+            line.NoteChips = (chips ?? Enumerable.Empty<string>())
+                .Where(c => !string.IsNullOrWhiteSpace(c))
+                .Select(c => c.Trim())
+                .ToList();
+            OnMutated();
+        }
+
         public void SetFreeTextNote(Guid lineId, string note)
         {
             var line = _lines.FirstOrDefault(l => l.Id == lineId);
