@@ -530,6 +530,105 @@ namespace PizzaExpress.Tests.Tests
             });
         }
 
+        // ── Phase 3B-2a: group-aware cart actions ────────────────────────────────
+
+        [TestMethod]
+        public void ContextMenuDuplicate_OnToppedPizza_DuplicatesWholeGroup()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var repo      = new OrderRepository(tempDir);
+                    var settings  = new SettingsRepository(tempDir);
+                    var cart      = new CartService(settings);
+                    var cartState = new CartStateService();
+
+                    using (var form = new Form1(repo, cart, settings, showReceiptDialogs: false,
+                                                confirmationService: null, liveTotalService: null,
+                                                cartState: cartState))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+                        WinFormsTestHelper.FindByName<CheckBox>(form, "cbExtraCheese").Checked     = true;
+                        WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+
+                        Assert.AreEqual(2, cartState.Lines.Count, "base + topping");
+                        Assert.IsTrue(cartState.Lines.All(l => l.GroupId != null), "both lines grouped");
+                        var gid = cartState.Lines[0].GroupId;
+                        Assert.IsTrue(cartState.Lines.All(l => l.GroupId == gid), "both share one GroupId");
+
+                        var lvOrder = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
+                        lvOrder.Items[0].Selected = true; // base row
+
+                        var ctxMenu = WinFormsTestHelper.GetPrivateField<ContextMenuStrip>(form, "_lvContextMenu");
+                        var dup = (ToolStripMenuItem)ctxMenu.Items.Find("menuDuplicateLine", false)[0];
+                        typeof(ToolStripItem).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)
+                            .Invoke(dup, new object[] { EventArgs.Empty });
+                        WinFormsTestHelper.PumpEvents();
+
+                        Assert.AreEqual(4, cartState.Lines.Count, "duplicating a topped pizza duplicates base + topping");
+                        var cloneGroupIds = cartState.Lines.Where(l => l.GroupId != gid)
+                                                           .Select(l => l.GroupId).Distinct().ToList();
+                        Assert.AreEqual(1, cloneGroupIds.Count, "the two clones share exactly one new GroupId");
+                    }
+                }
+                finally { DeleteTempDataDirectory(tempDir); }
+            });
+        }
+
+        [TestMethod]
+        public void ContextMenuRemove_OnToppedPizza_FromToppingRow_RemovesWholeGroup()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var repo      = new OrderRepository(tempDir);
+                    var settings  = new SettingsRepository(tempDir);
+                    var cart      = new CartService(settings);
+                    var cartState = new CartStateService();
+
+                    using (var form = new Form1(repo, cart, settings, showReceiptDialogs: false,
+                                                confirmationService: null, liveTotalService: null,
+                                                cartState: cartState))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+                        WinFormsTestHelper.FindByName<CheckBox>(form, "cbExtraCheese").Checked     = true;
+                        WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+                        Assert.AreEqual(2, cartState.Lines.Count);
+
+                        var lvOrder = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
+                        Guid topId = cartState.Lines.First(l => l.Kind == "topping").Id;
+                        foreach (ListViewItem it in lvOrder.Items)
+                            if (it.Tag is Guid g && g == topId) { it.Selected = true; break; }
+
+                        var ctxMenu = WinFormsTestHelper.GetPrivateField<ContextMenuStrip>(form, "_lvContextMenu");
+                        var rem = (ToolStripMenuItem)ctxMenu.Items.Find("menuRemoveItem", false)[0];
+                        typeof(ToolStripItem).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)
+                            .Invoke(rem, new object[] { EventArgs.Empty });
+                        WinFormsTestHelper.PumpEvents();
+
+                        Assert.AreEqual(0, cartState.Lines.Count, "removing via the topping row removes the whole group");
+                    }
+                }
+                finally { DeleteTempDataDirectory(tempDir); }
+            });
+        }
+
         // ── Helpers ───────────────────────────────────────────────────────────────
 
         private static string CreateTempDataDirectory()

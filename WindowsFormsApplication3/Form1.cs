@@ -306,13 +306,13 @@ namespace WindowsFormsApplication3
             };
 
             var menuIncrease  = new ToolStripMenuItem("Increase quantity") { Name = "menuIncreaseQty" };
-            menuIncrease.Click  += (s, ev) => runOnSelectedLine(id => _cartState.Increment(id));
+            menuIncrease.Click  += (s, ev) => runOnSelectedLine(id => _cartState.IncrementLineOrGroup(id));
 
             var menuDecrease  = new ToolStripMenuItem("Decrease quantity") { Name = "menuDecreaseQty" };
-            menuDecrease.Click  += (s, ev) => runOnSelectedLine(id => _cartState.Decrement(id));
+            menuDecrease.Click  += (s, ev) => runOnSelectedLine(id => _cartState.DecrementLineOrGroup(id));
 
             var menuDuplicate = new ToolStripMenuItem("Duplicate line") { Name = "menuDuplicateLine" };
-            menuDuplicate.Click += (s, ev) => runOnSelectedLine(id => _cartState.DuplicateLine(id));
+            menuDuplicate.Click += (s, ev) => runOnSelectedLine(id => _cartState.DuplicateLineOrGroup(id));
 
             var menuEditNotes = new ToolStripMenuItem("Edit notes...") { Name = "menuEditNotes" };
             menuEditNotes.Click += (s, ev) =>
@@ -335,7 +335,7 @@ namespace WindowsFormsApplication3
                 {
                     var lvi = lvOrder.SelectedItems[0];
                     if (lvi.Tag is Guid lineId)
-                        _cartState.RemoveLine(lineId);
+                        _cartState.RemoveLineOrGroup(lineId);
                     else
                         lvOrder.Items.Remove(lvi);  // fallback if Tag not set
                     RefreshLvOrderFromCartState();
@@ -362,12 +362,7 @@ namespace WindowsFormsApplication3
                 menuEditNotes.Enabled = hasSel;
                 menuRemove.Enabled    = hasSel;
                 if (hasSel && lvOrder.SelectedItems[0].Tag is Guid selId)
-                {
-                    int qty = 0;
-                    foreach (var line in _cartState.Lines)
-                        if (line.Id == selId) { qty = line.Quantity; break; }
-                    if (qty > 0) menuDecrease.Enabled = qty > 1;
-                }
+                    menuDecrease.Enabled = _cartState.CanDecrementLineOrGroup(selId);
             };
 
             // Right-click should target the row under the cursor: WinForms ListView
@@ -1340,6 +1335,7 @@ namespace WindowsFormsApplication3
             var orderItems = _cart.BuildPizzaItems(size.Value, crust.Value,
                                                    (int)nudPizzaQty.Value,
                                                    CollectSelectedToppingNames());
+            var groupId = Guid.NewGuid();
             var lines = new List<CartLine>();
             foreach (var oi in orderItems)
             {
@@ -1351,6 +1347,7 @@ namespace WindowsFormsApplication3
                     Crust     = crust,
                     Quantity  = oi.Quantity,
                     UnitPrice = oi.UnitPrice,
+                    GroupId   = groupId,
                 });
             }
             return lines;
