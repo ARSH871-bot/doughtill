@@ -42,3 +42,6 @@ TestResults/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Superpowers brainstorm visual-companion (local session state)
+.superpowers/
