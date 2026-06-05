@@ -30,6 +30,17 @@ namespace WindowsFormsApplication3.Config
         public const decimal WaterPrice    = 1.25m;
         public const decimal SidePrice     = 3.00m;
 
+        // -- Cart line note chips (operator instructions; not priced) --
+        public static readonly IReadOnlyList<string> NoteChips = new[]
+        {
+            "No onion",
+            "Extra hot",
+            "Light cheese",
+            "Well done",
+            "Cut in squares",
+            "Allergy alert",
+        };
+
         // -- Promo codes (code -> discount rate 0-1) --
         public static readonly IReadOnlyDictionary<string, decimal> PromoCodes =
             new Dictionary<string, decimal>

@@ -1,3 +1,4 @@
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WindowsFormsApplication3.Config;
 using WindowsFormsApplication3.Models;
@@ -18,6 +19,14 @@ namespace PizzaExpress.Tests
         [TestMethod]
         public void TaxLabel_IsGst()
             => Assert.AreEqual("GST", AppConfig.TaxLabel);
+
+        [TestMethod]
+        public void NoteChips_AreTheSixStarterChips_InOrder()
+        {
+            CollectionAssert.AreEqual(
+                new[] { "No onion", "Extra hot", "Light cheese", "Well done", "Cut in squares", "Allergy alert" },
+                AppConfig.NoteChips.ToArray());
+        }
 
         [TestMethod]
         public void PizzaPrices_SmallIs4()
