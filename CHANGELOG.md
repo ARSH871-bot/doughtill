@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Changed
+- Phase 3B-2a (pizza group seam): cart duplicate/quantity/remove now act on a whole pizza
+  group (base line + its topping siblings) instead of a single line, via an in-memory
+  nullable `CartLine.GroupId` and `CartStateService` group operations + `...LineOrGroup`
+  dispatch. This fixes two latent bugs - duplicating a pizza now includes its toppings,
+  and removing a pizza removes its toppings (no orphans). The topping-once-per-group money
+  rule is unchanged; no persistence, receipt, history, or reporting change. Edit-pizza UI
+  is the next slice (3B-2b).
+
+---
+
 ## [v2.74.0] - 2026-06-04
 
 ### Added

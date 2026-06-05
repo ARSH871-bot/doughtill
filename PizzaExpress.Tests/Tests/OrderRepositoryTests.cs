@@ -125,6 +125,26 @@ namespace PizzaExpress.Tests.Tests
         }
 
         [TestMethod]
+        public void GroupId_DoesNotReachPersistence_GroupedCartPersistsSameLinesAsToday()
+        {
+            // Phase 3B-2a guardrail: OrderItem/OrderLineRecord have no GroupId, so a grouped
+            // cart persists exactly the same OrderLines as today (base + topping rows).
+            var repo = MakeRepo();
+            var submission = new OrderSubmissionService(repo, new ReceiptWriter());
+
+            var order = new Order { Customer = new Customer(), PaymentMethod = "Cash" };
+            order.Items.Add(new OrderItem("Normal Crust Large Pizza", 1, 10.00m));
+            order.Items.Add(new OrderItem("  Extra Cheese Toppings",  0, 0.75m));
+
+            var submitted = submission.Submit(order);
+            var reloaded  = repo.LoadAll().Single(o => o.Id == submitted.Record.Id);
+
+            Assert.AreEqual(2, reloaded.Lines.Count);
+            Assert.AreEqual("Normal Crust Large Pizza", reloaded.Lines[0].Item);
+            Assert.AreEqual("  Extra Cheese Toppings",  reloaded.Lines[1].Item);
+        }
+
+        [TestMethod]
         public void Save_PreservesAllFields()
         {
             var repo = MakeRepo();
