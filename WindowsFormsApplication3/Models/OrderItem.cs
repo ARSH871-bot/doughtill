@@ -11,6 +11,7 @@ namespace WindowsFormsApplication3.Models
         public string  Name      { get; set; }
         public int     Quantity  { get; set; }
         public decimal UnitPrice { get; set; }
+        public string  Notes     { get; set; } = string.Empty;
 
         public decimal TotalPrice => Math.Round(UnitPrice * Math.Max(Quantity, 1), 2);
 

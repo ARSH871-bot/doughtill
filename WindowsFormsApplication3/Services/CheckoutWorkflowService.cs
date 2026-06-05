@@ -100,6 +100,7 @@ namespace WindowsFormsApplication3.Services
                     Item     = item.Name,
                     Quantity = item.Quantity,
                     Price    = item.TotalPrice,
+                    Notes    = item.Notes ?? string.Empty,
                 });
             return record;
         }

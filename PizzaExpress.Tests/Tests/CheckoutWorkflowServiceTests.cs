@@ -19,6 +19,18 @@ namespace PizzaExpress.Tests.Tests
         private static Customer MinimalCustomer()
             => new Customer { FirstName = "Jane", LastName = "Doe" };
 
+        [TestMethod]
+        public void BuildOrderRecord_CopiesItemNotes_OntoOrderLineRecord()
+        {
+            var svc = MakeService();
+            var order = new Order { Customer = new Customer { FirstName = "Jane", LastName = "Doe" } };
+            order.Items.Add(new OrderItem("Large Pizza", 1, 10m) { Notes = "No onion - ring on arrival" });
+
+            var record = svc.BuildOrderRecord(order);
+
+            Assert.AreEqual("No onion - ring on arrival", record.Lines[0].Notes);
+        }
+
         private sealed class StubSettings : ISettingsRepository
         {
             private readonly string _deliveryMinutes;
