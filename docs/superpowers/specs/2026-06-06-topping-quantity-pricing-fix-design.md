@@ -133,10 +133,12 @@ already.)
 
 ## Legacy / backward compatibility
 
-Persisted historical orders are immutable and are not recomputed. Legacy `OrderLines` rows
-with a topping `Quantity = 0` still load and still calculate via the unchanged
-`Max(Quantity, 1)` rule (so an old saved order reads exactly as it did before). Only newly
-built/edited orders carry the corrected topping quantities. No schema/migration change.
+Legacy persisted `OrderLines` rows with a topping `Quantity = 0` continue to **load and
+display their stored line price exactly as before** -- repository loading returns the
+stored quantity/price unchanged; it does not recompute them. `OrderItem.TotalPrice` keeps
+`Max(Quantity, 1)` for in-memory legacy/model compatibility, but persisted order history is
+not recomputed. Only newly built/edited orders carry the corrected topping quantities. No
+schema/migration change.
 
 ## Reporting
 
@@ -169,8 +171,11 @@ Add:
 - End-to-end: submit a Large x3 + topping order via `OrderSubmissionService`; the receipt
   shows the topping quantity/scaled price and the persisted/reloaded `OrderLines` carry the
   scaled topping quantity and price.
-- Legacy: an `OrderLines` row with topping `Quantity = 0` loads and renders without error
-  (price via `Max(qty,1)`).
+- Legacy: an `OrderLines` row with topping `Quantity = 0` loads and displays its stored
+  price unchanged (repository load does not recompute it).
+- (Optional, if cheap/non-brittle) Form1-level review-total smoke: build a Large qty 3 +
+  topping via the form, Confirm, and assert `cartState.GetTotals().Subtotal == 3*base +
+  3*topping` -- proving the money UI path (not just the service) reflects the scaling.
 
 Run the FULL suite via `.\scripts\Run-Tests.ps1 -Configuration Debug` (build first;
 `Run-Tests.ps1` does not build; use Windows PowerShell, not `pwsh`).
