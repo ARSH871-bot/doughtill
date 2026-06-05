@@ -629,6 +629,75 @@ namespace PizzaExpress.Tests.Tests
             });
         }
 
+        [TestMethod]
+        public void ContextMenuQuantity_OnToppedPizza_ScalesBaseOnly_AndGreysDecreaseAtOne()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var repo      = new OrderRepository(tempDir);
+                    var settings  = new SettingsRepository(tempDir);
+                    var cart      = new CartService(settings);
+                    var cartState = new CartStateService();
+
+                    using (var form = new Form1(repo, cart, settings, showReceiptDialogs: false,
+                                                confirmationService: null, liveTotalService: null,
+                                                cartState: cartState))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+                        WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+                        WinFormsTestHelper.FindByName<CheckBox>(form, "cbExtraCheese").Checked     = true;
+                        WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+                        Assert.AreEqual(2, cartState.Lines.Count);
+
+                        Guid baseId = cartState.Lines.First(l => l.Kind == "pizza").Id;
+                        Guid topId  = cartState.Lines.First(l => l.Kind == "topping").Id;
+
+                        var lvOrder = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
+                        // RefreshLvOrderFromCartState clears selection on every action, so re-select the base row each time.
+                        Action selectBase = () =>
+                        {
+                            foreach (ListViewItem it in lvOrder.Items)
+                                it.Selected = it.Tag is Guid g && g == baseId;
+                        };
+
+                        var ctxMenu = WinFormsTestHelper.GetPrivateField<ContextMenuStrip>(form, "_lvContextMenu");
+                        var inc = (ToolStripMenuItem)ctxMenu.Items.Find("menuIncreaseQty", false)[0];
+                        var dec = (ToolStripMenuItem)ctxMenu.Items.Find("menuDecreaseQty", false)[0];
+                        var onClick   = typeof(ToolStripItem).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance);
+                        var onOpening = typeof(ToolStripDropDown).GetMethod("OnOpening", BindingFlags.NonPublic | BindingFlags.Instance);
+
+                        // Increase: base 1 -> 2, topping stays 0
+                        selectBase();
+                        onClick.Invoke(inc, new object[] { EventArgs.Empty });
+                        WinFormsTestHelper.PumpEvents();
+                        Assert.AreEqual(2, cartState.Lines.First(l => l.Id == baseId).Quantity, "base quantity rises");
+                        Assert.AreEqual(0, cartState.Lines.First(l => l.Id == topId).Quantity, "topping stays at 0");
+
+                        // Decrease: base 2 -> 1
+                        selectBase();
+                        onClick.Invoke(dec, new object[] { EventArgs.Empty });
+                        WinFormsTestHelper.PumpEvents();
+                        Assert.AreEqual(1, cartState.Lines.First(l => l.Id == baseId).Quantity, "base quantity falls");
+                        Assert.AreEqual(0, cartState.Lines.First(l => l.Id == topId).Quantity, "topping still 0");
+
+                        // At base quantity 1, Decrease greys out via CanDecrementLineOrGroup
+                        selectBase();
+                        onOpening.Invoke(ctxMenu, new object[] { new System.ComponentModel.CancelEventArgs() });
+                        Assert.IsFalse(dec.Enabled, "Decrease greyed out at base quantity 1");
+                    }
+                }
+                finally { DeleteTempDataDirectory(tempDir); }
+            });
+        }
+
         // ── Helpers ───────────────────────────────────────────────────────────────
 
         private static string CreateTempDataDirectory()
