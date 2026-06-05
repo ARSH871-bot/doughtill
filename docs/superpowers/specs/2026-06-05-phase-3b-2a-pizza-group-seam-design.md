@@ -134,7 +134,15 @@ void IncrementLineOrGroup(Guid lineId);
 void DecrementLineOrGroup(Guid lineId);
 void DuplicateLineOrGroup(Guid lineId);
 void RemoveLineOrGroup(Guid lineId);
+
+// UI-enablement query (keeps grouping logic out of Form1)
+bool CanDecrementLineOrGroup(Guid lineId);   // true when the effective decrement quantity > 1
 ```
+
+`CanDecrementLineOrGroup(lineId)` resolves the line; for a grouped line it returns
+`baseLine.Quantity > 1` (base = `Kind == "pizza"`), for an ungrouped line
+`line.Quantity > 1`. Unknown id returns false. Form1 calls only this method for the
+grey-out and never inspects group members or `Kind` itself.
 
 Dispatch semantics: resolve `lineId` to its `CartLine`; if `GroupId` is non-null, call the
 matching group primitive with that `GroupId`; otherwise call the existing line primitive
@@ -165,10 +173,11 @@ Change the four handlers to call the dispatch methods instead of the line primit
 - Remove -> `_cartState.RemoveLineOrGroup(id)` (keep the existing non-Guid/`Tag` fallback)
 Each still calls `RefreshLvOrderFromCartState()` + `UpdateStatusBar()` after.
 
-The `Opening` grey-out for Decrease: when the selected line is grouped, base its enabled
-state on the **group's base-line quantity** (`> 1`); for ungrouped lines, on the line's
-own quantity (as today). Selecting either the base row or a topping row of a group must
-yield the same group-level enablement.
+The `Opening` grey-out for Decrease calls `_cartState.CanDecrementLineOrGroup(selectedLineId)`
+and sets `menuDecrease.Enabled` from the result -- Form1 does **not** inspect group members
+or `Kind`. The service returns true when the effective decrement quantity (the line's own
+quantity for ungrouped lines, or the group's base-line quantity for grouped lines) is
+`> 1`. Selecting either the base row or a topping row of a group yields the same result.
 
 ## Data flow
 
@@ -213,8 +222,12 @@ New `CartStateServiceTests` (pure, no STA):
   lines stay `Quantity == 0`; Decrement floors at 1.
 - `DuplicateLineOrGroup` / `RemoveLineOrGroup` / `IncrementLineOrGroup` /
   `DecrementLineOrGroup` route to the group op when the line has a `GroupId` (selecting
-  EITHER the base or a topping line yields the same group result), and to the line
-  primitive when `GroupId == null` (drink/side).
+  EITHER the base or a topping line yields the same group result -- assert this for
+  Duplicate and Remove explicitly, not only the base row), and to the line primitive when
+  `GroupId == null` (drink/side).
+- `CanDecrementLineOrGroup` returns false when the group's base quantity is 1 (whether the
+  base or a topping line id is passed), true when base quantity is > 1, and mirrors the
+  line's own quantity for ungrouped lines; unknown id returns false.
 - Money check: build a known topped-pizza group; assert `GetTotals()` equals the
   pre-change value for the same lines (calculation unchanged); after `DuplicateGroup`, the
   total equals two groups' worth (each topping once) -- the corrected group-aware total.
@@ -252,8 +265,9 @@ persisted rows and receipt text to today.
 ## Manual verification (not automated)
 
 Build a pizza with two toppings; in the cart: Duplicate it (a full second pizza with both
-toppings appears, contiguous, after the first); increase/decrease its quantity (base
-quantity changes, toppings unchanged, total matches the topping-once rule); remove it
+toppings appears as a contiguous group **appended at the end of the cart**, in
+base-then-toppings order); increase/decrease its quantity (base quantity changes, toppings
+unchanged, total matches the topping-once rule); remove it
 (base + both toppings disappear, no orphan). Add a drink and confirm drink
 increase/decrease/duplicate/remove behave exactly as today. Submit and confirm the
 receipt and Order History detail are unchanged from v2.74.0 for the same items.
