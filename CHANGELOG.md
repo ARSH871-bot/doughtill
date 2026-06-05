@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [v2.75.0] - 2026-06-05
 
 ### Changed
 - Phase 3B-2a (pizza group seam): cart duplicate/quantity/remove now act on a whole pizza

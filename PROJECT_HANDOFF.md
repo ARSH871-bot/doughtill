@@ -32,22 +32,18 @@ decisions; code, tests, migrations, and release artifacts are the highest truth.
 
 Verified on 2026-06-05 from this workspace.
 
-- Current `master`: `2d412897795c670367c3a7198049937d9e00e466`.
-- Branch state at release verification: `master == origin/master`.
-- Working version: `v2.74.0` (Phase 3B-1: cart line notes -- chips + free text, end to end through receipt + persisted history).
-- Latest published tag: `v2.74.0`.
-- Build/Test CI run: `26994173879`, success.
-- Release CI run: `26994177571`, success.
-- Tests: `592/592` passing.
+- Working version: `v2.75.0` (Phase 3B-2a: in-memory pizza-group seam -- group-aware cart duplicate/quantity/remove). Validated locally; NOT yet pushed -- the push to master + tag `v2.75.0` is user-gated this session.
+- Current `master`: ahead of `origin/master` (local commits: 3B-2a spec/plan + 5 TDD implementation tasks `1112ddc`..`860e67e` + release prep). Latest PUBLISHED tag remains `v2.74.0` (`master == origin == 2d41289` at that release; Build/Test `26994173879` + Release `26994177571` green).
+- Tests: `604/604` passing (Debug and Release).
 - Coverage gate: passed (75% threshold, 96.7% line-rate on the WindowsFormsApplication3 package).
-- Release artifact: `PizzaExpress-2.74.0-portable.zip` plus `.sha256`.
-- Fresh-DB and pre-0005 upgrade migration coverage is present for the `OrderLines.Notes` migration.
+- Release artifact: `PizzaExpress-2.75.0-portable.zip` + `.sha256` produced by the release workflow on tag push; smoke-tested locally.
+- 3B-2a is in-memory only (`CartLine.GroupId`); no schema/migration/persistence/receipt/history/reporting change. Prior `OrderLines.Notes` migration (0005) fresh-DB + upgrade coverage remains.
 - Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview, auto-generated Settings -- all untestable headlessly.
 
 ## Public Release State
 
-- Latest published tag: `v2.74.0` (release workflow runs on tag push; assets published, both CI runs green).
-- Product download: `PizzaExpress-2.74.0-portable.zip` from the v2.74.0 GitHub release (not the source-code ZIP).
+- Latest published tag: `v2.74.0` (assets published, both CI runs green). `v2.75.0` is validated locally but not yet tagged/pushed.
+- Product download: `PizzaExpress-2.74.0-portable.zip` from the v2.74.0 GitHub release (not the source-code ZIP). The v2.75.0 ZIP + sha256 will be produced by the release workflow once the tag is pushed.
 
 ## Important Recent History
 

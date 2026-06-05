@@ -123,18 +123,20 @@ This section is a pointer only; `PROJECT_HANDOFF.md` is the authoritative curren
 state and `docs/LIFETIME_PRODUCT_STRATEGY.md` is the authoritative long-term
 strategy. Trust fresh git/test/CI evidence over any summary here.
 
-- Working version `v2.74.0` (Phase 3B-1): `master == origin/master == 2d41289`, tag
-  `v2.74.0` is published, Build/Test run `26994173879` and Release run `26994177571`
-  are green, and assets are published.
-- 592/592 tests pass; coverage is 96.7% line-rate on the WindowsFormsApplication3
-  package against the 75% gate; portable package smoke passes; fresh-DB + pre-0005
-  upgrade migration tests pass.
-- v2.74.0 added cart line notes end to end: right-click "Edit notes..." opens
-  `LineNotesDialog` (chips from `AppConfig.NoteChips` + free text), notes render as
-  an indented `lvOrder` sub-row, print on the receipt, and persist via the
-  `OrderLines.Notes` column (migration 0005); `NoteFormatter` is the single canonical
-  formatter. Phase 3B-2 (edit pizza size/crust/toppings with live price-difference)
-  remains a separate future design and should start with a PizzaGroup / GroupId
-  read-only design pass.
+- Working version `v2.75.0` (Phase 3B-2a): `master` is ahead of `origin/master`,
+  validated locally but not yet pushed; the push to master and tag `v2.75.0` are
+  user-gated this session. Latest PUBLISHED tag remains `v2.74.0` (`master == origin ==
+  2d41289` at that release; Build/Test run `26994173879` + Release run `26994177571`
+  green; assets published).
+- 604/604 tests pass (Debug and Release); coverage 96.7% line-rate on the
+  WindowsFormsApplication3 package against the 75% gate; portable package smoke passes.
+- v2.75.0 (Phase 3B-2a) added an in-memory `CartLine.GroupId` pizza-group seam: cart
+  duplicate/quantity/remove act on the whole pizza group (base + topping siblings) via
+  `CartStateService` group ops + `...LineOrGroup` dispatch + `CanDecrementLineOrGroup`;
+  Form1 stays thin. Money rule unchanged; `GroupId` is in-memory only (never persisted).
+  Phase 3B-2b (edit-pizza modal dialog with live price-difference, surfacing the existing
+  `CartEditSession.PriceDifference`) is the next slice.
+- v2.74.0 added cart line notes end to end (`LineNotesDialog` + `OrderLines.Notes`
+  migration 0005 + receipt/history); `NoteFormatter` is the canonical notes formatter.
 - Known infra noise: the Build/Test badge can show red when only the artifact-upload steps fail on GitHub storage quota -- build/tests/coverage/release are unaffected. Read the run log, not the badge.
 - Historical note: `v2.44.0` failed on a clipboard-dependent receipt-dialog smoke test timeout in CI; `v2.44.1` replaced it with a Skip-button dialog test. Do not reintroduce clipboard-dependent smoke tests.
