@@ -108,6 +108,23 @@ namespace PizzaExpress.Tests.Tests
         }
 
         [TestMethod]
+        public void Submit_WithLineNotes_ReceiptShowsNote_AndPersistsToHistory()
+        {
+            var repo = MakeRepo();
+            var submission = new OrderSubmissionService(repo, new ReceiptWriter());
+
+            var order = new Order { Customer = new Customer(), PaymentMethod = "Cash" };
+            order.Items.Add(new OrderItem("Large Pizza", 1, 10m) { Notes = "No onion, Extra hot - ring on arrival" });
+
+            var submitted = submission.Submit(order);
+
+            StringAssert.Contains(submitted.ReceiptText, "    - No onion, Extra hot - ring on arrival");
+
+            var reloaded = repo.LoadAll().Single(o => o.Id == submitted.Record.Id);
+            Assert.AreEqual("No onion, Extra hot - ring on arrival", reloaded.Lines[0].Notes);
+        }
+
+        [TestMethod]
         public void Save_PreservesAllFields()
         {
             var repo = MakeRepo();

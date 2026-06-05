@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Added
+- Cart line notes (Phase 3B-1): a right-click "Edit notes..." item on the Order Review
+  list opens a modal dialog with quick-chips (AppConfig.NoteChips) plus a free-text note.
+  Notes render as an indented sub-row under the line, print on the receipt, and persist
+  to order history via a new OrderLines.Notes column (DatabaseMigrator 0005). A single
+  NoteFormatter produces the canonical "chips - free text" string everywhere.
+
+---
+
 ## [v2.73.0] - 2026-06-04
 
 ### Added
