@@ -199,10 +199,17 @@ Add to `CartStateServiceTests.cs`. A small local builder keeps these readable:
         public void DuplicateGroup_PreservesMoneyRule_ToppingChargedOncePerGroup()
         {
             var (svc, gid, _, _) = MakeGroup();
-            decimal before = svc.GetTotals().Total;   // one group: base 10 + topping 0.75
+            var before = svc.GetTotals();
+            Assert.AreEqual(10.75m, before.Subtotal, "one group: base 10 + topping 0.75 (topping once)");
+
             svc.DuplicateGroup(gid);
-            decimal after = svc.GetTotals().Total;     // two groups: each topping once
-            Assert.AreEqual(Math.Round(before * 2m, 2), Math.Round(after, 2));
+            var after = svc.GetTotals();
+
+            // Subtotals scale linearly (each group charges its topping once); GST is rounded
+            // on the AGGREGATE subtotal via MoneyTruthService, not doubled per group.
+            Assert.AreEqual(21.50m, after.Subtotal, "two groups, each topping once");
+            Assert.AreEqual(new MoneyTruthService().Calculate(21.50m, 0m).Total, after.Total,
+                "total follows canonical aggregate GST rounding, not before.Total * 2");
         }
 ```
 
@@ -391,7 +398,7 @@ In `WindowsFormsApplication3/Services/CartStateService.cs`, add:
         public void RemoveLineOrGroup(Guid lineId)
         {
             var line = _lines.FirstOrDefault(l => l.Id == lineId);
-            if (line == null) { RemoveLine(lineId); return; }
+            if (line == null) return;   // unknown id is a no-op (do not raise Mutated)
             if (line.GroupId.HasValue) RemoveGroup(line.GroupId.Value);
             else                       RemoveLine(lineId);
         }
