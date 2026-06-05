@@ -240,7 +240,8 @@ Add to `CartStateServiceTests.cs`:
             svc.Mutated += (s, e) => mutated = true;
             svc.RemoveLine(Guid.NewGuid());   // unknown id
             Assert.IsFalse(mutated, "unknown-id RemoveLine is a no-op and does not raise Mutated");
-            Assert.AreEqual(2, svc.Lines.Count);
+            Assert.AreEqual(1, svc.Lines.Count, "only the drink line exists; nothing was duplicated");
+            Assert.AreEqual(2, svc.Lines.First(l => l.Id == drinkId).Quantity);
         }
 ```
 
