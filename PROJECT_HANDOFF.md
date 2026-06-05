@@ -30,20 +30,20 @@ decisions; code, tests, migrations, and release artifacts are the highest truth.
 
 ## Latest Verified State
 
-Verified on 2026-06-05 from this workspace.
+Verified on 2026-06-06 from this workspace.
 
-- Working version: `v2.75.0` (Phase 3B-2a: in-memory pizza-group seam -- group-aware cart duplicate/quantity/remove). Validated locally; NOT yet pushed -- the push to master + tag `v2.75.0` is user-gated this session.
-- Current `master`: ahead of `origin/master` (local commits: 3B-2a spec/plan + 5 TDD implementation tasks `1112ddc`..`860e67e` + release prep). Latest PUBLISHED tag remains `v2.74.0` (`master == origin == 2d41289` at that release; Build/Test `26994173879` + Release `26994177571` green).
-- Tests: `604/604` passing (Debug and Release).
+- Working version: `v2.76.0` (Phase 3B-2a topping pricing: toppings scale with pizza quantity, money-correct end to end). Validated locally; NOT yet pushed -- the push to master + tag `v2.76.0` is user-gated this session.
+- Current `master`: ahead of `origin/master` (local commits: topping-pricing spec/plan + 4 TDD implementation tasks `96dadd2`..`ae5461a` + quantity smoke `05462cc` + release prep). Latest PUBLISHED tag is `v2.75.0` (published at `9703b41`; Build/Test `27013631143` + Release `27013631964` green; assets published).
+- Tests: `611/611` passing (Debug and Release).
 - Coverage gate: passed (75% threshold, 96.7% line-rate on the WindowsFormsApplication3 package).
-- Release artifact: `PizzaExpress-2.75.0-portable.zip` + `.sha256` produced by the release workflow on tag push; smoke-tested locally.
-- 3B-2a is in-memory only (`CartLine.GroupId`); no schema/migration/persistence/receipt/history/reporting change. Prior `OrderLines.Notes` migration (0005) fresh-DB + upgrade coverage remains.
+- Release artifact: `PizzaExpress-2.76.0-portable.zip` + `.sha256` produced by the release workflow on tag push; smoke-tested locally.
+- v2.76.0 changes money (toppings scale with pizza quantity) but adds no schema/migration; the `CartLine.GroupId` seam stays in-memory only. Validated end to end (build -> live total/review subtotal -> receipt -> persisted history). Legacy persisted topping rows (`Quantity 0`) load with stored price unchanged.
 - Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview, auto-generated Settings -- all untestable headlessly.
 
 ## Public Release State
 
-- Latest published tag: `v2.74.0` (assets published, both CI runs green). `v2.75.0` is validated locally but not yet tagged/pushed.
-- Product download: `PizzaExpress-2.74.0-portable.zip` from the v2.74.0 GitHub release (not the source-code ZIP). The v2.75.0 ZIP + sha256 will be produced by the release workflow once the tag is pushed.
+- Latest published tag: `v2.75.0` (published at `9703b41`, assets published, both CI runs green). `v2.76.0` is validated locally but not yet tagged/pushed.
+- Product download: `PizzaExpress-2.75.0-portable.zip` from the v2.75.0 GitHub release (not the source-code ZIP). The v2.76.0 ZIP + sha256 will be produced by the release workflow once the tag is pushed.
 
 ## Important Recent History
 

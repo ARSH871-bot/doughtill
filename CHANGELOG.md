@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [v2.76.0] - 2026-06-06
 
 ### Fixed
 - Toppings now scale with pizza quantity (money-correctness). Previously a topping was

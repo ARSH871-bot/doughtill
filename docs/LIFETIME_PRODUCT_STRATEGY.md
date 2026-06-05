@@ -677,13 +677,17 @@ answer banks - in favor of grouping-first).
 
 ## 8.2 30-day plan
 
+Reprioritized 2026-06-06 (money-correctness before more UI). The PizzaGroup service seam
+(Phase 3B-2a, v2.75.0) and the topping-quantity pricing fix (v2.76.0) are DONE. Remaining:
+
 | Priority | Work | Outcome |
 |----------|------|---------|
-| 1 | Manual QA baseline | Run + document current core workflow before changes. |
-| 2 | Phase 3B-2 design pass | Read-only plan for PizzaGroup + edit-pizza. |
-| 3 | PizzaGroup service seam | Minimal grouping/projection ops with tests. |
-| 4 | Edit-pizza modal MVP | Safe modal edit flow with price difference. |
-| 5 | Regression + release note | Document evidence, gaps, next known risks. |
+| DONE | PizzaGroup service seam (3B-2a, v2.75.0) | In-memory GroupId + group-aware cart duplicate/quantity/remove. Shipped. |
+| DONE | Topping-quantity pricing fix (v2.76.0) | Toppings scale with pizza quantity; money correct end to end. Shipped. |
+| 1 | Manual QA baseline | Run + document current core workflow, especially topped-pizza quantity scaling. |
+| 2 | Phase 3B-2b edit-pizza modal MVP | Safe modal edit flow with live price difference, built on the group seam. |
+| 3 | Simulated operator session | One mock "busy counter" run; capture defects automated tests cannot. |
+| 4 | Regression + release note | Document evidence, gaps, next known risks. |
 
 ## 8.3 60-day plan
 
