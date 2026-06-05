@@ -35,7 +35,7 @@ namespace PizzaExpress.Tests.Tests
             var svc = new CartStateService();
             var gid = Guid.NewGuid();
             var baseId = svc.AddLine(new CartLine { Kind = "pizza",   Name = "Large Pizza",            UnitPrice = 10m,   Quantity = 1, GroupId = gid });
-            var topId  = svc.AddLine(new CartLine { Kind = "topping", Name = "  Extra Cheese Toppings", UnitPrice = 0.75m, Quantity = 0, GroupId = gid });
+            var topId  = svc.AddLine(new CartLine { Kind = "topping", Name = "  Extra Cheese Toppings", UnitPrice = 0.75m, Quantity = 1, GroupId = gid });
             return (svc, gid, baseId, topId);
         }
 
@@ -82,24 +82,25 @@ namespace PizzaExpress.Tests.Tests
         }
 
         [TestMethod]
-        public void IncrementGroup_ScalesBaseOnly_ToppingStaysZero()
+        public void IncrementGroup_ScalesAllGroupMembersTogether()
         {
             var (svc, gid, baseId, topId) = MakeGroup();
             svc.IncrementGroup(gid);
             Assert.AreEqual(2, svc.Lines.First(l => l.Id == baseId).Quantity);
-            Assert.AreEqual(0, svc.Lines.First(l => l.Id == topId).Quantity);
+            Assert.AreEqual(2, svc.Lines.First(l => l.Id == topId).Quantity, "topping scales WITH the base");
         }
 
         [TestMethod]
-        public void DecrementGroup_ScalesBaseOnly_FloorsAtOne()
+        public void DecrementGroup_ScalesAllMembersTogether_FloorsAtOne()
         {
             var (svc, gid, baseId, topId) = MakeGroup();
-            svc.DecrementGroup(gid); // base qty 1 -> floored, no change
+            svc.DecrementGroup(gid); // base at 1 -> floored, no change
             Assert.AreEqual(1, svc.Lines.First(l => l.Id == baseId).Quantity);
-            svc.IncrementGroup(gid); // base -> 2
-            svc.DecrementGroup(gid); // base -> 1
+            Assert.AreEqual(1, svc.Lines.First(l => l.Id == topId).Quantity);
+            svc.IncrementGroup(gid); // all -> 2
+            svc.DecrementGroup(gid); // all -> 1
             Assert.AreEqual(1, svc.Lines.First(l => l.Id == baseId).Quantity);
-            Assert.AreEqual(0, svc.Lines.First(l => l.Id == topId).Quantity);
+            Assert.AreEqual(1, svc.Lines.First(l => l.Id == topId).Quantity);
         }
 
         [TestMethod]
@@ -130,11 +131,11 @@ namespace PizzaExpress.Tests.Tests
             svc2.DuplicateLineOrGroup(topId2);
             Assert.AreEqual(4, svc2.Lines.Count);
 
-            // Increment via base row scales base only
+            // Increment via base row scales the whole group (base AND toppings)
             var (svc3, _, baseId3, topId3) = MakeGroup();
             svc3.IncrementLineOrGroup(baseId3);
             Assert.AreEqual(2, svc3.Lines.First(l => l.Id == baseId3).Quantity);
-            Assert.AreEqual(0, svc3.Lines.First(l => l.Id == topId3).Quantity);
+            Assert.AreEqual(2, svc3.Lines.First(l => l.Id == topId3).Quantity);
         }
 
         [TestMethod]

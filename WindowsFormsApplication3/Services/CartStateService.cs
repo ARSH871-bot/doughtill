@@ -59,7 +59,9 @@ namespace WindowsFormsApplication3.Services
         {
             var baseLine = BaseLineOfGroup(groupId);
             if (baseLine == null) return;
-            baseLine.Quantity++;
+            int newQty = baseLine.Quantity + 1;
+            foreach (var member in _lines.Where(l => l.GroupId == groupId))
+                member.Quantity = newQty;
             OnMutated();
         }
 
@@ -67,7 +69,9 @@ namespace WindowsFormsApplication3.Services
         {
             var baseLine = BaseLineOfGroup(groupId);
             if (baseLine == null || baseLine.Quantity <= 1) return;
-            baseLine.Quantity--;
+            int newQty = baseLine.Quantity - 1;
+            foreach (var member in _lines.Where(l => l.GroupId == groupId))
+                member.Quantity = newQty;
             OnMutated();
         }
 
