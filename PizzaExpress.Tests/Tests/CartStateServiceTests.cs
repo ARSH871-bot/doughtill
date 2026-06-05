@@ -53,6 +53,70 @@ namespace PizzaExpress.Tests.Tests
             CollectionAssert.AreEqual(new[] { baseId, topId }, members.Select(m => m.Id).ToArray());
         }
 
+        [TestMethod]
+        public void RemoveGroup_RemovesAllMembers_NoOrphan()
+        {
+            var (svc, gid, _, _) = MakeGroup();
+            svc.RemoveGroup(gid);
+            Assert.AreEqual(0, svc.Lines.Count);
+        }
+
+        [TestMethod]
+        public void DuplicateGroup_ClonesBaseAndToppings_FreshIds_OneNewSharedGroupId_Appended()
+        {
+            var (svc, gid, baseId, topId) = MakeGroup();
+
+            svc.DuplicateGroup(gid);
+
+            Assert.AreEqual(4, svc.Lines.Count);
+            var clones = svc.Lines.Where(l => l.GroupId != gid && l.GroupId != null).ToList();
+            Assert.AreEqual(2, clones.Count);
+            Assert.AreEqual(1, clones.Select(c => c.GroupId.Value).Distinct().Count(), "clones share ONE new GroupId");
+            Assert.AreNotEqual(gid, clones[0].GroupId.Value, "new GroupId differs from source");
+            CollectionAssert.AreEquivalent(
+                new[] { "Large Pizza", "  Extra Cheese Toppings" },
+                clones.Select(c => c.Name).ToArray());
+            Assert.IsFalse(clones.Any(c => c.Id == baseId || c.Id == topId), "clones have fresh Ids");
+            Assert.AreEqual("Large Pizza", svc.Lines[2].Name);
+            Assert.AreEqual("  Extra Cheese Toppings", svc.Lines[3].Name);
+        }
+
+        [TestMethod]
+        public void IncrementGroup_ScalesBaseOnly_ToppingStaysZero()
+        {
+            var (svc, gid, baseId, topId) = MakeGroup();
+            svc.IncrementGroup(gid);
+            Assert.AreEqual(2, svc.Lines.First(l => l.Id == baseId).Quantity);
+            Assert.AreEqual(0, svc.Lines.First(l => l.Id == topId).Quantity);
+        }
+
+        [TestMethod]
+        public void DecrementGroup_ScalesBaseOnly_FloorsAtOne()
+        {
+            var (svc, gid, baseId, topId) = MakeGroup();
+            svc.DecrementGroup(gid); // base qty 1 -> floored, no change
+            Assert.AreEqual(1, svc.Lines.First(l => l.Id == baseId).Quantity);
+            svc.IncrementGroup(gid); // base -> 2
+            svc.DecrementGroup(gid); // base -> 1
+            Assert.AreEqual(1, svc.Lines.First(l => l.Id == baseId).Quantity);
+            Assert.AreEqual(0, svc.Lines.First(l => l.Id == topId).Quantity);
+        }
+
+        [TestMethod]
+        public void DuplicateGroup_PreservesMoneyRule_ToppingChargedOncePerGroup()
+        {
+            var (svc, gid, _, _) = MakeGroup();
+            var before = svc.GetTotals();
+            Assert.AreEqual(10.75m, before.Subtotal, "one group: base 10 + topping 0.75 (topping once)");
+
+            svc.DuplicateGroup(gid);
+            var after = svc.GetTotals();
+
+            Assert.AreEqual(21.50m, after.Subtotal, "two groups, each topping once");
+            Assert.AreEqual(new MoneyTruthService().Calculate(21.50m, 0m).Total, after.Total,
+                "total follows canonical aggregate GST rounding, not before.Total * 2");
+        }
+
         // 1. AddLine returns a stable non-empty Guid; Lines.Count == 1
         [TestMethod]
         public void AddLine_ReturnsStableId()

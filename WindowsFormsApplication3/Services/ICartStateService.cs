@@ -18,6 +18,10 @@ namespace WindowsFormsApplication3.Services
         void             Decrement(Guid lineId);
 
         IReadOnlyList<CartLine> GetGroupLines(Guid groupId);
+        void             RemoveGroup(Guid groupId);
+        void             DuplicateGroup(Guid groupId);
+        void             IncrementGroup(Guid groupId);
+        void             DecrementGroup(Guid groupId);
 
         void             BeginEdit(Guid lineId);
         CartEditSession  SaveEdit(CartLine editedLine);

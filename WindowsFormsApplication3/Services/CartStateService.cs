@@ -30,6 +30,47 @@ namespace WindowsFormsApplication3.Services
         private CartLine BaseLineOfGroup(Guid groupId)
             => _lines.FirstOrDefault(l => l.GroupId == groupId && l.Kind == PizzaKind);
 
+        public void RemoveGroup(Guid groupId)
+        {
+            int removed = _lines.RemoveAll(l => l.GroupId == groupId);
+            if (removed == 0) return;
+            if (SelectedLineId.HasValue && !_lines.Any(l => l.Id == SelectedLineId.Value))
+                SelectedLineId = null;
+            OnMutated();
+        }
+
+        public void DuplicateGroup(Guid groupId)
+        {
+            var members = _lines.Where(l => l.GroupId == groupId).ToList();
+            if (members.Count == 0) return;
+            var newGroupId = Guid.NewGuid();
+            foreach (var src in members)
+            {
+                var dup       = CloneLine(src);
+                dup.Id        = Guid.NewGuid();
+                dup.GroupId   = newGroupId;
+                dup.IsEditing = false;
+                _lines.Add(dup);
+            }
+            OnMutated();
+        }
+
+        public void IncrementGroup(Guid groupId)
+        {
+            var baseLine = BaseLineOfGroup(groupId);
+            if (baseLine == null) return;
+            baseLine.Quantity++;
+            OnMutated();
+        }
+
+        public void DecrementGroup(Guid groupId)
+        {
+            var baseLine = BaseLineOfGroup(groupId);
+            if (baseLine == null || baseLine.Quantity <= 1) return;
+            baseLine.Quantity--;
+            OnMutated();
+        }
+
         public event EventHandler Mutated;
 
         private void OnMutated() => Mutated?.Invoke(this, EventArgs.Empty);
