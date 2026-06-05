@@ -35,6 +35,30 @@ namespace PizzaExpress.Tests
         }
 
         [TestMethod]
+        public void Build_ItemWithNotes_PrintsIndentedNoteLineUnderItem()
+        {
+            var order = BuildSampleOrder();
+            order.Items.Clear();
+            order.Items.Add(new OrderItem("Large Pizza", 1, 10m) { Notes = "No onion, Extra hot" });
+
+            string receipt = _writer.Build(order);
+
+            StringAssert.Contains(receipt, "    - No onion, Extra hot");
+        }
+
+        [TestMethod]
+        public void Build_ItemWithoutNotes_HasNoNoteLine()
+        {
+            var order = BuildSampleOrder();
+            order.Items.Clear();
+            order.Items.Add(new OrderItem("Large Pizza", 1, 10m));
+
+            string receipt = _writer.Build(order);
+
+            Assert.IsFalse(receipt.Contains("    - "), "No note line expected when notes are empty.");
+        }
+
+        [TestMethod]
         public void Build_ContainsStoreName()
             => StringAssert.Contains(_writer.Build(BuildSampleOrder()), "PIZZA EXPRESS");
 

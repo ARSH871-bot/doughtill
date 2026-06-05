@@ -40,6 +40,9 @@ namespace WindowsFormsApplication3.Services
                     item.Name,
                     item.Quantity > 0 ? item.Quantity.ToString() : string.Empty,
                     item.TotalPrice.ToString("F2")));
+
+                if (!string.IsNullOrWhiteSpace(item.Notes))
+                    sb.AppendLine("    - " + item.Notes);
             }
 
             sb.AppendLine(new string('-', 55));
