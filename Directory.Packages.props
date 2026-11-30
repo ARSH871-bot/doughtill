@@ -10,7 +10,7 @@
 <Project>
   <ItemGroup>
     <!-- ── Production dependencies ────────────────────────────────────────── -->
-    <PackageVersion Include="Dapper"                          Version="2.1.35" />
+    <PackageVersion Include="Dapper"                          Version="2.1.100" />
     <PackageVersion Include="System.Data.SQLite"             Version="1.0.118.0" />
     <PackageVersion Include="System.Resources.Extensions"    Version="8.0.0" />
 
