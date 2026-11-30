@@ -5,6 +5,65 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.77.0] - 2026-11-30
+
+Stability pass from a full-code audit of v2.76.0. No schema change, no migration; legacy
+databases and 8-character order IDs load unchanged.
+
+### Fixed
+- **Money: Review-tab edits no longer leave stale totals.** Right-click Increase/Decrease/
+  Duplicate/Remove on the Order Review list now refreshes Subtotal/GST/Total, and any cart
+  edit invalidates a validated payment. Pay and Submit take money only from the cart
+  (`CartStateService` via `MoneyTruthService`), never from display text, so a customer can
+  no longer be charged the pre-edit total (e.g. $11.50 accepted for a $23.00 cart) and promo
+  discounts are computed on the current cart. Submit re-checks the validated total and
+  refuses with "Payment Changed" if it moved. Check Out and Pay refuse a cart with no pizza.
+- **A failed save is no longer silent.** If the database write fails, Submit shows "Order Not
+  Saved", produces no receipt and no "Thanks", and keeps the order on screen for a retry.
+- **Order IDs can no longer overwrite an older order.** New IDs are checked against the
+  database (`IOrderRepository.Exists`) before saving; the 8-character format is unchanged.
+- **Delivery-time setting now works.** Settings saved `DeliveryMinutes` as `"45.00"`, which
+  the reader rejected (always 30). It is now stored as a whole number (1-240) and legacy
+  `"45.00"` values are read correctly.
+- **Prices are culture-safe.** Stored prices are parsed as invariant numbers first, so a
+  comma-decimal Windows locale cannot read `4.00` as 400.
+- **Reports use the stored GST.** Sales report, End of Day (screen, print, CSV) now sum the
+  GST saved on each order (`OrderSummary.TotalGst`) instead of back-calculating with a
+  hardcoded 1.15.
+- **CSV exports are spreadsheet-safe.** Money is written as plain numbers (`1234.50`, no `$`
+  or thousands separator that split columns); text cells escape embedded quotes and
+  neutralise formula prefixes (`= + - @`).
+- **Restore refuses non-database files.** Restoring anything that is not a SQLite database
+  is rejected before the live database is touched (previously it could stop the app from
+  starting).
+- **Unreadable database at startup** now shows the database and backup folder paths with
+  recovery steps instead of an unhandled crash; a failed daily auto-backup is logged and no
+  longer blocks startup.
+- **Legacy short PINs** (plaintext PINs shorter than today's 4-digit rule) unlock and upgrade
+  to a hash instead of throwing and locking staff out.
+- **Receipt save/copy/print errors** (locked file, busy clipboard, printer fault) show a
+  warning instead of crashing; the order is already saved.
+- **Order History shortcuts** (V void, Delete, Enter) no longer fire while typing in the
+  search box or date pickers.
+- Rounding is consistent: `OrderItem.TotalPrice` and `CartService.CalculateTax` use
+  `MoneyTruthService.RoundMoney` (half away from zero).
+
+### Added
+- Receipts print the saved **Order ID**, and Order History search matches order IDs.
+- Order History detail shows the discount line and net amount for promo orders.
+- Order History CSV gains `Status` and `Order ID` columns (appended, so existing column
+  positions are unchanged).
+
+### Changed
+- One record mapper (`OrderRecordMapper`) replaces the two duplicated `OrderRecord`
+  builders in `CheckoutWorkflowService` and `OrderSubmissionService`.
+- `scripts/Run-Tests.ps1` accepts `-VsTestPath` (or `VSTEST_CONSOLE_PATH`) so tests run on
+  machines without Visual Studio (e.g. the Microsoft.TestPlatform NuGet package).
+- Dependabot now scans NuGet at the repository root (the old path did not exist, so NuGet
+  packages were never updated); release notes no longer name the ZIP with a `v` prefix.
+
+---
+
 ## [v2.76.0] - 2026-06-06
 
 ### Fixed

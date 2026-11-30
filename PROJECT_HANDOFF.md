@@ -30,20 +30,38 @@ decisions; code, tests, migrations, and release artifacts are the highest truth.
 
 ## Latest Verified State
 
-Verified on 2026-06-06 from this workspace.
+Verified on 2026-11-30 from this workspace.
 
-- Working version: `v2.76.0` (Phase 3B-2a topping pricing: toppings scale with pizza quantity, money-correct end to end). Validated locally; NOT yet pushed -- the push to master + tag `v2.76.0` is user-gated this session.
-- Current `master`: ahead of `origin/master` (local commits: topping-pricing spec/plan + 4 TDD implementation tasks `96dadd2`..`ae5461a` + quantity smoke `05462cc` + release prep). Latest PUBLISHED tag is `v2.75.0` (published at `9703b41`; Build/Test `27013631143` + Release `27013631964` green; assets published).
-- Tests: `611/611` passing (Debug and Release).
-- Coverage gate: passed (75% threshold, 96.7% line-rate on the WindowsFormsApplication3 package).
-- Release artifact: `PizzaExpress-2.76.0-portable.zip` + `.sha256` produced by the release workflow on tag push; smoke-tested locally.
-- v2.76.0 changes money (toppings scale with pizza quantity) but adds no schema/migration; the `CartLine.GroupId` seam stays in-memory only. Validated end to end (build -> live total/review subtotal -> receipt -> persisted history). Legacy persisted topping rows (`Quantity 0`) load with stored price unchanged.
-- Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview, auto-generated Settings -- all untestable headlessly.
+- Published: `v2.76.0` is pushed, tagged and released (`master` == `origin/master` at `79779d2`;
+  Build/Test run `27017178904` + Release run `27017180038` green on 2026-06-05; assets
+  `PizzaExpress-2.76.0-portable.zip` + `.sha256` published). Earlier handoff text saying v2.76.0
+  was "not yet pushed" was stale.
+- Working version: `v2.77.0` stability pass on branch `fix/v2.77-stability-pass` (uncommitted
+  until the owner approves; push/tag is owner-gated). Plan + ledger:
+  `docs/superpowers/plans/2026-11-30-v2.77-stability-pass.md`.
+- Tests: `658/658` passing (Debug and Release), up from 611.
+- Coverage gate: passed (75% threshold, 96.6% line-rate on the WindowsFormsApplication3 package).
+- Portable package smoke: passed locally for `PizzaExpress-2.77.0-portable.zip`.
+- v2.77.0 changes checkout money flow (cart is the only money source; Review edits invalidate a
+  validated payment) but adds no schema/migration. Legacy databases and 8-char order IDs load.
+- Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview,
+  auto-generated Settings -- all untestable headlessly.
+
+## Local Toolchain (this PC, 2026-11-30)
+
+- No Visual Studio is installed. .NET SDK 9.0.321 is installed per-user at
+  `%LOCALAPPDATA%\Microsoft\dotnet` (not on PATH by default: set `DOTNET_ROOT` to it and prepend
+  it to `PATH`). The test runner is the Microsoft.TestPlatform 17.12.0 package at
+  `%LOCALAPPDATA%\PizzaExpressDevTools\testplatform`; pass its `vstest.console.exe` with
+  `Run-Tests.ps1 -VsTestPath` or `VSTEST_CONSOLE_PATH`.
+- The repository was made public on 2026-11-30 (free GitHub Actions minutes). History was scanned:
+  no secrets, keys or database files were ever committed.
 
 ## Public Release State
 
-- Latest published tag: `v2.75.0` (published at `9703b41`, assets published, both CI runs green). `v2.76.0` is validated locally but not yet tagged/pushed.
-- Product download: `PizzaExpress-2.75.0-portable.zip` from the v2.75.0 GitHub release (not the source-code ZIP). The v2.76.0 ZIP + sha256 will be produced by the release workflow once the tag is pushed.
+- Latest published tag: `v2.76.0` (assets published, both CI runs green).
+- Product download: `PizzaExpress-2.76.0-portable.zip` from the v2.76.0 GitHub release (not the
+  source-code ZIP). v2.77.0 will be produced by the release workflow once the owner pushes the tag.
 
 ## Important Recent History
 
@@ -92,7 +110,9 @@ gh release view <tag>
 
 - `WindowsFormsApplication3/Form1.cs` is still the main POS UI/workflow surface. Keep shrinking high-risk orchestration out of it, but do not rewrite the UI.
 - `WindowsFormsApplication3/Services/CheckoutWorkflowService.cs` owns customer assembly, promo application, payment processing, order assembly, order-record mapping, and delivery-minute resolution.
-- `WindowsFormsApplication3/Services/OrderSubmissionService.cs` coordinates order persistence and receipt generation.
+- `WindowsFormsApplication3/Services/OrderRecordMapper.cs` is the only Order -> OrderRecord mapping and owns collision-safe order IDs (`NewUniqueId` + `IOrderRepository.Exists`).
+- `Form1` submits through `CheckoutWorkflowService.BuildOrderRecord` + `IOrderRepository.Save`; `OrderSubmissionService` (persist + receipt) is tested and delegates to the mapper but is not wired into `Form1`.
+- Checkout money: Review totals, Pay and Submit read `CartStateService.GetTotals`; text boxes are display-only; any Review-tab cart edit resets the validated payment (`_validatedTotalDue`).
 - `WindowsFormsApplication3/Services/PaymentReferenceHelper.cs` normalizes and masks non-cash payment references.
 - `WindowsFormsApplication3/Infrastructure/DatabaseMigrator.cs` owns SQLite bootstrap/migrations.
 - `WindowsFormsApplication3/Infrastructure/DatabaseBackupService.cs` owns daily auto-backups, manual backup, restore, safety copy, and DB-size helpers.
@@ -111,11 +131,11 @@ gh release view <tag>
 
 ## Next Best Work
 
-1. Complete the user-owned manual GUI check for v2.74 notes: right-click `Edit notes...`, chip/free-text editing, indented `lvOrder` sub-row, receipt note line, and Order History detail note.
-2. Start Phase 3B-2 with a read-only PizzaGroup/GroupId design pass. Do not code edit-pizza UI until the base-line-plus-sibling-toppings model is resolved.
-3. Keep shrinking `Form1.cs` only where it reduces real product risk or makes the next product slice easier.
-4. Improve install experience beyond the portable ZIP when distribution becomes the priority.
-5. Add focused tests only where they raise trust; avoid brittle WinForms automation that depends on clipboard, printer, or OS dialogs.
+1. Owner review of the v2.77.0 branch, then commit, push, and tag `v2.77.0` (owner-gated).
+2. Manual GUI check of v2.74 notes + v2.77 flows: Review-tab edit after Pay, "Order Not Saved" (e.g. read-only DB), receipt Order ID, Settings DeliveryMinutes, restore of a non-DB file.
+3. Phase 3B-2b: edit-pizza modal dialog with live price difference on the existing GroupId seam.
+4. Owner-trust slice: void reason/audit + receipt reprint from history + backup-health panel.
+5. Simulated operator day (strategy doc 14.3) as the early-MVP gate.
 
 ## Agent Guardrails
 

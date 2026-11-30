@@ -60,9 +60,13 @@ Confirmed true in the code at v2.74.0:
 - **Persistence:** `OrderRepository` writes `Orders` + `OrderLines` (incl. `Notes`,
   migration `0005`) transactionally; Save replaces lines (no duplication); legacy
   `Notes` null normalizes to empty. Migrations present: `0001`-`0005`; next is `0006`.
-- **Two OrderLineRecord builders exist** - `CheckoutWorkflowService.BuildOrderRecord`
-  AND `OrderSubmissionService.CreateRecord`. Any money/notes/group change must update
-  BOTH. (Known duplication; a no-regret cleanup is to unify them.)
+- **One record mapper (since v2.77.0).** `OrderRecordMapper.ToRecord` is the single
+  Order -> OrderRecord mapping; `CheckoutWorkflowService.BuildOrderRecord` (used by Form1)
+  and `OrderSubmissionService` (not wired into Form1) both delegate to it. New order IDs are
+  checked with `IOrderRepository.Exists` so a new order can never replace an old one.
+- **Checkout money comes only from the cart (since v2.77.0).** Review totals, Pay and Submit
+  read `CartStateService.GetTotals`; the Review/Checkout text boxes are display-only, and any
+  Review-tab cart edit invalidates a validated payment.
 - **Void/Delete have no audit identity.** `VoidOrder` only sets `Status='Voided'`;
   `Delete` removes rows. No `VoidedBy`/`VoidReason`/audit log/per-staff identity.
   Sensitive history actions require recent staff PIN auth, but the actor is not recorded.
@@ -684,6 +688,7 @@ Reprioritized 2026-06-06 (money-correctness before more UI). The PizzaGroup serv
 |----------|------|---------|
 | DONE | PizzaGroup service seam (3B-2a, v2.75.0) | In-memory GroupId + group-aware cart duplicate/quantity/remove. Shipped. |
 | DONE | Topping-quantity pricing fix (v2.76.0) | Toppings scale with pizza quantity; money correct end to end. Shipped. |
+| DONE | Stability pass (v2.77.0, 2026-11-30) | Audit fixes: cart-only checkout money, visible save failure, collision-safe IDs, DeliveryMinutes, report GST, CSV safety, restore/startup/PIN/receipt robustness. Validated locally. |
 | 1 | Manual QA baseline | Run + document current core workflow, especially topped-pizza quantity scaling. |
 | 2 | Phase 3B-2b edit-pizza modal MVP | Safe modal edit flow with live price difference, built on the group seam. |
 | 3 | Simulated operator session | One mock "busy counter" run; capture defects automated tests cannot. |
@@ -984,7 +989,7 @@ creates avoidable migration and rework risk.
 | R-008 | Backups exist but owner does not trust them. | Medium | Medium | Backup-health panel + restore rehearsal. |
 | R-009 | Security is overclaimed. | High | Low | State local-machine trust model everywhere. |
 | R-010 | Feature creep destroys focus. | High | Medium | Use non-goals + roadmap gates. |
-| R-011 | Two OrderLineRecord builders drift apart. | Medium | Medium | Unify them, or test both on every money/notes/group change. |
+| R-011 | Two OrderLineRecord builders drift apart. | Medium | Low (mitigated v2.77.0) | Done: both delegate to `OrderRecordMapper`. Keep it the only mapping. |
 
 # 16. Agent Handoff Prompts
 
