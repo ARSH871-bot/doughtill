@@ -51,12 +51,13 @@ Claude Code handoff for this repository.
 
 ## Current Verified Handoff
 
-- Published: `v2.76.0` is pushed, tagged and released (Build/Test `27017178904` + Release `27017180038` green; assets published). Older notes saying it was unpushed were stale.
-- Working version: `v2.77.0` stability pass on branch `fix/v2.77-stability-pass`, validated locally (658/658 Debug + Release, coverage 96.6% vs 75% gate, portable package smoke passed). Commit/push/tag are owner-gated. Plan + ledger: `docs/superpowers/plans/2026-11-30-v2.77-stability-pass.md`.
+- Published: `v2.77.0` stability pass (owner-approved; PR #45 CI `46344853280`, master build `46345656550`, Release `46345682502` all green; assets published 2026-11-30).
+- Working version: `v2.78.0` Phase 3B-2b edit pizza on branch `feat/v2.78-edit-pizza`, validated locally (683/683 Debug + Release, coverage 96.5% vs 75% gate, portable package smoke passed). Commit/push/tag are owner-gated. Design: `docs/superpowers/specs/2026-11-30-phase-3b-2b-edit-pizza-design.md`; plan: `docs/superpowers/plans/2026-11-30-v2.78-edit-pizza.md`.
+- v2.78.0: "Edit pizza..." (right-click or double-click a pizza row) opens `EditPizzaDialog`; `Form1.ApplyPizzaEdit` builds lines with `PizzaGroupBuilder` and calls `CartStateService.ReplaceGroup` then `OnReviewCartEdited`. Pizza base lines carry `Size`/`Crust`/`Toppings` (`PizzaChoice`); topping names come from `AppConfig.Toppings`. Known limitation: Review-tab edits are lost on re-Confirm.
 - Local toolchain on this PC: no Visual Studio; per-user .NET SDK 9.0.321 at `%LOCALAPPDATA%\Microsoft\dotnet` (set `DOTNET_ROOT` + prepend to `PATH`); vstest from the Microsoft.TestPlatform package at `%LOCALAPPDATA%\PizzaExpressDevTools\testplatform` via `Run-Tests.ps1 -VsTestPath` or `VSTEST_CONSOLE_PATH`.
 - `v2.44.0` failed because clipboard-dependent receipt-dialog smoke coverage timed out in headless CI. Do not reintroduce clipboard-dependent smoke tests.
 - Coverage plateau reached: remaining uncovered code is Main() entry point, SaveFileDialog/OpenFileDialog blocks, print preview code, and auto-generated Settings class - all legitimately untestable in headless CI.
-- Next task: Phase 3B-2b edit-pizza modal dialog on the existing GroupId seam (after the owner reviews/ships v2.77.0).
+- Next task: owner decision on shipping v2.78.0; then keep Review-tab edits across re-Confirm, or the owner-trust slice (void audit, receipt reprint, backup health).
 - Lesson: never call `form.Show()` + `PerformClick()` on buttons in `OrderHistoryForm` in a test that doesn't need the window visible - use reflection to invoke private methods directly.
 - Lesson: after restoring a file with `Copy-Item`, touch it before rebuilding; MSBuild skips compiling a file whose timestamp is older than the last build output.
 
@@ -70,7 +71,7 @@ dotnet build WindowsFormsApplication3.sln --configuration Debug
 .\scripts\Run-Tests.ps1 -Configuration Debug
 ```
 
-Expected: 658 tests passing. Coverage gate: 75% line-rate on WindowsFormsApplication3 (currently 96.6%).
+Expected: 683 tests passing. Coverage gate: 75% line-rate on WindowsFormsApplication3 (currently 96.5%).
 
 Coverage validation:
 
@@ -93,9 +94,9 @@ dotnet build WindowsFormsApplication3.sln --configuration Release --no-restore -
 
 Meaningful next areas (see `PROJECT_HANDOFF.md` Next Best Work):
 
-- Owner review of the v2.77.0 branch, then commit, push and tag `v2.77.0`.
+- Owner decision on shipping v2.78.0 (commit, PR, merge, tag `v2.78.0`).
 - Manual GUI check of the v2.74 notes and v2.77 flows (Review-tab edit after Pay, "Order Not Saved", receipt Order ID, DeliveryMinutes, restore of a non-DB file).
-- Phase 3B-2b: edit-pizza modal dialog with live price difference on the existing `GroupId` seam (`BeginEdit`/`SaveEdit` backend exists).
+- Keep Review-tab edits (remove/duplicate/edit pizza) when the operator returns to the Order tab and presses Confirm again.
 - Owner-trust slice: void reason/audit, receipt reprint from history, backup-health panel.
 - Simulated operator day (strategy doc section 14.3) before any early-MVP claim.
 

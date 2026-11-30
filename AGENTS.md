@@ -123,10 +123,14 @@ This section is a pointer only; `PROJECT_HANDOFF.md` is the authoritative curren
 state and `docs/LIFETIME_PRODUCT_STRATEGY.md` is the authoritative long-term
 strategy. Trust fresh git/test/CI evidence over any summary here.
 
-- Published: `v2.76.0` (pushed, tagged, released; both CI runs green). Working version
-  `v2.77.0` stability pass on branch `fix/v2.77-stability-pass`, validated locally
-  (658/658 tests Debug + Release; coverage 96.6% vs the 75% gate; portable
-  package smoke passed). Commit/push/tag are owner-gated.
+- Published: `v2.77.0` (owner-approved; PR #45, master build `46345656550` and Release
+  `46345682502` green; assets published). Working version `v2.78.0` (Phase 3B-2b edit pizza)
+  on branch `feat/v2.78-edit-pizza`, validated locally (683/683 tests Debug +
+  Release; coverage 96.5% vs the 75% gate; portable package smoke passed). Commit/push/tag
+  are owner-gated.
+- v2.78.0 adds "Edit pizza..." via `EditPizzaDialog` + `PizzaGroupBuilder` +
+  `CartStateService.ReplaceGroup`; pizzas carry their own recipe (`PizzaChoice`). Known
+  limitation: Review-tab edits are lost on re-Confirm from the Order tab.
 - v2.77.0 fixed checkout money (cart is the only money source; Review-tab edits invalidate a
   validated payment), made save failures visible, made order IDs collision-safe and printed on
   receipts, fixed the DeliveryMinutes setting, report GST, CSV safety, and restore/startup/

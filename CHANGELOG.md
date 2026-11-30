@@ -5,6 +5,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.78.0] - 2026-11-30
+
+Phase 3B-2b: edit a pizza already in the order. No schema change; `GroupId` stays in-memory.
+
+### Added
+- **Edit pizza.** Right-click any row of a pizza on the Order Review list and choose
+  "Edit pizza...", or double-click the pizza row, to change its size, crust, toppings and
+  quantity in one dialog (`EditPizzaDialog`). A live line shows Was / Now / Difference
+  (excluding GST). Cancel changes nothing. Save replaces the pizza in the same position,
+  keeps its notes (notes on removed toppings are dropped), re-totals the order and requires
+  the payment to be validated again. The edited pizza is what is charged, receipted and saved.
+
+### Changed
+- Pizza cart lines for both adding and editing are built by one service
+  (`PizzaGroupBuilder`), and the pizza's base line now carries its own size, crust and topping
+  list (`PizzaChoice`), so pizza composition no longer has to be inferred from display text.
+- `CartStateService` gains `GetPizzaChoice`, `GroupTotal` and `ReplaceGroup`.
+- Topping names have a single source (`AppConfig.Toppings`).
+
+### Known limitation
+- Review-tab edits (remove, duplicate, edit) are lost if the operator returns to the Order tab
+  and presses Confirm again, because Confirm rebuilds the cart from the staged pizzas
+  (pre-existing behaviour, unchanged).
+
+---
+
 ## [v2.77.0] - 2026-11-30
 
 Stability pass from a full-code audit of v2.76.0. No schema change, no migration; legacy

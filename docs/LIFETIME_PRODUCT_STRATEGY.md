@@ -49,9 +49,11 @@ Confirmed true in the code at v2.74.0:
 - **Promos are hardcoded** in `AppConfig.PromoCodes`: `PIZZA10` (10%), `PIZZA20` (20%),
   `FREESHIP` (**100%** - zeroes the order). No expiry, no usage cap, no audit, no
   manager gate.
-- **A pizza is not one object.** `BuildCurrentPizzaCartLines` emits a base `pizza`
-  `CartLine` plus separate `Kind="topping"` sibling lines; `CartLine.Toppings` exists
-  but is unused. This is the core architecture fork.
+- **A pizza is a group with an explicit recipe (since v2.78.0).** `PizzaGroupBuilder`
+  emits a base `pizza` `CartLine` plus `Kind="topping"` sibling lines sharing an in-memory
+  `GroupId`; the base line carries `Size`, `Crust` and `Toppings` (`PizzaChoice`), so
+  `CartStateService.GetPizzaChoice`/`ReplaceGroup` edit a pizza without parsing display text.
+  Persistence still stores flat lines (no `GroupId` column).
 - **Reporting infers toppings by string shape.** `OrderRepository.GetTopItems` uses
   `ol.Item NOT LIKE '  %'` - display indentation used as domain meaning. Direct proof
   that grouping is implicit.
@@ -70,9 +72,9 @@ Confirmed true in the code at v2.74.0:
 - **Void/Delete have no audit identity.** `VoidOrder` only sets `Status='Voided'`;
   `Delete` removes rows. No `VoidedBy`/`VoidReason`/audit log/per-staff identity.
   Sensitive history actions require recent staff PIN auth, but the actor is not recorded.
-- **Edit-session backend exists, UI does not.** `CartEditSession` (Original/Draft/
-  `PriceDifference`) and `BeginEdit`/`SaveEdit`/`CancelEdit` are implemented and unit
-  tested but unsurfaced - ready for Phase 3B-2.
+- **Edit pizza is surfaced (v2.78.0).** "Edit pizza..." / double-click opens
+  `EditPizzaDialog` (size, crust, toppings, quantity, live Was/Now/Difference), applied via
+  `ReplaceGroup`. The older line-level `CartEditSession`/`BeginEdit`/`SaveEdit` remain unused.
 - **Security is local-machine trust.** PBKDF2 PINs with lockout/throttling; no card
   storage; references masked. DB is not encrypted at rest.
 - **Build/test note for agents:** `Run-Tests.ps1` runs vstest on the prebuilt DLL (it
@@ -690,7 +692,7 @@ Reprioritized 2026-06-06 (money-correctness before more UI). The PizzaGroup serv
 | DONE | Topping-quantity pricing fix (v2.76.0) | Toppings scale with pizza quantity; money correct end to end. Shipped. |
 | DONE | Stability pass (v2.77.0, 2026-11-30) | Audit fixes: cart-only checkout money, visible save failure, collision-safe IDs, DeliveryMinutes, report GST, CSV safety, restore/startup/PIN/receipt robustness. Validated locally. |
 | 1 | Manual QA baseline | Run + document current core workflow, especially topped-pizza quantity scaling. |
-| 2 | Phase 3B-2b edit-pizza modal MVP | Safe modal edit flow with live price difference, built on the group seam. |
+| DONE | Phase 3B-2b edit-pizza modal MVP (v2.78.0) | `EditPizzaDialog` + `PizzaGroupBuilder` + `CartStateService.ReplaceGroup`: size/crust/toppings/quantity, live Was/Now/Difference, safe Save/Cancel; validated locally. Known limitation: Review edits are lost on re-Confirm. |
 | 3 | Simulated operator session | One mock "busy counter" run; capture defects automated tests cannot. |
 | 4 | Regression + release note | Document evidence, gaps, next known risks. |
 
