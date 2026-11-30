@@ -18,6 +18,15 @@ Before starting work, read `PROJECT_HANDOFF.md` for the latest verified CI/relea
    .\scripts\Run-Tests.ps1 -Configuration Debug
    ```
    The verified runner for this repo is `vstest.console.exe`, wrapped by `scripts/Run-Tests.ps1`.
+   `Run-Tests.ps1` does not build; run `dotnet build` first.
+
+   **No Visual Studio installed?** You only need two free downloads:
+   - the .NET 9 SDK (`global.json` pins 9.0.x; `dotnet-install.ps1 -Channel 9.0` works without admin rights), and
+   - the `Microsoft.TestPlatform` NuGet package (extract it to a short path; it contains
+     `tools\net462\Common7\IDE\Extensions\TestPlatform\vstest.console.exe`).
+
+   Then point the runner at it with `-VsTestPath <path to vstest.console.exe>` or the
+   `VSTEST_CONSOLE_PATH` environment variable.
 5. **Update `CHANGELOG.md`** under `[Unreleased]` with a brief description of the change.
 6. Open a Pull Request using the provided template. CI (GitHub Actions) must be green before merge.
 
