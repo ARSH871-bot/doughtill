@@ -44,19 +44,21 @@ Claude Code handoff for this repository.
 - `WinFormsTestHelper` has `DialogAutoCloser` (title-fragment + IDOK/IDYES/WM_CLOSE; also `respondNo: true` overload sending IDNO for YesNo dialogs) and `DialogButtonClicker` (finds child button by text, sends BM_CLICK) for modal-dialog testing.
 - `Clipboard.SetText()` is unreliable in headless CI; never write tests that depend on it succeeding.
 - `CheckoutWorkflowService` owns customer assembly, promo application, standard payment processing, order assembly, order-record assembly, and delivery-minutes resolution. `Form1` only reads controls and calls this service.
-- `ICheckoutWorkflowService` + `CheckoutWorkflowService` live in `Services/`; tested via `CheckoutWorkflowServiceTests.cs` (16 tests).
-- `ICartStateService`/`CartStateService` is the cart backend; `Form1` drives the cart through it (Confirm rebuilds CartState, renders `lvOrder` from it with `CartLine.Id` in `lvi.Tag`, Remove/Clear/Submit/status bar all go through CartState). Phase 3A surfaced quantity steppers (Increment/Decrement, Decrease greyed at qty 1) and DuplicateLine as `lvOrder` right-click items; right-click selects the row under the cursor via a `MouseDown` handler. Phase 3B-1 surfaced cart line notes: a right-click "Edit notes..." item opens `LineNotesDialog` (chips from `AppConfig.NoteChips` + free text), applied via `SetNoteChips`/`SetFreeTextNote`; notes render as an indented `lvOrder` sub-row, print on the receipt, and persist to history via the `OrderLines.Notes` column (migration 0005). `NoteFormatter` is the single canonical "chips - free text" formatter. Phase 3B-2a added an in-memory `CartLine.GroupId` pizza-group seam: cart duplicate/quantity/remove now act on the whole pizza group (base + topping siblings) via `CartStateService` group ops (`RemoveGroup`/`DuplicateGroup`/`IncrementGroup`/`DecrementGroup`) + `...LineOrGroup` dispatch + `CanDecrementLineOrGroup`; `Form1` stays thin (assigns GroupId, calls dispatch, queries grey-out). GroupId is in-memory only (never persisted). v2.76.0 (Phase 3B-2a topping pricing) made toppings scale with pizza quantity: topping `CartLine.Quantity` = pizza quantity, `IncrementGroup`/`DecrementGroup` keep base + toppings synchronized, and the public primitives (`Increment`/`Decrement`/`DuplicateLine`/`RemoveLine`) route to group ops when a line has a `GroupId` (so `...LineOrGroup` are now thin aliases and the primitives are not footguns). Money flows through `OrderItem.TotalPrice`; `MoneyTruthService` unchanged. Edit-session / edit-pizza UI (BeginEdit/SaveEdit) is still not surfaced -- deferred to Phase 3B-2b. Wiring tested via `Form1CartWiringTests.cs` (14 STA smoke tests).
+- `ICheckoutWorkflowService` + `CheckoutWorkflowService` live in `Services/`; tested via `CheckoutWorkflowServiceTests.cs`.
+- `ICartStateService`/`CartStateService` is the cart backend; `Form1` drives the cart through it (Confirm rebuilds CartState, renders `lvOrder` from it with `CartLine.Id` in `lvi.Tag`, Remove/Clear/Submit/status bar all go through CartState). Phase 3A surfaced quantity steppers (Increment/Decrement, Decrease greyed at qty 1) and DuplicateLine as `lvOrder` right-click items; right-click selects the row under the cursor via a `MouseDown` handler. Phase 3B-1 surfaced cart line notes: a right-click "Edit notes..." item opens `LineNotesDialog` (chips from `AppConfig.NoteChips` + free text), applied via `SetNoteChips`/`SetFreeTextNote`; notes render as an indented `lvOrder` sub-row, print on the receipt, and persist to history via the `OrderLines.Notes` column (migration 0005). `NoteFormatter` is the single canonical "chips - free text" formatter. Phase 3B-2a added an in-memory `CartLine.GroupId` pizza-group seam: cart duplicate/quantity/remove now act on the whole pizza group (base + topping siblings) via `CartStateService` group ops (`RemoveGroup`/`DuplicateGroup`/`IncrementGroup`/`DecrementGroup`) + `...LineOrGroup` dispatch + `CanDecrementLineOrGroup`; `Form1` stays thin (assigns GroupId, calls dispatch, queries grey-out). GroupId is in-memory only (never persisted). v2.76.0 (Phase 3B-2a topping pricing) made toppings scale with pizza quantity: topping `CartLine.Quantity` = pizza quantity, `IncrementGroup`/`DecrementGroup` keep base + toppings synchronized, and the public primitives (`Increment`/`Decrement`/`DuplicateLine`/`RemoveLine`) route to group ops when a line has a `GroupId` (so `...LineOrGroup` are now thin aliases and the primitives are not footguns). Money flows through `OrderItem.TotalPrice`; `MoneyTruthService` unchanged. Edit-session / edit-pizza UI (BeginEdit/SaveEdit) is still not surfaced -- deferred to Phase 3B-2b. Wiring tested via `Form1CartWiringTests.cs` (STA smoke tests).
 - Portable release package includes a SHA256 sidecar and is published automatically on tag push.
+- v2.77.0 stability pass: checkout money comes only from `CartStateService.GetTotals` (Review boxes are display-only; Review-tab edits call `OnReviewCartEdited` which re-totals and resets the validated payment; Submit re-checks `_validatedTotalDue`). A failed save shows "Order Not Saved" and produces no receipt. `OrderRecordMapper` is the single Order -> OrderRecord mapping with collision-safe IDs (`IOrderRepository.Exists`); receipts print the Order ID. `OrderSummary.TotalGst` (summed stored Tax) drives report GST. `CsvText` formats all CSV cells. Restore rejects non-SQLite files; `Program.InitializeDataStore` turns an unreadable DB into a recovery message.
 
 ## Current Verified Handoff
 
-- Current working version: `v2.76.0` (Phase 3B-2a topping pricing: toppings scale with pizza quantity, money-correct end to end). Validated locally (Release 611/611, coverage 96.7% on WindowsFormsApplication3, portable package smoke passed); committed to local master, NOT yet pushed -- the push to master + tag v2.76.0 is user-gated. Implementation commits `96dadd2`..`ae5461a` (plus quantity smoke `05462cc`); spec/plan under `docs/superpowers/`.
-- Previous published version: `v2.75.0` (Phase 3B-2a: in-memory pizza-group seam), published at `9703b41`; Build/Test run `27013631143` + Release run `27013631964` green; assets published.
-- Quality evidence (v2.76.0, local): 611/611 tests passing; coverage 96.7% line-rate on the WindowsFormsApplication3 package against the 75% threshold; portable package smoke passed.
+- Published: `v2.76.0` is pushed, tagged and released (Build/Test `27017178904` + Release `27017180038` green; assets published). Older notes saying it was unpushed were stale.
+- Working version: `v2.77.0` stability pass on branch `fix/v2.77-stability-pass`, validated locally (658/658 Debug + Release, coverage 96.6% vs 75% gate, portable package smoke passed). Commit/push/tag are owner-gated. Plan + ledger: `docs/superpowers/plans/2026-11-30-v2.77-stability-pass.md`.
+- Local toolchain on this PC: no Visual Studio; per-user .NET SDK 9.0.321 at `%LOCALAPPDATA%\Microsoft\dotnet` (set `DOTNET_ROOT` + prepend to `PATH`); vstest from the Microsoft.TestPlatform package at `%LOCALAPPDATA%\PizzaExpressDevTools\testplatform` via `Run-Tests.ps1 -VsTestPath` or `VSTEST_CONSOLE_PATH`.
 - `v2.44.0` failed because clipboard-dependent receipt-dialog smoke coverage timed out in headless CI. Do not reintroduce clipboard-dependent smoke tests.
 - Coverage plateau reached: remaining uncovered code is Main() entry point, SaveFileDialog/OpenFileDialog blocks, print preview code, and auto-generated Settings class - all legitimately untestable in headless CI.
-- Next task: Phase 3B-2 should begin with a read-only PizzaGroup/GroupId design pass. Do not code the edit-pizza UI until the base-line-plus-sibling-toppings model is resolved.
+- Next task: Phase 3B-2b edit-pizza modal dialog on the existing GroupId seam (after the owner reviews/ships v2.77.0).
 - Lesson: never call `form.Show()` + `PerformClick()` on buttons in `OrderHistoryForm` in a test that doesn't need the window visible - use reflection to invoke private methods directly.
+- Lesson: after restoring a file with `Copy-Item`, touch it before rebuilding; MSBuild skips compiling a file whose timestamp is older than the last build output.
 
 ## Validation Commands
 
@@ -68,7 +70,7 @@ dotnet build WindowsFormsApplication3.sln --configuration Debug
 .\scripts\Run-Tests.ps1 -Configuration Debug
 ```
 
-Expected: 611 tests passing. Coverage gate: 75% line-rate on WindowsFormsApplication3 (currently 96.7%).
+Expected: 658 tests passing. Coverage gate: 75% line-rate on WindowsFormsApplication3 (currently 96.6%).
 
 Coverage validation:
 
@@ -89,12 +91,13 @@ dotnet build WindowsFormsApplication3.sln --configuration Release --no-restore -
 
 ## Next Best Improvements
 
-Meaningful next areas:
+Meaningful next areas (see `PROJECT_HANDOFF.md` Next Best Work):
 
-- Complete the user-owned manual GUI check for v2.74 notes: right-click `Edit notes...`, chip/free-text editing, indented `lvOrder` sub-row, receipt note line, and Order History detail note.
-- Start Phase 3B-2 with a read-only design pass for PizzaGroup/GroupId, because the cart currently represents one pizza as a base line plus sibling topping lines.
-- Continue shrinking `Form1.cs` only where it reduces real product risk or makes Phase 3B-2 easier.
-- Improve install experience beyond the portable ZIP when user-facing distribution becomes the priority.
+- Owner review of the v2.77.0 branch, then commit, push and tag `v2.77.0`.
+- Manual GUI check of the v2.74 notes and v2.77 flows (Review-tab edit after Pay, "Order Not Saved", receipt Order ID, DeliveryMinutes, restore of a non-DB file).
+- Phase 3B-2b: edit-pizza modal dialog with live price difference on the existing `GroupId` seam (`BeginEdit`/`SaveEdit` backend exists).
+- Owner-trust slice: void reason/audit, receipt reprint from history, backup-health panel.
+- Simulated operator day (strategy doc section 14.3) before any early-MVP claim.
 
 ## Guardrails For Future Claude Sessions
 

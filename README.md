@@ -1,9 +1,9 @@
 # Pizza Express - New Zealand
 
 [![Build and Test](https://github.com/ARSH871-bot/pizza-ordering-system/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/ARSH871-bot/pizza-ordering-system/actions/workflows/build-and-test.yml)
-![Version](https://img.shields.io/badge/version-2.76.0-brightgreen)
-![Tests](https://img.shields.io/badge/tests-611%20passing-success)
-![Coverage](https://img.shields.io/badge/coverage-96.7%25%20line%20(75%25%20gate)-brightgreen)
+![Version](https://img.shields.io/badge/version-2.77.0-brightgreen)
+![Tests](https://img.shields.io/badge/tests-658%20passing-success)
+![Coverage](https://img.shields.io/badge/coverage-96.6%25%20line%20(75%25%20gate)-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows-lightgrey)
 ![Framework](https://img.shields.io/badge/.NET-4.8-purple)
@@ -46,10 +46,11 @@ For maintainers or AI coding agents resuming from lost context, start with [`PRO
 - Cash, Credit Card, Debit Card, and Promo Card payment methods
 - Promo codes: `PIZZA10`, `PIZZA20`, `FREESHIP`
 - Payment references persisted end to end for non-cash orders
-- Receipt export to `.txt`, clipboard copy, and print preview
+- Receipts show the saved Order ID; export to `.txt`, clipboard copy, and print preview
+- Checkout money always comes from the cart; editing the order after payment validation requires re-validation
 
 ### Operations
-- SQL-backed order history with search, filters, sort, void, delete, and CSV export
+- SQL-backed order history with search (including Order ID), filters, sort, void, delete, and spreadsheet-safe CSV export
 - Sales reporting by date range
 - End-of-day report with payment split and top items
 - Daily rolling auto-backup plus manual backup / restore
@@ -142,7 +143,7 @@ dotnet build WindowsFormsApplication3.sln --configuration Release
 
 ```powershell
 .\scripts\Package-PortableRelease.ps1 -Configuration Release
-.\scripts\Test-PortablePackage.ps1 -PackagePath .\artifacts\PizzaExpress-2.17.0-portable.zip
+.\scripts\Test-PortablePackage.ps1 -PackagePath .\artifacts\PizzaExpress-<version>-portable.zip
 ```
 
 ## Local Data
@@ -205,6 +206,7 @@ scripts/
 
 | Version | Highlights |
 |---|---|
+| `v2.77.0` | Stability pass: Review-tab edits can no longer cause the wrong amount to be charged; failed saves are visible; collision-safe order IDs on receipts; DeliveryMinutes setting fixed; report GST from stored tax; safe CSV; restore/startup/legacy-PIN/receipt robustness |
 | `v2.54.0` | 4 new tests: SettingsForm Cancel button, PinLoginForm IsLockedOut expiry/ResetLockout, CLR+Back locked-out guards; 473 total, 94.6% |
 | `v2.53.0` | 4 new tests: postal code KeyPress lambda, PinLoginForm CLR/Back pad buttons, SettingsForm invalid-PIN save path; 469 total, 94.3% |
 | `v2.52.0` | Fix: `ExportCsv` empty-list guard used `_listView.Items.Count` but `ApplyFilter` inserts a placeholder - changed to `_currentOrders.Count == 0`; 3 new tests (ConfirmOrder no-pizza, ClearOrder empty list, ViewAutoBackups null-dir); 465 total |

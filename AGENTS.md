@@ -123,24 +123,13 @@ This section is a pointer only; `PROJECT_HANDOFF.md` is the authoritative curren
 state and `docs/LIFETIME_PRODUCT_STRATEGY.md` is the authoritative long-term
 strategy. Trust fresh git/test/CI evidence over any summary here.
 
-- Working version `v2.76.0` (Phase 3B-2a topping pricing): `master` is ahead of
-  `origin/master`, validated locally but not yet pushed; the push to master and tag
-  `v2.76.0` are user-gated this session. Latest PUBLISHED tag is `v2.75.0` (published at
-  `9703b41`; Build/Test run `27013631143` + Release run `27013631964` green; assets
-  published).
-- 611/611 tests pass (Debug and Release); coverage 96.7% line-rate on the
-  WindowsFormsApplication3 package against the 75% gate; portable package smoke passes.
-- v2.76.0 (Phase 3B-2a topping pricing) fixed a money bug: toppings now scale with pizza
-  quantity. Topping `CartLine.Quantity` = pizza quantity (was 0), `IncrementGroup`/
-  `DecrementGroup` keep base + toppings synchronized, and the public primitives
-  (`Increment`/`Decrement`/`DuplicateLine`/`RemoveLine`) route to group ops when a line has
-  a `GroupId` (`...LineOrGroup` are now thin aliases; primitives are not footguns). Money
-  flows through `OrderItem.TotalPrice`; `MoneyTruthService` unchanged; no schema/migration;
-  legacy persisted topping rows (`Quantity 0`) load with stored price unchanged. Topping
-  rows/receipt now show a quantity + scaled price. Phase 3B-2b (edit-pizza modal dialog
-  with live price-difference) is the next slice.
-- v2.75.0 (Phase 3B-2a) added the in-memory `CartLine.GroupId` pizza-group seam (group-aware
-  cart duplicate/quantity/remove). v2.74.0 added cart line notes end to end (`LineNotesDialog`
-  + `OrderLines.Notes` migration 0005 + receipt/history); `NoteFormatter` is canonical.
+- Published: `v2.76.0` (pushed, tagged, released; both CI runs green). Working version
+  `v2.77.0` stability pass on branch `fix/v2.77-stability-pass`, validated locally
+  (658/658 tests Debug + Release; coverage 96.6% vs the 75% gate; portable
+  package smoke passed). Commit/push/tag are owner-gated.
+- v2.77.0 fixed checkout money (cart is the only money source; Review-tab edits invalidate a
+  validated payment), made save failures visible, made order IDs collision-safe and printed on
+  receipts, fixed the DeliveryMinutes setting, report GST, CSV safety, and restore/startup/
+  legacy-PIN/receipt robustness. No schema change. `OrderRecordMapper` is the single record mapping.
 - Known infra noise: the Build/Test badge can show red when only the artifact-upload steps fail on GitHub storage quota -- build/tests/coverage/release are unaffected. Read the run log, not the badge.
 - Historical note: `v2.44.0` failed on a clipboard-dependent receipt-dialog smoke test timeout in CI; `v2.44.1` replaced it with a Skip-button dialog test. Do not reintroduce clipboard-dependent smoke tests.
