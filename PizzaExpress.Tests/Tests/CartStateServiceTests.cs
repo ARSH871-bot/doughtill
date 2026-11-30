@@ -12,6 +12,73 @@ namespace PizzaExpress.Tests.Tests
         private static CartLine MakeLine(string name = "Large Pizza", decimal unit = 10.00m, int qty = 1)
             => new CartLine { Kind = "pizza", Name = name, UnitPrice = unit, Quantity = qty };
 
+        // ── v2.79: AddOrMergeLine (repeat drinks/sides merge) ──────────────────
+
+        private static CartLine Drink(string name, int qty, decimal unit = 1.45m)
+            => new CartLine { Kind = "drink", Name = name, Quantity = qty, UnitPrice = unit };
+
+        [TestMethod]
+        public void AddOrMergeLine_SameStandaloneDrink_AddsQuantity()
+        {
+            var svc = new CartStateService();
+            Guid first = svc.AddOrMergeLine(Drink("Coke - Can", 2));
+
+            Guid second = svc.AddOrMergeLine(Drink("Coke - Can", 1));
+
+            Assert.AreEqual(first, second, "The repeat drink merges into the existing line.");
+            Assert.AreEqual(1, svc.Lines.Count);
+            Assert.AreEqual(3, svc.Lines[0].Quantity);
+        }
+
+        [TestMethod]
+        public void AddOrMergeLine_ExistingHasNotes_AddsNewLine()
+        {
+            var svc = new CartStateService();
+            Guid noted = svc.AddOrMergeLine(Drink("Coke - Can", 1));
+            svc.SetFreeTextNote(noted, "no ice");
+
+            svc.AddOrMergeLine(Drink("Coke - Can", 1));
+
+            Assert.AreEqual(2, svc.Lines.Count, "A noted line keeps its own quantity and note.");
+            Assert.AreEqual(1, svc.Lines[0].Quantity);
+        }
+
+        [TestMethod]
+        public void AddOrMergeLine_DifferentPrice_AddsNewLine()
+        {
+            var svc = new CartStateService();
+            svc.AddOrMergeLine(Drink("Coke - Can", 1, 1.45m));
+
+            svc.AddOrMergeLine(Drink("Coke - Can", 1, 1.95m));
+
+            Assert.AreEqual(2, svc.Lines.Count);
+        }
+
+        [TestMethod]
+        public void AddOrMergeLine_GroupedLine_NeverMerges()
+        {
+            var svc = new CartStateService();
+            var g = Guid.NewGuid();
+            svc.AddLine(new CartLine { Kind = "pizza", Name = "Normal Crust Large Pizza", Quantity = 1, UnitPrice = 10m, GroupId = g });
+
+            svc.AddOrMergeLine(new CartLine { Kind = "pizza", Name = "Normal Crust Large Pizza", Quantity = 1, UnitPrice = 10m, GroupId = Guid.NewGuid() });
+
+            Assert.AreEqual(2, svc.Lines.Count, "Pizzas stay separate groups.");
+        }
+
+        [TestMethod]
+        public void AddOrMergeLine_RaisesMutatedOnce()
+        {
+            var svc = new CartStateService();
+            svc.AddOrMergeLine(Drink("Sprite - Can", 1));
+            int events = 0;
+            svc.Mutated += (s, e) => events++;
+
+            svc.AddOrMergeLine(Drink("Sprite - Can", 2));
+
+            Assert.AreEqual(1, events);
+        }
+
         // ── v2.78: whole-pizza operations (edit pizza) ─────────────────────────
 
         private static readonly PizzaGroupBuilder Pizzas = new PizzaGroupBuilder(new CartService());

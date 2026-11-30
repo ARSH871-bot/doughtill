@@ -999,6 +999,185 @@ namespace PizzaExpress.Tests.Tests
             });
         }
 
+        // ── v2.79: the cart is the source of truth; Confirm appends ──────────────
+
+        private static void StageLargePizza(Form1 form)
+        {
+            WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked = true;
+            using (new WinFormsTestHelper.DialogAutoCloser("Pizza Added"))
+                WinFormsTestHelper.FindByName<Button>(form, "btnAddPizzaToCart").PerformClick();
+            WinFormsTestHelper.PumpEvents();
+        }
+
+        private static void Confirm(Form1 form)
+        {
+            WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+            WinFormsTestHelper.PumpEvents();
+        }
+
+        private static void OrderAgain(Form1 form)
+        {
+            WinFormsTestHelper.FindByName<Button>(form, "btnOrderAgain").PerformClick();
+            WinFormsTestHelper.PumpEvents();
+        }
+
+        private static void TickDrink(Form1 form, string checkBox, string qtyBox, string qty)
+        {
+            WinFormsTestHelper.FindByName<CheckBox>(form, checkBox).Checked = true;
+            WinFormsTestHelper.FindByName<TextBox>(form, qtyBox).Text = qty;
+        }
+
+        [TestMethod]
+        public void StageThenConfirm_AddsOnlyTheStagedPizza()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                StageLargePizza(form);
+                Confirm(form);
+
+                var pizzas = cartState.Lines.Where(l => l.Kind == "pizza").ToList();
+                Assert.AreEqual(1, pizzas.Count, "The reset Small/Normal on screen must not be added uninvited.");
+                Assert.AreEqual("Normal Crust Large Pizza", pizzas[0].Name);
+            });
+        }
+
+        [TestMethod]
+        public void ReviewRemoval_SurvivesOrderAgainAndConfirm()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked = true;
+                TickDrink(form, "cbCoke", "txtQtyCoke", "1");
+                Confirm(form);
+                SelectRow(form, RowIndexOf(form, "Coke - Can"));
+                ClickMenu(form, "menuRemoveItem");
+
+                OrderAgain(form);
+                Confirm(form);
+
+                Assert.IsFalse(cartState.Lines.Any(l => l.Name == "Coke - Can"), "A removed item must stay removed.");
+                Assert.AreEqual(1, cartState.Lines.Count(l => l.Kind == "pizza"));
+            });
+        }
+
+        [TestMethod]
+        public void EditedPizza_SurvivesOrderAgainAndConfirm()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                ConfirmLargePizza(form);
+                form.ApplyPizzaEdit(cartState.Lines[0].GroupId.Value, Choice(PizzaSize.Medium, CrustType.Cheesy, 1));
+
+                OrderAgain(form);
+                Confirm(form);
+
+                Assert.AreEqual("Cheesy Crust Medium Pizza", cartState.Lines[0].Name);
+                Assert.IsFalse(cartState.Lines.Any(l => l.Name.Contains("Large")), "The original pizza must not come back.");
+            });
+        }
+
+        [TestMethod]
+        public void OrderAgain_AddDrink_MergesIntoExistingLine()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked = true;
+                TickDrink(form, "cbCoke", "txtQtyCoke", "2");
+                Confirm(form);
+
+                OrderAgain(form);
+                TickDrink(form, "cbCoke", "txtQtyCoke", "1");
+                Confirm(form);
+
+                var cokes = cartState.Lines.Where(l => l.Name == "Coke - Can").ToList();
+                Assert.AreEqual(1, cokes.Count);
+                Assert.AreEqual(3, cokes[0].Quantity);
+                Assert.AreEqual(1, cartState.Lines.Count(l => l.Kind == "pizza"), "Adding a drink must not add a pizza.");
+            });
+        }
+
+        [TestMethod]
+        public void FreshOrder_ConfirmOnDefaults_AddsOneSmallPizza()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                Confirm(form);
+
+                var pizzas = cartState.Lines.Where(l => l.Kind == "pizza").ToList();
+                Assert.AreEqual(1, pizzas.Count);
+                Assert.AreEqual("Normal Crust Small Pizza", pizzas[0].Name);
+            });
+        }
+
+        [TestMethod]
+        public void ConfirmWithNothingNew_ReturnsToReviewUnchanged()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                ConfirmLargePizza(form);
+
+                OrderAgain(form);
+                Confirm(form);
+
+                Assert.AreEqual(1, WinFormsTestHelper.FindByName<TabControl>(form, "tabControl1").SelectedIndex);
+                Assert.AreEqual(1, cartState.Lines.Count);
+                Assert.AreEqual("$11.50", TextOf(form, "txtTotalDue"));
+            });
+        }
+
+        [TestMethod]
+        public void InvalidConfirm_LeavesExistingCartUntouched()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked = true;
+                TickDrink(form, "cbCoke", "txtQtyCoke", "1");
+                Confirm(form);
+                SelectRow(form, 0);
+                ClickMenu(form, "menuRemoveItem");     // only the Coke is left
+                OrderAgain(form);
+                TickDrink(form, "cbWater", "txtQtyWater", "1");
+
+                using (new WinFormsTestHelper.DialogAutoCloser("Order Error"))
+                    Confirm(form);
+
+                Assert.AreEqual(1, cartState.Lines.Count, "A refused Confirm adds nothing.");
+                Assert.AreEqual("Coke - Can", cartState.Lines[0].Name);
+                Assert.IsTrue(WinFormsTestHelper.FindByName<CheckBox>(form, "cbWater").Checked,
+                    "The operator's pending selection stays so they can fix it.");
+            });
+        }
+
+        [TestMethod]
+        public void ConfirmResetsOrderTabSelections()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked = true;
+                WinFormsTestHelper.FindByName<CheckBox>(form, "cbPepperoni").Checked = true;
+                TickDrink(form, "cbCoke", "txtQtyCoke", "2");
+
+                Confirm(form);
+
+                Assert.IsFalse(WinFormsTestHelper.FindByName<CheckBox>(form, "cbCoke").Checked);
+                Assert.AreEqual(string.Empty, TextOf(form, "txtQtyCoke"));
+                Assert.IsFalse(WinFormsTestHelper.FindByName<CheckBox>(form, "cbPepperoni").Checked);
+                Assert.IsTrue(WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeSmall").Checked);
+            });
+        }
+
+        [TestMethod]
+        public void LiveTotal_AfterStaging_IncludesOnlyCartAndPendingItems()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                StageLargePizza(form);
+
+                var label = WinFormsTestHelper.GetPrivateField<ToolStripStatusLabel>(form, "_liveTotalLabel");
+                StringAssert.Contains(label.Text, "$11.50", "Large $10.00 + GST; no phantom Small pizza.");
+            });
+        }
+
         // ── Helpers ───────────────────────────────────────────────────────────────
 
         private static void RunWithForm(Action<Form1, OrderRepository, CartStateService> body)

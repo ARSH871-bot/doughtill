@@ -173,6 +173,29 @@ namespace WindowsFormsApplication3.Services
             return line.Id;
         }
 
+        public Guid AddOrMergeLine(CartLine line)
+        {
+            if (line == null) throw new ArgumentNullException("line");
+
+            var existing = line.GroupId.HasValue ? null : _lines.FirstOrDefault(l =>
+                !l.GroupId.HasValue
+                && l.Kind == line.Kind
+                && l.Name == line.Name
+                && l.UnitPrice == line.UnitPrice
+                && !HasNotes(l)
+                && !HasNotes(line));
+
+            if (existing == null)
+                return AddLine(line);
+
+            existing.Quantity += Math.Max(line.Quantity, 1);
+            OnMutated();
+            return existing.Id;
+        }
+
+        private static bool HasNotes(CartLine line)
+            => line.NoteChips.Count > 0 || !string.IsNullOrWhiteSpace(line.FreeTextNote);
+
         public void RemoveLine(Guid lineId)
         {
             var line = _lines.FirstOrDefault(l => l.Id == lineId);
