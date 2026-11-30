@@ -85,7 +85,11 @@ namespace WindowsFormsApplication3
         internal string PaymentMethodAccessibleName => cboPaymentMethod.AccessibleName;
 
         // ── State ─────────────────────────────────────────────────────────────
-        private readonly List<CartLine>     _stagedPizzas = new List<CartLine>();
+        // The cart (_cartState) is the only record of the order. This flag says whether the
+        // pizza currently shown on the Order tab should be added by Confirm: true for a
+        // brand-new order (defaults count) and whenever the operator changes a pizza control;
+        // false right after "Add Pizza to Cart" or a successful Confirm.
+        private bool _pizzaPending = true;
         private string _lastReceiptText;   // cached for clipboard / print
         private string _appliedPromoCode;
         private decimal _discountedSubtotal;
@@ -257,6 +261,16 @@ namespace WindowsFormsApplication3
             statusStrip.Items.Add(new ToolStripSeparator());
             statusStrip.Items.Add(_liveTotalLabel);
             this.Controls.Add(statusStrip);
+
+            // ── Pending pizza: any pizza-control change means "this pizza is wanted" ──
+            // Wired before the live-total handlers so the total sees the new state.
+            EventHandler markPizzaPending = (s, ev) => _pizzaPending = true;
+            foreach (var rb in new[] { rbSizeSmall, rbSizeMedium, rbSizeLarge, rbSizeExtraLarge,
+                                       rbCrustNormal, rbCrustCheesy, rbCrustSausage })
+                rb.CheckedChanged += markPizzaPending;
+            foreach (var cb in ToppingCheckBoxes())
+                cb.CheckedChanged += markPizzaPending;
+            nudPizzaQty.ValueChanged += markPizzaPending;
 
             // ── Live total: wire all Tab 1 controls ───────────────────────────
             EventHandler liveUpdate = (s, ev) => RecalculateLiveTotal();
@@ -738,50 +752,27 @@ namespace WindowsFormsApplication3
             // Validate drink quantities
             if (!ValidateDrinkQuantities()) return;
 
-            // Rebuild CartState: staged pizzas + current pizza + drinks + sides
-            _cartState.Clear();
+            // The cart is the record: Confirm only APPENDS what is newly selected on the
+            // Order tab, so Review-tab edits (remove, duplicate, edit pizza) are never undone.
+            var newPizzaLines = _pizzaPending ? BuildCurrentPizzaCartLines() : new List<CartLine>();
+            var newExtras     = BuildSelectedDrinkAndSideLines();
 
-            foreach (var line in _stagedPizzas)
-                _cartState.AddLine(line);
-
-            foreach (var line in BuildCurrentPizzaCartLines())
-                _cartState.AddLine(line);
-
-            decimal drinkCanPrice = _cart.GetDrinkCanPrice();
-            decimal waterPrice    = _cart.GetWaterPrice();
-            decimal sidePrice     = _cart.GetSidePrice();
-
-            AddDrinkLineIfChecked(cbCoke,        txtQtyCoke,      "Coke - Can",         drinkCanPrice);
-            AddDrinkLineIfChecked(cbDietCoke,    txtQtyDietCoke,  "Diet Coke - Can",    drinkCanPrice);
-            AddDrinkLineIfChecked(cbIcedTea,     txtQtyIcedTea,   "Iced Tea - Can",     drinkCanPrice);
-            AddDrinkLineIfChecked(cbGingerAle,   txtQtyGingerAle, "Ginger Ale - Can",   drinkCanPrice);
-            AddDrinkLineIfChecked(cbSprite,      txtQtySprite,    "Sprite - Can",       drinkCanPrice);
-            AddDrinkLineIfChecked(cbRootBeer,    txtQtyRootBeer,  "Root Beer - Can",    drinkCanPrice);
-            AddDrinkLineIfChecked(cbWater,       txtQtyWater,     "Bottled Water",      waterPrice);
-
-            AddSideLineIfChecked(cbChickenWings,    "Chicken Wings",       sidePrice);
-            AddSideLineIfChecked(cbPoutine,         "Poutine",             sidePrice);
-            AddSideLineIfChecked(cbOnionRings,      "Onion Rings",         sidePrice);
-            AddSideLineIfChecked(cbCheesyGarlicBread, "Cheesy Garlic Bread", sidePrice);
-            AddSideLineIfChecked(cbGarlicDip,       "Garlic Dip",          0m);
-            AddSideLineIfChecked(cbBBQDip,          "BBQ Dip",             0m);
-            AddSideLineIfChecked(cbSourCreamDip,    "Sour Cream Dip",      0m);
-
-            var confirmation = _confirmationService.Confirm(BuildOrderItemsFromCartState());
-
+            // Validate the would-be order without touching the cart.
+            var candidate = BuildOrderItemsFromCartState();
+            foreach (var line in newPizzaLines) candidate.Add(ToOrderItem(line));
+            foreach (var line in newExtras)     candidate.Add(ToOrderItem(line));
+            var confirmation = _confirmationService.Confirm(candidate);
             if (!confirmation.IsValid)
             {
-                _cartState.Clear();
                 MessageBox.Show(confirmation.ErrorMessage, "Order Error");
-                return;
+                return;   // nothing added; the operator's selections stay so they can fix them
             }
 
-            RefreshLvOrderFromCartState();
-            txtSubtotal.Text = confirmation.Subtotal.ToString("C2", CurrencyCulture);
-            txtTax.Text      = confirmation.Tax.ToString("C2", CurrencyCulture);
-            txtTotalDue.Text = confirmation.TotalDue.ToString("C2", CurrencyCulture);
-            ResetValidatedPayment(clearAmountPaid: true, resetAmountDue: true);
-            UpdateStatusBar();
+            foreach (var line in newPizzaLines) _cartState.AddLine(line);
+            foreach (var line in newExtras)     _cartState.AddOrMergeLine(line);
+
+            ResetOrderTabSelections();
+            OnReviewCartEdited();      // re-render, re-total, invalidate any validated payment
             tabControl1.SelectTab("tabPage2");
         }
 
@@ -794,12 +785,14 @@ namespace WindowsFormsApplication3
                 MessageBox.Show("Please select a pizza size and crust before adding to cart.", "Add to Cart");
                 return;
             }
-            _stagedPizzas.AddRange(cartLines);
+            foreach (var line in cartLines)
+                _cartState.AddLine(line);
+            ResetPizzaAndToppings();
+            _pizzaPending = false;     // the reset defaults on screen are not a new pizza
+            OnReviewCartEdited();      // the cart changed: re-total and invalidate any validated payment
             MessageBox.Show(
                 "Pizza added to cart! Configure another pizza or click Confirm Order when ready.",
                 "Pizza Added");
-            ResetPizzaAndToppings();
-            RecalculateLiveTotal();
         }
 
         // =====================================================================
@@ -830,7 +823,9 @@ namespace WindowsFormsApplication3
                 return;
 
             _cartState.Clear();
-            _stagedPizzas.Clear();
+            ResetOrderTabSelections();
+            _pizzaPending = true;      // a cleared order starts fresh: the defaults count again
+            RecalculateLiveTotal();
             lvOrder.Items.Clear();
             txtSubtotal.Text  = "";
             txtTax.Text       = "";
@@ -1183,9 +1178,10 @@ namespace WindowsFormsApplication3
         {
             if (_liveTotalLabel == null) return;
 
+            // Live total = what is already in the cart + what Confirm would add now.
             decimal stagedSubtotal = 0m;
-            foreach (var staged in _stagedPizzas)
-                stagedSubtotal += staged.LineTotal;
+            foreach (var line in _cartState.Lines)
+                stagedSubtotal += line.LineTotal;
 
             decimal currentPizzaSubtotal = 0m;
             PizzaSize? size  = null;
@@ -1197,7 +1193,7 @@ namespace WindowsFormsApplication3
             if (rbCrustNormal.Checked)         crust = CrustType.Normal;
             else if (rbCrustCheesy.Checked)    crust = CrustType.Cheesy;
             else if (rbCrustSausage.Checked)   crust = CrustType.Sausage;
-            if (size.HasValue && crust.HasValue)
+            if (_pizzaPending && size.HasValue && crust.HasValue)
             {
                 var toppings = CollectSelectedToppingNames();
                 var items    = _cart.BuildPizzaItems(size.Value, crust.Value, (int)nudPizzaQty.Value, toppings);
@@ -1295,46 +1291,89 @@ namespace WindowsFormsApplication3
             return true;
         }
 
+        // Topping checkboxes in the same order as AppConfig.Toppings (the single source of names).
+        private CheckBox[] ToppingCheckBoxes() => new[]
+        {
+            cbPepperoni, cbExtraCheese, cbMushroom, cbHam, cbBacon, cbGroundBeef, cbJalapeno,
+            cbPineapple, cbDriedShrimps, cbAnchovies, cbSunDriedTomatoes, cbSpinach,
+            cbRoastedGarlic, cbShreddedChicken,
+        };
+
         private List<string> CollectSelectedToppingNames()
         {
-            // Same order as AppConfig.Toppings (the single source of topping names).
-            var boxes = new[]
-            {
-                cbPepperoni, cbExtraCheese, cbMushroom, cbHam, cbBacon, cbGroundBeef, cbJalapeno,
-                cbPineapple, cbDriedShrimps, cbAnchovies, cbSunDriedTomatoes, cbSpinach,
-                cbRoastedGarlic, cbShreddedChicken,
-            };
+            var boxes = ToppingCheckBoxes();
             var names = new List<string>();
             for (int i = 0; i < boxes.Length; i++)
                 if (boxes[i].Checked) names.Add(AppConfig.Toppings[i]);
             return names;
         }
 
-        // Cart-aware drink line builder
-        private void AddDrinkLineIfChecked(CheckBox cb, TextBox qtyBox, string name, decimal unitPrice)
+        // The drinks and sides currently ticked on the Order tab, as new cart lines
+        // (not yet added; Confirm validates first).
+        private List<CartLine> BuildSelectedDrinkAndSideLines()
         {
-            if (!cb.Checked) { qtyBox.Text = ""; return; }
-            int qty;
-            if (!int.TryParse(qtyBox.Text, out qty) || qty <= 0) return;
-            _cartState.AddLine(new CartLine { Kind = "drink", Name = name, Quantity = qty, UnitPrice = unitPrice });
+            decimal drinkCanPrice = _cart.GetDrinkCanPrice();
+            decimal waterPrice    = _cart.GetWaterPrice();
+            decimal sidePrice     = _cart.GetSidePrice();
+            var lines = new List<CartLine>();
+
+            AddDrinkIfTicked(lines, cbCoke,      txtQtyCoke,      "Coke - Can",       drinkCanPrice);
+            AddDrinkIfTicked(lines, cbDietCoke,  txtQtyDietCoke,  "Diet Coke - Can",  drinkCanPrice);
+            AddDrinkIfTicked(lines, cbIcedTea,   txtQtyIcedTea,   "Iced Tea - Can",   drinkCanPrice);
+            AddDrinkIfTicked(lines, cbGingerAle, txtQtyGingerAle, "Ginger Ale - Can", drinkCanPrice);
+            AddDrinkIfTicked(lines, cbSprite,    txtQtySprite,    "Sprite - Can",     drinkCanPrice);
+            AddDrinkIfTicked(lines, cbRootBeer,  txtQtyRootBeer,  "Root Beer - Can",  drinkCanPrice);
+            AddDrinkIfTicked(lines, cbWater,     txtQtyWater,     "Bottled Water",    waterPrice);
+
+            AddSideIfTicked(lines, cbChickenWings,      "Chicken Wings",       sidePrice);
+            AddSideIfTicked(lines, cbPoutine,           "Poutine",             sidePrice);
+            AddSideIfTicked(lines, cbOnionRings,        "Onion Rings",         sidePrice);
+            AddSideIfTicked(lines, cbCheesyGarlicBread, "Cheesy Garlic Bread", sidePrice);
+            AddSideIfTicked(lines, cbGarlicDip,         "Garlic Dip",          0m);
+            AddSideIfTicked(lines, cbBBQDip,            "BBQ Dip",             0m);
+            AddSideIfTicked(lines, cbSourCreamDip,      "Sour Cream Dip",      0m);
+            return lines;
         }
 
-        // Cart-aware side line builder
-        private void AddSideLineIfChecked(CheckBox cb, string name, decimal price)
+        private static void AddDrinkIfTicked(List<CartLine> lines, CheckBox cb, TextBox qtyBox, string name, decimal unitPrice)
+        {
+            int qty;
+            if (!cb.Checked || !int.TryParse(qtyBox.Text, out qty) || qty <= 0) return;
+            lines.Add(new CartLine { Kind = "drink", Name = name, Quantity = qty, UnitPrice = unitPrice });
+        }
+
+        private static void AddSideIfTicked(List<CartLine> lines, CheckBox cb, string name, decimal price)
         {
             if (!cb.Checked) return;
-            _cartState.AddLine(new CartLine { Kind = "side", Name = name, Quantity = 1, UnitPrice = price });
+            lines.Add(new CartLine { Kind = "side", Name = name, Quantity = 1, UnitPrice = price });
         }
+
+        // After items move into the cart, the Order tab becomes an empty "add more" screen.
+        private void ResetOrderTabSelections()
+        {
+            ResetPizzaAndToppings();
+            foreach (var cb in new[] { cbCoke, cbDietCoke, cbIcedTea, cbGingerAle, cbSprite, cbRootBeer, cbWater,
+                                       cbChickenWings, cbPoutine, cbOnionRings, cbCheesyGarlicBread,
+                                       cbGarlicDip, cbBBQDip, cbSourCreamDip })
+                cb.Checked = false;
+            foreach (var tb in new[] { txtQtyCoke, txtQtyDietCoke, txtQtyIcedTea, txtQtyGingerAle,
+                                       txtQtySprite, txtQtyRootBeer, txtQtyWater })
+                tb.Text = string.Empty;
+            _pizzaPending = false;     // the reset defaults on screen are not a new pizza
+        }
+
+        private static OrderItem ToOrderItem(CartLine line)
+            => new OrderItem(line.Name, line.Quantity, line.UnitPrice)
+            {
+                Notes = NoteFormatter.Format(line.NoteChips, line.FreeTextNote),
+            };
 
         // Converts CartState lines to OrderItem list for checkout/submission
         private List<OrderItem> BuildOrderItemsFromCartState()
         {
             var items = new List<OrderItem>();
             foreach (var line in _cartState.Lines)
-                items.Add(new OrderItem(line.Name, line.Quantity, line.UnitPrice)
-                {
-                    Notes = NoteFormatter.Format(line.NoteChips, line.FreeTextNote),
-                });
+                items.Add(ToOrderItem(line));
             return items;
         }
 
@@ -1460,6 +1499,7 @@ namespace WindowsFormsApplication3
             RefreshReviewTotals();
             ResetValidatedPayment(clearAmountPaid: true, resetAmountDue: true);
             UpdateStatusBar();
+            RecalculateLiveTotal();    // the Order-tab live total includes the cart
         }
 
         // Same rule Confirm applies (at least one pizza) - Review edits can break it.
@@ -1551,7 +1591,7 @@ namespace WindowsFormsApplication3
             rbCrustNormal.Checked  = true;
             nudPizzaQty.Value  = 1;
             _cartState.Clear();
-            _stagedPizzas.Clear();
+            _pizzaPending = true;      // next order starts fresh: the defaults count again
 
             // Payment state
             btnSubmitOrder.Enabled = false;

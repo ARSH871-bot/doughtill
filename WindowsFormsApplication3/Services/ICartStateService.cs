@@ -11,6 +11,12 @@ namespace WindowsFormsApplication3.Services
         CartEditSession         CurrentEdit    { get; }
 
         Guid             AddLine(CartLine line);
+
+        /// <summary>
+        /// Adds a line, or merges it into an existing standalone line (no GroupId) with the same
+        /// Kind, Name and UnitPrice when neither has notes. Returns the surviving line's id.
+        /// </summary>
+        Guid             AddOrMergeLine(CartLine line);
         void             RemoveLine(Guid lineId);
         void             DuplicateLine(Guid lineId);
         void             Clear();
