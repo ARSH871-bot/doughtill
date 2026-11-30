@@ -76,7 +76,7 @@ jobs:
             ### Verify download integrity (optional)
             A `.sha256` sidecar file is published alongside the ZIP.  Compare with:
             ```powershell
-            (Get-FileHash 'PizzaExpress-${{ github.ref_name }}-portable.zip' -Algorithm SHA256).Hash
+            (Get-FileHash 'PizzaExpress-<version>-portable.zip' -Algorithm SHA256).Hash
             ```
 
             ### What's new

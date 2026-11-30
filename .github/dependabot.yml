@@ -3,7 +3,7 @@ version: 2
 updates:
   # NuGet packages
   - package-ecosystem: nuget
-    directory: "/PizzaOrderingSystemC#"
+    directory: "/"
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
