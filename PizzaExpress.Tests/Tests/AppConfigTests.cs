@@ -75,5 +75,14 @@ namespace PizzaExpress.Tests
         [TestMethod]
         public void PaymentMethods_ContainsPromoCard()
             => CollectionAssert.Contains((System.Collections.ICollection)AppConfig.PaymentMethods, "Promo Card");
+
+        [TestMethod]
+        public void Toppings_HasFourteenDistinctNames()
+        {
+            Assert.AreEqual(14, AppConfig.Toppings.Count);
+            Assert.AreEqual(14, AppConfig.Toppings.Distinct().Count());
+            Assert.AreEqual("Pepperoni", AppConfig.Toppings[0]);
+            Assert.AreEqual("Shredded Chicken", AppConfig.Toppings[13]);
+        }
     }
 }

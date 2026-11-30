@@ -12,6 +12,142 @@ namespace PizzaExpress.Tests.Tests
         private static CartLine MakeLine(string name = "Large Pizza", decimal unit = 10.00m, int qty = 1)
             => new CartLine { Kind = "pizza", Name = name, UnitPrice = unit, Quantity = qty };
 
+        // ── v2.78: whole-pizza operations (edit pizza) ─────────────────────────
+
+        private static readonly PizzaGroupBuilder Pizzas = new PizzaGroupBuilder(new CartService());
+
+        private static PizzaChoice Choice(PizzaSize size, CrustType crust, int qty, params string[] toppings)
+            => new PizzaChoice { Size = size, Crust = crust, Quantity = qty, Toppings = toppings };
+
+        private static Guid AddPizza(CartStateService svc, PizzaChoice choice)
+        {
+            var groupId = Guid.NewGuid();
+            foreach (var line in Pizzas.Build(choice, groupId)) svc.AddLine(line);
+            return groupId;
+        }
+
+        [TestMethod]
+        public void GetPizzaChoice_ReturnsBaseLineChoice()
+        {
+            var svc = new CartStateService();
+            var g = AddPizza(svc, Choice(PizzaSize.Medium, CrustType.Sausage, 3, "Ham", "Bacon"));
+
+            var choice = svc.GetPizzaChoice(g);
+
+            Assert.AreEqual(PizzaSize.Medium, choice.Size);
+            Assert.AreEqual(CrustType.Sausage, choice.Crust);
+            Assert.AreEqual(3, choice.Quantity);
+            CollectionAssert.AreEqual(new[] { "Ham", "Bacon" }, choice.Toppings.ToArray());
+        }
+
+        [TestMethod]
+        public void GetPizzaChoice_UnknownGroup_ReturnsNull()
+            => Assert.IsNull(new CartStateService().GetPizzaChoice(Guid.NewGuid()));
+
+        [TestMethod]
+        public void GroupTotal_SumsGroupLines()
+        {
+            var svc = new CartStateService();
+            svc.AddLine(new CartLine { Kind = "drink", Name = "Coke - Can", Quantity = 2, UnitPrice = 1.45m });
+            var g = AddPizza(svc, Choice(PizzaSize.Large, CrustType.Normal, 2, "Pepperoni"));
+
+            Assert.AreEqual(21.50m, svc.GroupTotal(g));
+        }
+
+        [TestMethod]
+        public void ReplaceGroup_KeepsPositionGroupIdAndBaseId()
+        {
+            var svc = new CartStateService();
+            svc.AddLine(new CartLine { Kind = "drink", Name = "Coke - Can", Quantity = 1, UnitPrice = 1.45m });
+            var g = AddPizza(svc, Choice(PizzaSize.Large, CrustType.Normal, 1, "Ham"));
+            svc.AddLine(new CartLine { Kind = "side", Name = "Poutine", Quantity = 1, UnitPrice = 3m });
+            Guid oldBaseId = svc.Lines[1].Id;
+
+            bool replaced = svc.ReplaceGroup(g, Pizzas.Build(Choice(PizzaSize.Small, CrustType.Cheesy, 2), Guid.NewGuid()));
+
+            Assert.IsTrue(replaced);
+            Assert.AreEqual(3, svc.Lines.Count, "drink + new base (no toppings) + side");
+            Assert.AreEqual("Cheesy Crust Small Pizza", svc.Lines[1].Name, "The edited pizza stays where it was.");
+            Assert.AreEqual(oldBaseId, svc.Lines[1].Id, "The base line keeps its identity.");
+            Assert.AreEqual(g, svc.Lines[1].GroupId, "The pizza keeps its group.");
+            Assert.AreEqual("Poutine", svc.Lines[2].Name);
+        }
+
+        [TestMethod]
+        public void ReplaceGroup_KeepsBaseNotesAndRemainingToppingNotes_DropsRemovedToppingNotes()
+        {
+            var svc = new CartStateService();
+            var g = AddPizza(svc, Choice(PizzaSize.Large, CrustType.Normal, 1, "Ham", "Bacon"));
+            svc.SetNoteChips(svc.Lines[0].Id, new[] { "Well done" });
+            svc.SetFreeTextNote(svc.Lines[0].Id, "ring bell");
+            svc.SetFreeTextNote(svc.Lines[1].Id, "lots of ham");      // Ham stays
+            svc.SetFreeTextNote(svc.Lines[2].Id, "crispy bacon");     // Bacon removed
+
+            svc.ReplaceGroup(g, Pizzas.Build(Choice(PizzaSize.Large, CrustType.Normal, 1, "Ham", "Mushroom"), g));
+
+            CollectionAssert.AreEqual(new[] { "Well done" }, svc.Lines[0].NoteChips.ToArray());
+            Assert.AreEqual("ring bell", svc.Lines[0].FreeTextNote);
+            Assert.AreEqual("lots of ham", svc.Lines.Single(l => l.Name == "  Ham Toppings").FreeTextNote);
+            Assert.AreEqual(string.Empty, svc.Lines.Single(l => l.Name == "  Mushroom Toppings").FreeTextNote);
+            Assert.IsFalse(svc.Lines.Any(l => l.FreeTextNote == "crispy bacon"), "A removed topping's note goes with it.");
+        }
+
+        [TestMethod]
+        public void ReplaceGroup_DuplicatedPizza_OtherCopyUntouched()
+        {
+            var svc = new CartStateService();
+            var g = AddPizza(svc, Choice(PizzaSize.Large, CrustType.Normal, 1, "Ham"));
+            svc.DuplicateGroup(g);
+            Guid copy = svc.Lines.Select(l => l.GroupId.Value).First(id => id != g);
+
+            svc.ReplaceGroup(g, Pizzas.Build(Choice(PizzaSize.Small, CrustType.Normal, 1), g));
+
+            var copyLines = svc.GetGroupLines(copy);
+            Assert.AreEqual(2, copyLines.Count, "The duplicate keeps its base and topping.");
+            Assert.AreEqual("Normal Crust Large Pizza", copyLines[0].Name);
+        }
+
+        [TestMethod]
+        public void ReplaceGroup_AllToppingsRemoved_LeavesNoOrphans()
+        {
+            var svc = new CartStateService();
+            var g = AddPizza(svc, Choice(PizzaSize.Large, CrustType.Normal, 2, "Ham", "Bacon", "Spinach"));
+
+            svc.ReplaceGroup(g, Pizzas.Build(Choice(PizzaSize.Large, CrustType.Normal, 2), g));
+
+            Assert.AreEqual(1, svc.Lines.Count);
+            Assert.IsFalse(svc.Lines.Any(l => l.Kind == "topping"));
+            Assert.AreEqual(20.00m, svc.GetTotals().Subtotal);
+        }
+
+        [TestMethod]
+        public void ReplaceGroup_UnknownGroup_ReturnsFalseAndRaisesNoEvent()
+        {
+            var svc = new CartStateService();
+            AddPizza(svc, Choice(PizzaSize.Large, CrustType.Normal, 1));
+            int events = 0;
+            svc.Mutated += (s, e) => events++;
+
+            bool replaced = svc.ReplaceGroup(Guid.NewGuid(), Pizzas.Build(Choice(PizzaSize.Small, CrustType.Normal, 1), Guid.NewGuid()));
+
+            Assert.IsFalse(replaced);
+            Assert.AreEqual(0, events);
+            Assert.AreEqual("Normal Crust Large Pizza", svc.Lines[0].Name);
+        }
+
+        [TestMethod]
+        public void ReplaceGroup_RaisesMutatedOnce()
+        {
+            var svc = new CartStateService();
+            var g = AddPizza(svc, Choice(PizzaSize.Large, CrustType.Normal, 1, "Ham"));
+            int events = 0;
+            svc.Mutated += (s, e) => events++;
+
+            svc.ReplaceGroup(g, Pizzas.Build(Choice(PizzaSize.Large, CrustType.Cheesy, 1, "Ham", "Bacon"), g));
+
+            Assert.AreEqual(1, events);
+        }
+
         [TestMethod]
         public void SetNoteChips_ReplacesList_TrimsAndDropsEmpties_PreservesOrder_RaisesMutated()
         {
