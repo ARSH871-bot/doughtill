@@ -692,7 +692,8 @@ Reprioritized 2026-06-06 (money-correctness before more UI). The PizzaGroup serv
 | DONE | Topping-quantity pricing fix (v2.76.0) | Toppings scale with pizza quantity; money correct end to end. Shipped. |
 | DONE | Stability pass (v2.77.0, 2026-11-30) | Audit fixes: cart-only checkout money, visible save failure, collision-safe IDs, DeliveryMinutes, report GST, CSV safety, restore/startup/PIN/receipt robustness. Validated locally. |
 | 1 | Manual QA baseline | Run + document current core workflow, especially topped-pizza quantity scaling. |
-| DONE | Phase 3B-2b edit-pizza modal MVP (v2.78.0) | `EditPizzaDialog` + `PizzaGroupBuilder` + `CartStateService.ReplaceGroup`: size/crust/toppings/quantity, live Was/Now/Difference, safe Save/Cancel; validated locally. Known limitation: Review edits are lost on re-Confirm. |
+| DONE | Phase 3B-2b edit-pizza modal MVP (v2.78.0) | `EditPizzaDialog` + `PizzaGroupBuilder` + `CartStateService.ReplaceGroup`: size/crust/toppings/quantity, live Was/Now/Difference, safe Save/Cancel. Shipped. |
+| DONE | Cart is the source of truth (v2.79.0) | No phantom default pizza after "Add Pizza to Cart"; Confirm appends instead of rebuilding, so Review edits survive; repeat drinks/sides merge. |
 | 3 | Simulated operator session | One mock "busy counter" run; capture defects automated tests cannot. |
 | 4 | Regression + release note | Document evidence, gaps, next known risks. |
 
