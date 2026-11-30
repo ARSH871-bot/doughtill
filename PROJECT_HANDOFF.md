@@ -32,18 +32,21 @@ decisions; code, tests, migrations, and release artifacts are the highest truth.
 
 Verified on 2026-11-30 from this workspace.
 
-- Published: `v2.76.0` is pushed, tagged and released (`master` == `origin/master` at `79779d2`;
-  Build/Test run `27017178904` + Release run `27017180038` green on 2026-06-05; assets
-  `PizzaExpress-2.76.0-portable.zip` + `.sha256` published). Earlier handoff text saying v2.76.0
-  was "not yet pushed" was stale.
-- Working version: `v2.77.0` stability pass on branch `fix/v2.77-stability-pass` (uncommitted
-  until the owner approves; push/tag is owner-gated). Plan + ledger:
-  `docs/superpowers/plans/2026-11-30-v2.77-stability-pass.md`.
-- Tests: `658/658` passing (Debug and Release), up from 611.
-- Coverage gate: passed (75% threshold, 96.6% line-rate on the WindowsFormsApplication3 package).
-- Portable package smoke: passed locally for `PizzaExpress-2.77.0-portable.zip`.
-- v2.77.0 changes checkout money flow (cart is the only money source; Review edits invalidate a
-  validated payment) but adds no schema/migration. Legacy databases and 8-char order IDs load.
+- Published: `v2.77.0` stability pass (owner approved "Ship fully" on 2026-11-30). PR #45 CI run
+  `46344853280` green (658/658, 96.6%); rebase-merged to `master` at `77f1fcc`; master Build/Test
+  run `46345656550` green; tag `v2.77.0` Release run `46345682502` green; assets
+  `PizzaExpress-2.77.0-portable.zip` + `.sha256` published 2026-11-30. (`v2.76.0` was published
+  2026-06-05; older text saying it was unpushed was stale.)
+- Working version: `v2.78.0` Phase 3B-2b edit pizza on branch `feat/v2.78-edit-pizza`, validated
+  locally; commit/push/tag are owner-gated. Design:
+  `docs/superpowers/specs/2026-11-30-phase-3b-2b-edit-pizza-design.md`; plan:
+  `docs/superpowers/plans/2026-11-30-v2.78-edit-pizza.md`.
+- Tests: `683/683` passing (Debug and Release).
+- Coverage gate: passed (75% threshold, 96.5% line-rate on the WindowsFormsApplication3 package).
+- Portable package smoke: passed locally for `PizzaExpress-2.78.0-portable.zip`.
+- v2.78.0 adds "Edit pizza..." (size, crust, toppings, quantity; live Was/Now/Difference); no
+  schema/migration. Known limitation: Review-tab edits are lost if the operator returns to the
+  Order tab and presses Confirm again (Confirm rebuilds the cart from staged pizzas).
 - Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview,
   auto-generated Settings -- all untestable headlessly.
 
@@ -59,9 +62,9 @@ Verified on 2026-11-30 from this workspace.
 
 ## Public Release State
 
-- Latest published tag: `v2.76.0` (assets published, both CI runs green).
-- Product download: `PizzaExpress-2.76.0-portable.zip` from the v2.76.0 GitHub release (not the
-  source-code ZIP). v2.77.0 will be produced by the release workflow once the owner pushes the tag.
+- Latest published tag: `v2.77.0` (assets published, PR + master + Release runs green).
+- Product download: `PizzaExpress-2.77.0-portable.zip` from the v2.77.0 GitHub release (not the
+  source-code ZIP). v2.78.0 will be produced by the release workflow once the owner approves the tag.
 
 ## Important Recent History
 
@@ -131,9 +134,9 @@ gh release view <tag>
 
 ## Next Best Work
 
-1. Owner review of the v2.77.0 branch, then commit, push, and tag `v2.77.0` (owner-gated).
-2. Manual GUI check of v2.74 notes + v2.77 flows: Review-tab edit after Pay, "Order Not Saved" (e.g. read-only DB), receipt Order ID, Settings DeliveryMinutes, restore of a non-DB file.
-3. Phase 3B-2b: edit-pizza modal dialog with live price difference on the existing GroupId seam.
+1. Owner decision on shipping v2.78.0 (commit, PR, merge, tag `v2.78.0`) - owner-gated.
+2. Manual GUI check of v2.74 notes + v2.77 + v2.78 flows: Review-tab edit after Pay, "Order Not Saved" (e.g. read-only DB), receipt Order ID, Settings DeliveryMinutes, restore of a non-DB file, Edit pizza (right-click and double-click, Cancel, Save, notes kept).
+3. Keep Review-tab edits when the operator returns to the Order tab (Confirm currently rebuilds the cart from staged pizzas).
 4. Owner-trust slice: void reason/audit + receipt reprint from history + backup-health panel.
 5. Simulated operator day (strategy doc 14.3) as the early-MVP gate.
 

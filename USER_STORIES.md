@@ -172,7 +172,33 @@ As a customer, I want to add multiple different pizzas to a single order, so tha
 - [x]The staged pizza list is cleared on "Order Again" and on application load
 
 **Notes**
-- Staged pizzas are held in a `List<ListViewItem>` field (`_stagedPizzas`) and flushed into `lvOrder` inside `btnConfirmOrder_Click`
+- Staged pizzas are held as cart lines (`List<CartLine>` field `_stagedPizzas`) and loaded into the cart service inside `btnConfirmOrder_Click`
+
+---
+
+### US-32 — Edit a Pizza Already in the Order
+
+| Field | Detail |
+|---|---|
+| **ID** | US-32 |
+| **Priority** | High |
+| **Status** | Implemented |
+| **Story Points** | 5 |
+
+**User Story**
+As a counter operator, I want to change a pizza that is already in the order (size, crust, toppings, quantity), so that I can fix a mistake without deleting the pizza and rebuilding the order.
+
+**Acceptance Criteria**
+- [x] Right-clicking any row of a pizza on the Order Review list offers "Edit pizza...", and double-clicking a pizza row opens the same editor; drinks and sides do not offer it
+- [x] The editor shows the pizza's current size, crust, toppings and quantity
+- [x] A live line shows Was / Now / Difference (excluding GST) as choices change
+- [x] Cancel leaves the order unchanged
+- [x] Save replaces the pizza in the same position, keeps its notes (notes on removed toppings are dropped), updates the review totals, and requires the payment to be validated again
+- [x] The edited pizza is what is charged, printed on the receipt and saved to order history
+
+**Notes**
+- `PizzaGroupBuilder` builds a pizza's cart lines for both adding and editing; `CartStateService.ReplaceGroup` swaps the whole pizza in place; `EditPizzaDialog` returns a `PizzaChoice`.
+- Known limitation: edits made on the Review tab are lost if the operator goes back to the Order tab and presses Confirm again (Confirm rebuilds the cart from the staged pizzas).
 
 ---
 
@@ -758,7 +784,8 @@ As the system, I want to keep the "Confirm Order" button disabled until payment 
 | US-29 | Confirm Button Gated on Payment | High | Implemented | 1 |
 | US-30 | Pizza Quantity Selection | High | Implemented | 3 |
 | US-31 | Order Multiple Different Pizzas | High | Implemented | 5 |
+| US-32 | Edit a Pizza Already in the Order | High | Implemented | 5 |
 
-**Total Story Points: 57**
-**Total User Stories: 29**
+**Total Story Points: 60**
+**Total User Stories: 32**
 **All stories: Implemented**
