@@ -255,5 +255,24 @@ namespace PizzaExpress.Tests
             Assert.IsFalse(receipt.Contains("5.80"),
                 "Subtotal should be $2.90 (unit $1.45 × qty 2), not $5.80 (line-total double-counted).");
         }
+
+        [TestMethod]
+        public void Build_WithOrderId_PrintsOrderIdLine()
+        {
+            var order = BuildSampleOrder();
+            order.OrderId = "AB12CD34";
+
+            string receipt = _writer.Build(order);
+
+            StringAssert.Contains(receipt, "Order ID:    AB12CD34");
+        }
+
+        [TestMethod]
+        public void Build_WithoutOrderId_OmitsOrderIdLine()
+        {
+            string receipt = _writer.Build(BuildSampleOrder());
+
+            Assert.IsFalse(receipt.Contains("Order ID:"), "No Order ID line before the order is saved.");
+        }
     }
 }

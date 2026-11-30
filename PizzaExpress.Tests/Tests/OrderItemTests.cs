@@ -28,6 +28,13 @@ namespace PizzaExpress.Tests
         }
 
         [TestMethod]
+        public void TotalPrice_MidpointRoundsAwayFromZero()
+        {
+            // Same rule as MoneyTruthService.RoundMoney (banker's rounding would give 0.12).
+            Assert.AreEqual(0.13m, new OrderItem("Half cent", 1, 0.125m).TotalPrice);
+        }
+
+        [TestMethod]
         public void TotalPrice_IsRoundedToTwoDecimalPlaces()
         {
             var item = new OrderItem("Drink", 3, 1.45m);

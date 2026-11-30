@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using WindowsFormsApplication3.Config;
 using WindowsFormsApplication3.Models;
@@ -29,6 +30,41 @@ namespace PizzaExpress.Tests.Tests
             var record = svc.BuildOrderRecord(order);
 
             Assert.AreEqual("No onion - ring on arrival", record.Lines[0].Notes);
+        }
+
+        [TestMethod]
+        public void GetDeliveryMinutes_DecimalFormattedWholeNumber_IsAccepted()
+        {
+            var svc = MakeService();
+            Assert.AreEqual(45, svc.GetDeliveryMinutes(new StubSettings("45.00")));
+            Assert.AreEqual(30, svc.GetDeliveryMinutes(new StubSettings("30.00")));
+        }
+
+        [TestMethod]
+        public void GetDeliveryMinutes_Fractional_FallsBackToDefault()
+            => Assert.AreEqual(AppConfig.DeliveryMinutes, MakeService().GetDeliveryMinutes(new StubSettings("45.5")));
+
+        [TestMethod]
+        public void BuildOrderRecord_WhenIdTaken_RegeneratesUntilFree()
+        {
+            var svc   = MakeService();
+            var order = new Order { Customer = MinimalCustomer() };
+            order.Items.Add(new OrderItem("Large Pizza", 1, 10m));
+            var offered = new List<string>();
+
+            var record = svc.BuildOrderRecord(order, id => { offered.Add(id); return offered.Count < 3; });
+
+            Assert.AreEqual(3, offered.Count, "Two taken IDs must be skipped.");
+            Assert.AreEqual(offered[2], record.Id);
+            Assert.AreEqual(8, record.Id.Length, "Order ID format stays 8 characters.");
+            Assert.AreEqual(3, offered.Distinct().Count());
+        }
+
+        [TestMethod]
+        [ExpectedException(typeof(InvalidOperationException))]
+        public void NewUniqueId_AlwaysTaken_Throws()
+        {
+            OrderRecordMapper.NewUniqueId(_ => true);
         }
 
         private sealed class StubSettings : ISettingsRepository

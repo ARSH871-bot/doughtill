@@ -75,6 +75,8 @@ namespace WindowsFormsApplication3.Infrastructure
         {
             if (!File.Exists(sourcePath))
                 throw new FileNotFoundException("Backup file not found.", sourcePath);
+            if (!IsSqliteDatabase(sourcePath))
+                throw new InvalidDataException("The selected file is not a Pizza Express database backup.");
 
             string dbPath     = Path.Combine(dataDirectory, DbFileName);
             string backupDir  = EnsureBackupDir(dataDirectory);
@@ -87,6 +89,37 @@ namespace WindowsFormsApplication3.Infrastructure
 
             File.Copy(sourcePath, dbPath, overwrite: true);
             return safetyPath;
+        }
+
+        // Every SQLite 3 database file begins with these 16 bytes.
+        private static readonly byte[] SqliteMagic = System.Text.Encoding.ASCII.GetBytes("SQLite format 3\0");
+
+        /// <summary>
+        /// True when <paramref name="path"/> is an existing file that starts with the SQLite 3
+        /// header. Used to refuse restoring a file that would leave the app unable to start.
+        /// </summary>
+        public static bool IsSqliteDatabase(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return false;
+
+            try
+            {
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    var header = new byte[SqliteMagic.Length];
+                    int read = 0;
+                    while (read < header.Length)
+                    {
+                        int n = stream.Read(header, read, header.Length - read);
+                        if (n == 0) return false;
+                        read += n;
+                    }
+
+                    return header.SequenceEqual(SqliteMagic);
+                }
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
         }
 
         // ── Info ──────────────────────────────────────────────────────────────

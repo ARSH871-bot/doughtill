@@ -19,7 +19,11 @@ namespace WindowsFormsApplication3.Services
             string appliedPromoCode, decimal originalTotal, decimal discountedTotal,
             decimal amountPaid, int deliveryMinutes, IEnumerable<OrderItem> items);
 
-        OrderRecord BuildOrderRecord(Order order);
+        /// <summary>
+        /// Maps the order to a record with a fresh ID; when <paramref name="isIdTaken"/> is
+        /// supplied, IDs it reports as taken are skipped so an existing order is never replaced.
+        /// </summary>
+        OrderRecord BuildOrderRecord(Order order, System.Func<string, bool> isIdTaken = null);
 
         int GetDeliveryMinutes(ISettingsRepository settings);
     }

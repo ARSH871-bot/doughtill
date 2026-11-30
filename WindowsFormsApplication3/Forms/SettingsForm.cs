@@ -278,20 +278,14 @@ namespace WindowsFormsApplication3.Forms
                     continue;
                 }
 
-                // Validate: numeric keys must be parseable as a positive decimal
-                if (IsNumericKey(key))
+                string normalized, error;
+                if (!TryNormalizeValue(key, value, out normalized, out error))
                 {
-                    decimal num;
-                    if (!decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out num)
-                        || num < 0)
-                    {
-                        errors.AppendLine($"  {FriendlyName(key)}: must be a non-negative number (e.g. 4.00)");
-                        continue;
-                    }
-                    value = num.ToString("F2", CultureInfo.InvariantCulture);
+                    errors.AppendLine("  " + error);
+                    continue;
                 }
 
-                _settings.Set(key, value);
+                _settings.Set(key, normalized);
             }
 
             if (errors.Length > 0)
@@ -350,7 +344,7 @@ namespace WindowsFormsApplication3.Forms
                 }
 
                 if (!PinSecurity.IsProtected(existingStoredPin))
-                    settings.Set("StaffPin", PinSecurity.Protect(existingStoredPin));
+                    settings.Set("StaffPin", PinSecurity.ProtectLegacy(existingStoredPin));
 
                 return true;
             }
@@ -384,6 +378,50 @@ namespace WindowsFormsApplication3.Forms
                 case "StaffPin":               return "Staff PIN (leave blank to disable)";
                 default:                       return key;
             }
+        }
+
+        private const int MaxDeliveryMinutes = 240;
+
+        /// <summary>Settings that must be stored as whole numbers (not money).</summary>
+        internal static bool IsWholeNumberKey(string key) => key == "DeliveryMinutes";
+
+        /// <summary>
+        /// Validates and normalises a value before it is stored: money keys become invariant
+        /// "F2", whole-number keys become an invariant integer, other keys are trimmed.
+        /// </summary>
+        internal static bool TryNormalizeValue(string key, string raw, out string normalized, out string error)
+        {
+            string value = (raw ?? string.Empty).Trim();
+            normalized = value;
+            error = null;
+
+            if (IsWholeNumberKey(key))
+            {
+                int whole;
+                if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out whole)
+                    || whole < 1 || whole > MaxDeliveryMinutes)
+                {
+                    error = $"{FriendlyName(key)}: must be a whole number from 1 to {MaxDeliveryMinutes}";
+                    return false;
+                }
+
+                normalized = whole.ToString(CultureInfo.InvariantCulture);
+                return true;
+            }
+
+            if (IsNumericKey(key))
+            {
+                decimal num;
+                if (!decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out num) || num < 0)
+                {
+                    error = $"{FriendlyName(key)}: must be a non-negative number (e.g. 4.00)";
+                    return false;
+                }
+
+                normalized = num.ToString("F2", CultureInfo.InvariantCulture);
+            }
+
+            return true;
         }
 
         internal static bool IsNumericKey(string key)

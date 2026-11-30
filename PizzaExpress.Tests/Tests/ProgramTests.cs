@@ -101,5 +101,40 @@ namespace PizzaExpress.Tests.Tests
                     mi.Invoke(null, new object[] { null, args });
             });
         }
+
+        // ── v2.77: unreadable database gives a recovery message, not a crash ──
+
+        [TestMethod]
+        public void InitializeDataStore_FreshDirectory_ReturnsNull()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "PxInit_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Assert.IsNull(Program.InitializeDataStore(dir));
+                Assert.IsTrue(File.Exists(Path.Combine(dir, "orders.db")));
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        }
+
+        [TestMethod]
+        public void InitializeDataStore_CorruptDatabase_ReturnsRecoveryMessage()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "PxInit_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, "orders.db"), new string('x', 4096));
+
+                string message = Program.InitializeDataStore(dir);
+
+                Assert.IsNotNull(message, "A corrupt database must produce a recovery message instead of throwing.");
+                StringAssert.Contains(message, Path.Combine(dir, "Backups"));
+            }
+            finally
+            {
+                System.Data.SQLite.SQLiteConnection.ClearAllPools();
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
     }
 }

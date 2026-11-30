@@ -87,6 +87,8 @@ namespace WindowsFormsApplication3
         private string _lastReceiptText;   // cached for clipboard / print
         private string _appliedPromoCode;
         private decimal _discountedSubtotal;
+        // Total the last successful Pay validated against; null = no valid payment.
+        private decimal? _validatedTotalDue;
 
         // Validation colours
         private static readonly Color ColourValid   = Color.Honeydew;
@@ -218,12 +220,14 @@ namespace WindowsFormsApplication3
             txtAmountPaid.TextChanged += (s, ev) =>
             {
                 btnSubmitOrder.Enabled = false;
+                _validatedTotalDue = null;
                 if (cboPaymentMethod.Text != "Promo Card")
                     txtChange.Text = string.Empty;
             };
             txtCardOrPromo.TextChanged += (s, ev) =>
             {
                 _appliedPromoCode = null;
+                _validatedTotalDue = null;
                 btnSubmitOrder.Enabled = false;
                 if (cboPaymentMethod.Text == "Promo Card")
                 {
@@ -293,15 +297,15 @@ namespace WindowsFormsApplication3
             // ── ListView right-click: per-line quick actions + Remove (Phase 3A) ──
             _lvContextMenu = new ContextMenuStrip();
 
-            // Shared shape: act on the selected line's Guid, then re-render + status.
+            // Shared shape: act on the selected line's Guid, then re-render the list,
+            // the review totals, and invalidate any validated payment.
             Action<Action<Guid>> runOnSelectedLine = act =>
             {
                 if (lvOrder.SelectedItems.Count > 0
                     && lvOrder.SelectedItems[0].Tag is Guid lineId)
                 {
                     act(lineId);
-                    RefreshLvOrderFromCartState();
-                    UpdateStatusBar();
+                    OnReviewCartEdited();
                 }
             };
 
@@ -338,8 +342,7 @@ namespace WindowsFormsApplication3
                         _cartState.RemoveLineOrGroup(lineId);
                     else
                         lvOrder.Items.Remove(lvi);  // fallback if Tag not set
-                    RefreshLvOrderFromCartState();
-                    UpdateStatusBar();
+                    OnReviewCartEdited();
                 }
             };
 
@@ -795,6 +798,7 @@ namespace WindowsFormsApplication3
 
         private void btnCheckOut_Click(object sender, EventArgs e)
         {
+            if (!EnsureCartIsCheckoutReady()) return;
             tabControl1.SelectTab("tabPage3");
             ResetValidatedPayment(clearAmountPaid: false, resetAmountDue: true);
         }
@@ -836,10 +840,12 @@ namespace WindowsFormsApplication3
             var customerResult = _checkout.ValidateCustomer(customer);
             if (!customerResult.IsValid) { MessageBox.Show(customerResult.ErrorMessage, "Validation Error"); return; }
 
+            if (!EnsureCartIsCheckoutReady()) { btnSubmitOrder.Enabled = false; return; }
+
             if (cboPaymentMethod.Text == "Promo Card")
             {
                 string  code     = txtCardOrPromo.Text.Trim();
-                decimal subtotal = ParseCurrencyOrZero(txtSubtotal.Text);   // pre-tax subtotal
+                decimal subtotal = _cartState.GetTotals().Subtotal;   // pre-tax subtotal, from the cart
 
                 var promoResult = _checkout.ApplyPromo(code, subtotal);
                 if (!promoResult.Success)
@@ -860,6 +866,7 @@ namespace WindowsFormsApplication3
                 txtAmountDue.Text  = totals.Total.ToString("C2", CurrencyCulture);
                 txtAmountPaid.Text = totals.Total.ToString("F2", CultureInfo.InvariantCulture);
                 txtChange.Text     = 0m.ToString("C2", CurrencyCulture);
+                _validatedTotalDue = totals.Total;
                 _logger.Info($"Promo applied  code={code}  savings={discountAmount:C2}");
                 MessageBox.Show(promoResult.Message, "Promo Applied");
                 btnSubmitOrder.Enabled = true;
@@ -874,7 +881,8 @@ namespace WindowsFormsApplication3
             }
 
             _appliedPromoCode = null;
-            decimal totalDue = ParseCurrencyOrZero(txtAmountDue.Text);
+            decimal totalDue = _cartState.GetTotals().Total;   // canonical, never the display text
+            txtAmountDue.Text = totalDue.ToString("C2", CurrencyCulture);
             decimal amountPaid;
             if (!decimal.TryParse(txtAmountPaid.Text, NumberStyles.Number | NumberStyles.AllowCurrencySymbol, CurrencyCulture, out amountPaid))
             {
@@ -886,43 +894,64 @@ namespace WindowsFormsApplication3
             if (!payResult.Success) { MessageBox.Show(payResult.ErrorMessage, "Payment Error"); btnSubmitOrder.Enabled = false; return; }
 
             txtChange.Text = payResult.Change.ToString("C2", CurrencyCulture);
+            _validatedTotalDue = totalDue;
             btnSubmitOrder.Enabled = true;
         }
 
         private void btnSubmitOrder_Click(object sender, EventArgs e)
         {
-            // Read items from CartState
-            var items = BuildOrderItemsFromCartState();
+            // Money comes from the cart only; the payment must have been validated
+            // against exactly this total (any cart edit since then invalidates it).
+            var items  = BuildOrderItemsFromCartState();
+            var totals = _cartState.GetTotals(_appliedPromoCode);
+            decimal amountPaid = ParseCurrencyOrZero(txtAmountPaid.Text);
+            if (!_validatedTotalDue.HasValue || _validatedTotalDue.Value != totals.Total || amountPaid < totals.Total)
+            {
+                btnSubmitOrder.Enabled = false;
+                MessageBox.Show(
+                    "The order or payment changed after the payment was validated.\n" +
+                    "Please validate the payment again before submitting.",
+                    "Payment Changed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
 
             var order = _checkout.AssembleOrder(
                 BuildCustomer(),
                 cboPaymentMethod.Text,
                 txtCardOrPromo.Text,
                 _appliedPromoCode,
-                ParseCurrencyOrZero(txtSubtotal.Text),                           // pre-tax subtotal
-                _appliedPromoCode != null
-                    ? _discountedSubtotal                                         // discounted subtotal for promo
-                    : ParseCurrencyOrZero(txtSubtotal.Text),                     // same as subtotal (no discount) for non-promo
-                ParseCurrencyOrZero(txtAmountPaid.Text),
+                totals.Subtotal,                                                  // pre-tax subtotal
+                totals.Net,                                                       // after discount (= subtotal without promo)
+                amountPaid,
                 _checkout.GetDeliveryMinutes(_settings),
                 items);
 
-            var receiptText  = _receiptWriter.Build(order);
-            _lastReceiptText = receiptText;
-
-            // Persist order to JSON history
+            // Persist first: an order that is not in the database must never get a
+            // receipt or a "Thanks" - money taken without a record breaks owner trust.
             try
             {
-                var record = BuildOrderRecord(order);
+                var record = _checkout.BuildOrderRecord(order, _repo.Exists);
                 _repo.Save(record);
+                order.OrderId = record.Id;
+                // The payment is now spent: a second Submit must not save a duplicate.
+                _validatedTotalDue     = null;
+                btnSubmitOrder.Enabled = false;
                 _logger.Info($"Order saved  id={record.Id}  customer={order.Customer.FullName}" +
                              $"  total={order.AmountDue:C2}  method={order.PaymentMethod}");
             }
             catch (Exception ex)
             {
-                _logger.Error("Failed to persist order to history", ex);
-                // History persistence is non-critical — never block the user
+                _logger.Error("Failed to save order to the database", ex);
+                MessageBox.Show(
+                    "This order was NOT saved, so no receipt was produced.\n\n" +
+                    $"Reason: {ex.Message}\n\n" +
+                    "The order is still on screen. Check the disk or database, then press Submit Order again.",
+                    "Order Not Saved", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
             }
+
+            var receiptText  = _receiptWriter.Build(order);
+            _lastReceiptText = receiptText;
 
             if (!_showReceiptDialogs)
                 return;
@@ -931,9 +960,9 @@ namespace WindowsFormsApplication3
             ReceiptOptionsDialog.ShowForReceipt(
                 this,
                 receiptText,
-                saveReceipt:  text => SaveReceiptText(text, order.OrderDate),
-                copyReceipt:  CopyReceiptText,
-                printReceipt: () => PrintReceipt(order));
+                saveReceipt:  text => RunReceiptAction(this, () => SaveReceiptText(text, order.OrderDate), "save the receipt"),
+                copyReceipt:  text => RunReceiptAction(this, () => CopyReceiptText(text), "copy the receipt"),
+                printReceipt: () => RunReceiptAction(this, () => PrintReceipt(order), "print the receipt"));
 
             // Order again or exit
             if (MessageBox.Show(
@@ -948,6 +977,24 @@ namespace WindowsFormsApplication3
             else
             {
                 this.Close();
+            }
+        }
+
+        // Receipt save/copy/print happen after the order is saved; a locked file, busy
+        // clipboard or printer error must warn the operator, never crash the POS.
+        internal static bool RunReceiptAction(IWin32Window owner, Action action, string what)
+        {
+            try
+            {
+                action();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(owner,
+                    $"Could not {what}.\n\nReason: {ex.Message}\n\nThe order itself is saved in Order History.",
+                    "Receipt Problem", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
             }
         }
 
@@ -1358,12 +1405,38 @@ namespace WindowsFormsApplication3
             txtAddress.Text.Trim(), txtCity.Text.Trim(), cboRegion.Text,
             txtPostalCode.Text.Trim(), txtContactNo.Text.Trim(), txtEmail.Text.Trim());
 
-        private OrderRecord BuildOrderRecord(Order order) => _checkout.BuildOrderRecord(order);
+        // Writes the cart's canonical totals into the Review boxes (display only).
+        private void RefreshReviewTotals()
+        {
+            var totals = _cartState.GetTotals();
+            txtSubtotal.Text = totals.Subtotal.ToString("C2", CurrencyCulture);
+            txtTax.Text      = totals.Gst.ToString("C2", CurrencyCulture);
+            txtTotalDue.Text = totals.Total.ToString("C2", CurrencyCulture);
+        }
+
+        // Any cart edit on the Review tab: re-render, re-total, and drop a validated payment.
+        private void OnReviewCartEdited()
+        {
+            RefreshLvOrderFromCartState();
+            RefreshReviewTotals();
+            ResetValidatedPayment(clearAmountPaid: true, resetAmountDue: true);
+            UpdateStatusBar();
+        }
+
+        // Same rule Confirm applies (at least one pizza) - Review edits can break it.
+        private bool EnsureCartIsCheckoutReady()
+        {
+            var check = _confirmationService.Confirm(BuildOrderItemsFromCartState());
+            if (check.IsValid) return true;
+            MessageBox.Show(check.ErrorMessage, "Order Error");
+            return false;
+        }
 
         private void ResetValidatedPayment(bool clearAmountPaid, bool resetAmountDue)
         {
             _appliedPromoCode   = null;
             _discountedSubtotal = 0m;
+            _validatedTotalDue  = null;
             btnSubmitOrder.Enabled = false;
             txtChange.Text = string.Empty;
 

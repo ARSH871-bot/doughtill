@@ -74,43 +74,17 @@ namespace WindowsFormsApplication3.Services
             return order;
         }
 
-        public OrderRecord BuildOrderRecord(Order order)
-        {
-            var record = new OrderRecord
-            {
-                Id                  = Guid.NewGuid().ToString("N").Substring(0, 8).ToUpperInvariant(),
-                OrderDate           = order.OrderDate,
-                CustomerName        = order.Customer.FullName,
-                Address             = order.Customer.Address,
-                City                = order.Customer.City,
-                Region              = order.Customer.Region,
-                PostalCode          = order.Customer.PostalCode,
-                PaymentMethod       = order.PaymentMethod,
-                PaymentReference    = order.PaymentReference,
-                Subtotal            = order.Subtotal,
-                Tax                 = order.Tax,
-                Total               = order.AmountDue,
-                Discount            = order.Discount,
-                DiscountDescription = order.DiscountDescription,
-                Status              = "Active",
-            };
-            foreach (var item in order.Items)
-                record.Lines.Add(new OrderLineRecord
-                {
-                    Item     = item.Name,
-                    Quantity = item.Quantity,
-                    Price    = item.TotalPrice,
-                    Notes    = item.Notes ?? string.Empty,
-                });
-            return record;
-        }
+        public OrderRecord BuildOrderRecord(Order order, Func<string, bool> isIdTaken = null)
+            => OrderRecordMapper.ToRecord(order, OrderRecordMapper.NewUniqueId(isIdTaken));
 
         public int GetDeliveryMinutes(ISettingsRepository settings)
         {
-            string raw = settings?.Get("DeliveryMinutes", AppConfig.DeliveryMinutes.ToString());
-            int minutes;
-            return int.TryParse(raw, out minutes) && minutes > 0
-                ? minutes
+            // Accept "45" and legacy "45.00" (older Settings saves wrote F2); reject fractions.
+            string raw = settings?.Get("DeliveryMinutes", AppConfig.DeliveryMinutes.ToString(CultureInfo.InvariantCulture));
+            decimal minutes;
+            return decimal.TryParse(raw, NumberStyles.Number, CultureInfo.InvariantCulture, out minutes)
+                   && minutes > 0 && minutes <= int.MaxValue && minutes == decimal.Truncate(minutes)
+                ? (int)minutes
                 : AppConfig.DeliveryMinutes;
         }
 

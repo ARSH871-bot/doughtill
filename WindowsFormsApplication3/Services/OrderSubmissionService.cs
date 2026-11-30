@@ -21,49 +21,15 @@ namespace WindowsFormsApplication3.Services
         {
             if (order == null) throw new ArgumentNullException("order");
 
-            var record = CreateRecord(order);
+            var record = OrderRecordMapper.ToRecord(order, OrderRecordMapper.NewUniqueId(_repo.Exists));
             _repo.Save(record);
+            order.OrderId = record.Id;
 
             return new SubmittedOrder
             {
                 Record = record,
                 ReceiptText = _receiptWriter.Build(order),
             };
-        }
-
-        private static OrderRecord CreateRecord(Order order)
-        {
-            var record = new OrderRecord
-            {
-                Id = Guid.NewGuid().ToString("N").Substring(0, 8).ToUpperInvariant(),
-                OrderDate = order.OrderDate,
-                CustomerName = order.Customer.FullName,
-                Address = order.Customer.Address,
-                City = order.Customer.City,
-                Region = order.Customer.Region,
-                PostalCode = order.Customer.PostalCode,
-                PaymentMethod    = order.PaymentMethod,
-                PaymentReference = order.PaymentReference,
-                Subtotal         = order.Subtotal,
-                Tax = order.Tax,
-                Total = order.AmountDue,
-                Discount = order.Discount,
-                DiscountDescription = order.DiscountDescription,
-                Status = "Active",
-            };
-
-            foreach (var item in order.Items)
-            {
-                record.Lines.Add(new OrderLineRecord
-                {
-                    Item = item.Name,
-                    Quantity = item.Quantity,
-                    Price = item.TotalPrice,
-                    Notes = item.Notes ?? string.Empty,
-                });
-            }
-
-            return record;
         }
     }
 }

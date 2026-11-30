@@ -119,14 +119,50 @@ namespace PizzaExpress.Tests.Tests
         {
             CreateFakeDb(_tempDir, content: "live data");
             string sourceBackup = Path.Combine(_tempDir, "backup.db");
-            File.WriteAllText(sourceBackup, "backup data");
+            WriteFakeSqlite(sourceBackup, "backup data");
 
             string safetyPath = DatabaseBackupService.RestoreFrom(_tempDir, sourceBackup);
 
             Assert.IsTrue(File.Exists(safetyPath));
             Assert.AreEqual("live data", File.ReadAllText(safetyPath));
-            Assert.AreEqual("backup data", File.ReadAllText(Path.Combine(_tempDir, "orders.db")));
+            Assert.AreEqual(SqliteHeader + "backup data", File.ReadAllText(Path.Combine(_tempDir, "orders.db")));
         }
+
+        // ── v2.77: restore only accepts real SQLite databases ─────────────────
+
+        [TestMethod]
+        public void RestoreFrom_NonSqliteFile_ThrowsAndLeavesLiveDbUntouched()
+        {
+            CreateFakeDb(_tempDir, content: "live data");
+            string notADb = Path.Combine(_tempDir, "notes.txt");
+            File.WriteAllText(notADb, "this is not a database");
+
+            Assert.ThrowsException<InvalidDataException>(() => DatabaseBackupService.RestoreFrom(_tempDir, notADb));
+
+            Assert.AreEqual("live data", File.ReadAllText(Path.Combine(_tempDir, "orders.db")));
+            Assert.AreEqual(0, Directory.Exists(Path.Combine(_tempDir, "Backups"))
+                ? Directory.GetFiles(Path.Combine(_tempDir, "Backups"), "orders_prerestore_*").Length : 0,
+                "A refused restore must not create a safety copy.");
+        }
+
+        [TestMethod]
+        public void IsSqliteDatabase_RealDb_True()
+        {
+            DatabaseMigrator.Run(_tempDir);
+            Assert.IsTrue(DatabaseBackupService.IsSqliteDatabase(Path.Combine(_tempDir, "orders.db")));
+        }
+
+        [TestMethod]
+        public void IsSqliteDatabase_TextFile_False()
+        {
+            string path = Path.Combine(_tempDir, "x.db");
+            File.WriteAllText(path, "hello");
+            Assert.IsFalse(DatabaseBackupService.IsSqliteDatabase(path));
+        }
+
+        [TestMethod]
+        public void IsSqliteDatabase_Missing_False()
+            => Assert.IsFalse(DatabaseBackupService.IsSqliteDatabase(Path.Combine(_tempDir, "missing.db")));
 
         [TestMethod]
         public void RestoreFrom_WhenSourceAbsent_ThrowsFileNotFoundException()
@@ -140,12 +176,12 @@ namespace PizzaExpress.Tests.Tests
         public void RestoreFrom_WhenNoLiveDb_StillCopiesBackupInPlace()
         {
             string sourceBackup = Path.Combine(_tempDir, "backup.db");
-            File.WriteAllText(sourceBackup, "restore content");
+            WriteFakeSqlite(sourceBackup, "restore content");
 
             // No live DB — no safety copy created, but restore should still succeed
             DatabaseBackupService.RestoreFrom(_tempDir, sourceBackup);
 
-            Assert.AreEqual("restore content", File.ReadAllText(Path.Combine(_tempDir, "orders.db")));
+            Assert.AreEqual(SqliteHeader + "restore content", File.ReadAllText(Path.Combine(_tempDir, "orders.db")));
         }
 
         // ── GetDatabaseSizeKb ─────────────────────────────────────────────────
@@ -224,5 +260,11 @@ namespace PizzaExpress.Tests.Tests
         {
             File.WriteAllText(Path.Combine(dataDir, "orders.db"), content);
         }
+
+        // The 16-byte magic string every SQLite 3 database file starts with.
+        private const string SqliteHeader = "SQLite format 3\0";
+
+        private static void WriteFakeSqlite(string path, string content)
+            => File.WriteAllText(path, SqliteHeader + content);
     }
 }

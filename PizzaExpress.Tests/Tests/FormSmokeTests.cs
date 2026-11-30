@@ -2159,7 +2159,7 @@ namespace PizzaExpress.Tests.Tests
         // ── SubmitOrder repo-catch ────────────────────────────────────────────
 
         [TestMethod]
-        public void Form1_SubmitOrder_WhenRepoThrows_CatchLogsAndContinues()
+        public void SubmitOrder_WhenSaveFails_ShowsErrorAndKeepsOrder()
         {
             WinFormsTestHelper.RunInSta(() =>
             {
@@ -2170,21 +2170,126 @@ namespace PizzaExpress.Tests.Tests
                     var repo     = Substitute.For<IOrderRepository>();
                     repo.When(r => r.Save(Arg.Any<OrderRecord>()))
                         .Do(_ => throw new IOException("disk full"));
-                    var settings = new SettingsRepository(tempDir);
-                    var cart     = new CartService(settings);
-                    using (var form = new Form1(repo, cart, settings, showReceiptDialogs: false))
+                    var settings  = new SettingsRepository(tempDir);
+                    var cartState = new CartStateService();
+                    using (var form = new Form1(repo, new CartService(settings), settings, showReceiptDialogs: false,
+                                                confirmationService: null, liveTotalService: null, cartState: cartState))
                     {
                         form.Show();
                         WinFormsTestHelper.PumpEvents();
-                        var mi = typeof(Form1).GetMethod("btnSubmitOrder_Click",
-                            BindingFlags.NonPublic | BindingFlags.Instance);
-                        mi.Invoke(form, new object[] { form, EventArgs.Empty });
+                        PayCashForLargePizza(form);
+
+                        var btnSubmit = WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder");
+                        using (new WinFormsTestHelper.DialogAutoCloser("Order Not Saved"))
+                            btnSubmit.PerformClick();
                         WinFormsTestHelper.PumpEvents();
-                        Assert.IsTrue(form.Visible, "Form should survive a repo Save exception.");
+
+                        Assert.IsTrue(form.Visible, "Form must survive a save failure.");
+                        Assert.IsTrue(cartState.Lines.Count > 0, "The unsaved order must stay in the cart for a retry.");
+                        Assert.IsTrue(btnSubmit.Enabled, "Submit must stay available so the operator can retry.");
+                        object receipt = typeof(Form1)
+                            .GetField("_lastReceiptText", BindingFlags.NonPublic | BindingFlags.Instance)
+                            .GetValue(form);
+                        Assert.IsNull(receipt, "No receipt may be produced for an order that was not saved.");
                     }
                 }
                 finally { DeleteTempDataDirectory(tempDir); }
             });
+        }
+
+        [TestMethod]
+        public void SubmitOrder_Success_ReceiptShowsSavedOrderId()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var repo     = new OrderRepository(tempDir);
+                    var settings = new SettingsRepository(tempDir);
+                    using (var form = new Form1(repo, new CartService(settings), settings, showReceiptDialogs: false))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+                        PayCashForLargePizza(form);
+                        WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+
+                        string savedId = repo.LoadAll().Single().Id;
+                        StringAssert.Contains(WinFormsTestHelper.GetPrivateField<string>(form, "_lastReceiptText"),
+                            "Order ID:    " + savedId);
+                    }
+                }
+                finally { DeleteTempDataDirectory(tempDir); }
+            });
+        }
+
+        [TestMethod]
+        public void SubmitOrder_SecondSubmitAfterSuccess_DoesNotSaveDuplicate()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var repo     = new OrderRepository(tempDir);
+                    var settings = new SettingsRepository(tempDir);
+                    using (var form = new Form1(repo, new CartService(settings), settings, showReceiptDialogs: false))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+                        PayCashForLargePizza(form);
+                        var btnSubmit = WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder");
+                        btnSubmit.PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+                        Assert.AreEqual(1, repo.LoadAll().Count, "Precondition: first submit saved the order.");
+
+                        // A queued double-click (or any path that skips the post-save dialogs).
+                        var submit = typeof(Form1).GetMethod("btnSubmitOrder_Click", BindingFlags.NonPublic | BindingFlags.Instance);
+                        using (new WinFormsTestHelper.DialogAutoCloser("Payment Changed"))
+                            submit.Invoke(form, new object[] { form, EventArgs.Empty });
+                        WinFormsTestHelper.PumpEvents();
+
+                        Assert.AreEqual(1, repo.LoadAll().Count, "A second submit must not save a duplicate order.");
+                        Assert.IsFalse(btnSubmit.Enabled, "Submit must be disabled once the order is saved.");
+                    }
+                }
+                finally { DeleteTempDataDirectory(tempDir); }
+            });
+        }
+
+        [TestMethod]
+        public void RunReceiptAction_WhenActionThrows_ShowsWarningAndReturnsFalse()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                bool failed;
+                using (new WinFormsTestHelper.DialogAutoCloser("Receipt"))
+                    failed = Form1.RunReceiptAction(null, () => { throw new IOException("file is locked"); }, "save the receipt");
+                Assert.IsFalse(failed, "A failing receipt action must report failure, not crash.");
+                Assert.IsTrue(Form1.RunReceiptAction(null, () => { }, "save the receipt"));
+            });
+        }
+
+        private static void PayCashForLargePizza(Form1 form)
+        {
+            WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+            WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+            WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+            WinFormsTestHelper.PumpEvents();
+            WinFormsTestHelper.FindByName<Button>(form, "btnCheckOut").PerformClick();
+            WinFormsTestHelper.PumpEvents();
+            WinFormsTestHelper.FindByName<TextBox>(form, "txtFirstName").Text  = "Jamie";
+            WinFormsTestHelper.FindByName<TextBox>(form, "txtLastName").Text   = "Taylor";
+            WinFormsTestHelper.FindByName<TextBox>(form, "txtAddress").Text    = "1 Queen Street";
+            WinFormsTestHelper.FindByName<TextBox>(form, "txtPostalCode").Text = "1010";
+            WinFormsTestHelper.FindByName<ComboBox>(form, "cboPaymentMethod").SelectedItem = "Cash";
+            WinFormsTestHelper.FindByName<TextBox>(form, "txtAmountPaid").Text = "20.00";
+            WinFormsTestHelper.FindByName<Button>(form, "btnPay").PerformClick();
+            WinFormsTestHelper.PumpEvents();
+            Assert.IsTrue(WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder").Enabled, "Precondition: payment validated.");
         }
 
         private static string CreateTempDataDirectory()

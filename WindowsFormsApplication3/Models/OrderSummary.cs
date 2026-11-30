@@ -13,5 +13,8 @@ namespace WindowsFormsApplication3.Models
 
         /// <summary>Average order total, rounded to 2 d.p. Zero when no orders exist.</summary>
         public decimal AverageOrderValue { get; set; }
+
+        /// <summary>Sum of the GST stored on each counted order, rounded to 2 d.p.</summary>
+        public decimal TotalGst { get; set; }
     }
 }

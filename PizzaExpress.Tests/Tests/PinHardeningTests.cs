@@ -258,6 +258,41 @@ namespace PizzaExpress.Tests.Tests
             Assert.IsFalse(result, "Different-length byte arrays must not be considered equal.");
         }
 
+        // ── v2.77: a legacy PIN shorter than today's 4-digit rule must not lock staff out ──
+
+        [TestMethod]
+        public void PinLoginForm_LegacyShortPin_UnlocksAndUpgradesWithoutThrowing()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var settings = new SettingsRepository(tempDir);
+                    settings.Set("StaffPin", "12");
+
+                    using (var form = new PinLoginForm(settings))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+                        EnterDigits(form, "12");
+                        WinFormsTestHelper.FindByTextPrefix<Button>(form, "Unlock").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+                        Assert.AreEqual(DialogResult.OK, form.DialogResult, "The correct legacy PIN must unlock.");
+                    }
+
+                    string storedPin = settings.Get("StaffPin");
+                    Assert.IsTrue(PinSecurity.IsProtected(storedPin), "Legacy plaintext must still be upgraded to a hash.");
+                    Assert.IsTrue(PinSecurity.Verify("12", storedPin));
+                }
+                finally
+                {
+                    DeleteTempDataDirectory(tempDir);
+                }
+            });
+        }
+
         private static void EnterDigits(Control form, string digits)
         {
             foreach (char digit in digits)

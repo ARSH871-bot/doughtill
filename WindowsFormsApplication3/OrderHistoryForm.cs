@@ -86,6 +86,9 @@ namespace WindowsFormsApplication3
             KeyPreview      = true;   // form receives key events before child controls
             KeyDown        += (s, e) =>
             {
+                // Typing "v" or pressing Delete in the search box must edit the text,
+                // not void/delete the selected order.
+                if (IsTypingTarget(ActiveControl)) return;
                 if (e.KeyCode == Keys.Delete) { DeleteSelectedOrder(); e.Handled = true; }
                 if (e.KeyCode == Keys.Enter)  { ShowDetails();         e.Handled = true; }
                 if (e.KeyCode == Keys.V)      { VoidSelectedOrder();   e.Handled = true; }
@@ -421,6 +424,14 @@ namespace WindowsFormsApplication3
             }
             sb.AppendLine();
             sb.AppendLine($"{"Subtotal",-40}  {record.Subtotal,8:C2}");
+            if (record.Discount > 0)
+            {
+                string label = string.IsNullOrWhiteSpace(record.DiscountDescription)
+                    ? "Discount"
+                    : $"Discount ({record.DiscountDescription})";
+                sb.AppendLine($"{label,-40}  {"-" + record.Discount.ToString("C2"),8}");
+                sb.AppendLine($"{"Net",-40}  {Math.Max(record.Subtotal - record.Discount, 0m),8:C2}");
+            }
             sb.AppendLine($"{"GST (15%)",-40}  {record.Tax,8:C2}");
             sb.AppendLine($"{"TOTAL (NZD)",-40}  {record.Total,8:C2}");
             sb.AppendLine();
@@ -488,6 +499,10 @@ namespace WindowsFormsApplication3
             ApplyFilter();
         }
 
+        /// <summary>True for controls that take typed text, where V/Delete/Enter belong to the input.</summary>
+        internal static bool IsTypingTarget(Control control)
+            => control is TextBoxBase || control is DateTimePicker || control is ComboBox;
+
         private bool EnsureSensitiveActionAuthorized()
         {
             return PinLoginForm.EnsureAuthorized(this, _settings, SensitiveActionAuthWindow);
@@ -517,15 +532,18 @@ namespace WindowsFormsApplication3
         internal static string BuildHistoryCsv(IEnumerable<OrderRecord> records)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("Date/Time,Customer,Region,Payment,Total NZD");
+            // New columns are appended so existing spreadsheets keyed by position keep working.
+            sb.AppendLine("Date/Time,Customer,Region,Payment,Total NZD,Status,Order ID");
             foreach (var r in records)
             {
                 sb.AppendLine(
                     $"\"{r.OrderDate:yyyy-MM-dd HH:mm:ss}\"," +
-                    $"\"{r.CustomerName}\"," +
-                    $"\"{r.Region}\"," +
-                    $"\"{r.PaymentMethod}\"," +
-                    $"{r.Total:F2}");
+                    $"{CsvText.Quote(r.CustomerName)}," +
+                    $"{CsvText.Quote(r.Region)}," +
+                    $"{CsvText.Quote(r.PaymentMethod)}," +
+                    $"{CsvText.Money(r.Total)}," +
+                    $"{CsvText.Quote(string.IsNullOrWhiteSpace(r.Status) ? "Active" : r.Status)}," +
+                    $"{CsvText.Quote(r.Id)}");
             }
             return sb.ToString();
         }

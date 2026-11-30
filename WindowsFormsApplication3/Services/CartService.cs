@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using WindowsFormsApplication3.Config;
 using WindowsFormsApplication3.Models;
 
@@ -66,7 +67,7 @@ namespace WindowsFormsApplication3.Services
 
         /// <inheritdoc/>
         public decimal CalculateTax(decimal subtotal)
-            => Math.Round(subtotal * AppConfig.TaxRate, 2);
+            => MoneyTruthService.RoundMoney(subtotal * AppConfig.TaxRate);
 
         /// <inheritdoc/>
         public decimal CalculateTotal(decimal subtotal)
@@ -100,9 +101,16 @@ namespace WindowsFormsApplication3.Services
         {
             if (_settings == null) return fallback;
 
+            // Settings stores invariant "4.00"; parse that first so a comma-decimal
+            // Windows locale cannot turn $4.00 into $400. Current culture is a fallback.
+            const NumberStyles invariantMoney = NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite
+                                              | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
             string raw = _settings.Get(key);
             decimal parsed;
-            if (raw != null && decimal.TryParse(raw, out parsed)) return parsed;
+            if (raw != null
+                && (decimal.TryParse(raw, invariantMoney, CultureInfo.InvariantCulture, out parsed)
+                    || decimal.TryParse(raw, NumberStyles.Number, CultureInfo.CurrentCulture, out parsed)))
+                return parsed;
             return fallback;
         }
     }

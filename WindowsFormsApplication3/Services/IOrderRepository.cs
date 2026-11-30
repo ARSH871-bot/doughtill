@@ -12,6 +12,9 @@ namespace WindowsFormsApplication3.Services
         /// <summary>Appends <paramref name="record"/> to the persistent order store.</summary>
         void Save(OrderRecord record);
 
+        /// <summary>True when an order with <paramref name="id"/> is already stored.</summary>
+        bool Exists(string id);
+
         /// <summary>Returns all previously saved order records, or an empty list if none exist.</summary>
         List<OrderRecord> LoadAll();
 

@@ -189,7 +189,7 @@ namespace WindowsFormsApplication3.Forms
             // KPIs
             _lblOrders.Text  = _summary.TotalOrders.ToString();
             _lblRevenue.Text = _summary.TotalRevenue.ToString("C2", NZD);
-            _lblGst.Text     = (_summary.TotalRevenue - _summary.TotalRevenue / 1.15m).ToString("C2", NZD);
+            _lblGst.Text     = _summary.TotalGst.ToString("C2", NZD);
             _lblAvg.Text     = _summary.AverageOrderValue.ToString("C2", NZD);
 
             // Payment breakdown
@@ -286,20 +286,18 @@ namespace WindowsFormsApplication3.Forms
 
         internal static string BuildZReportCsv(DateTime day, OrderSummary summary, List<PaymentSplit> payments, List<TopItem> topItems)
         {
-            var nzd = new CultureInfo("en-NZ");
             var sb = new StringBuilder();
             sb.AppendLine("=== PIZZA EXPRESS - Z-REPORT ===");
             sb.AppendLine($"Date: {day:yyyy-MM-dd}");
-            decimal gst = summary.TotalRevenue - summary.TotalRevenue / 1.15m;
-            sb.AppendLine($"Orders: {summary.TotalOrders},  Revenue: {summary.TotalRevenue.ToString("C2", nzd)},  GST: {gst.ToString("C2", nzd)},  Avg: {summary.AverageOrderValue.ToString("C2", nzd)}");
+            sb.AppendLine($"Orders: {summary.TotalOrders},  Revenue: {CsvText.Money(summary.TotalRevenue)},  GST: {CsvText.Money(summary.TotalGst)},  Avg: {CsvText.Money(summary.AverageOrderValue)}");
             sb.AppendLine();
             sb.AppendLine("PAYMENT METHOD,ORDERS,REVENUE");
             foreach (var p in payments)
-                sb.AppendLine($"{p.PaymentMethod ?? "Unknown"},{p.OrderCount},{p.Revenue.ToString("C2", nzd)}");
+                sb.AppendLine($"{p.PaymentMethod ?? "Unknown"},{p.OrderCount},{CsvText.Money(p.Revenue)}");
             sb.AppendLine();
             sb.AppendLine("ITEM,QTY,REVENUE");
             foreach (var t in topItems)
-                sb.AppendLine($"\"{t.Item.Trim()}\",{(t.TotalQty > 0 ? t.TotalQty.ToString() : "1")},{t.TotalRevenue.ToString("C2", nzd)}");
+                sb.AppendLine($"{CsvText.Quote(t.Item.Trim())},{(t.TotalQty > 0 ? t.TotalQty.ToString(CultureInfo.InvariantCulture) : "1")},{CsvText.Money(t.TotalRevenue)}");
             return sb.ToString();
         }
 
@@ -325,8 +323,7 @@ namespace WindowsFormsApplication3.Forms
             sb.AppendLine($" {"Orders",-22} {summary.TotalOrders,10}");
             sb.AppendLine($" {"Revenue (incl. GST)",-22} {summary.TotalRevenue,10:C2}");
 
-            decimal gst = summary.TotalRevenue - summary.TotalRevenue / 1.15m;
-            sb.AppendLine($" {"GST (15%)",-22} {gst,10:C2}");
+            sb.AppendLine($" {"GST (15%)",-22} {summary.TotalGst,10:C2}");
             sb.AppendLine($" {"Average Order",-22} {summary.AverageOrderValue,10:C2}");
             sb.AppendLine();
             sb.AppendLine(line);

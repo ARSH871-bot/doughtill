@@ -226,8 +226,7 @@ namespace WindowsFormsApplication3.Forms
             var summary = _repo.GetSummaryForPeriod(from, to.AddDays(1).AddTicks(-1));
             _lblOrders.Text  = summary.TotalOrders.ToString();
             _lblRevenue.Text = summary.TotalRevenue.ToString("C2", NZD);
-            _lblGst.Text     = (summary.TotalRevenue - summary.TotalRevenue / 1.15m)
-                                    .ToString("C2", NZD);
+            _lblGst.Text     = summary.TotalGst.ToString("C2", NZD);
             _lblAvg.Text     = summary.AverageOrderValue.ToString("C2", NZD);
 
             // Daily breakdown
@@ -296,24 +295,22 @@ namespace WindowsFormsApplication3.Forms
             IEnumerable<TopItem> items,
             IEnumerable<PaymentSplit> payments)
         {
-            var nzd = new CultureInfo("en-NZ");
             var sb = new StringBuilder();
             sb.AppendLine("=== PIZZA EXPRESS - SALES REPORT ===");
             sb.AppendLine($"Period: {from:yyyy-MM-dd} to {to:yyyy-MM-dd}");
-            decimal gst = summary.TotalRevenue - summary.TotalRevenue / 1.15m;
-            sb.AppendLine($"Orders: {summary.TotalOrders},  Revenue: {summary.TotalRevenue.ToString("C2", nzd)},  GST: {gst.ToString("C2", nzd)},  Avg: {summary.AverageOrderValue.ToString("C2", nzd)}");
+            sb.AppendLine($"Orders: {summary.TotalOrders},  Revenue: {CsvText.Money(summary.TotalRevenue)},  GST: {CsvText.Money(summary.TotalGst)},  Avg: {CsvText.Money(summary.AverageOrderValue)}");
             sb.AppendLine();
             sb.AppendLine("DATE,ORDERS,REVENUE,GST");
             foreach (var d in daily)
-                sb.AppendLine($"{d.Day:yyyy-MM-dd},{d.OrderCount},{d.Revenue.ToString("C2", nzd)},{d.Gst.ToString("C2", nzd)}");
+                sb.AppendLine($"{d.Day:yyyy-MM-dd},{d.OrderCount},{CsvText.Money(d.Revenue)},{CsvText.Money(d.Gst)}");
             sb.AppendLine();
             sb.AppendLine("ITEM,QTY,REVENUE");
             foreach (var t in items)
-                sb.AppendLine($"\"{t.Item.Trim()}\",{(t.TotalQty > 0 ? t.TotalQty.ToString() : "1")},{t.TotalRevenue.ToString("C2", nzd)}");
+                sb.AppendLine($"{CsvText.Quote(t.Item.Trim())},{(t.TotalQty > 0 ? t.TotalQty.ToString(CultureInfo.InvariantCulture) : "1")},{CsvText.Money(t.TotalRevenue)}");
             sb.AppendLine();
             sb.AppendLine("PAYMENT METHOD,ORDERS,REVENUE");
             foreach (var p in payments)
-                sb.AppendLine($"{p.PaymentMethod ?? "Unknown"},{p.OrderCount},{p.Revenue.ToString("C2", nzd)}");
+                sb.AppendLine($"{p.PaymentMethod ?? "Unknown"},{p.OrderCount},{CsvText.Money(p.Revenue)}");
             return sb.ToString();
         }
 

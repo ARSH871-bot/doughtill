@@ -832,6 +832,60 @@ namespace PizzaExpress.Tests.Tests
 
         // ── Helpers ───────────────────────────────────────────────────────────
 
+        // ── Exists (v2.77: collision-safe order IDs) ──────────────────────────
+
+        [TestMethod]
+        public void Exists_SavedId_ReturnsTrue()
+        {
+            var repo   = MakeRepo();
+            var record = MakeRecord("Exists Test");
+            repo.Save(record);
+
+            Assert.IsTrue(repo.Exists(record.Id));
+        }
+
+        [TestMethod]
+        public void Exists_UnknownOrBlankId_ReturnsFalse()
+        {
+            var repo = MakeRepo();
+            repo.Save(MakeRecord("Someone"));
+
+            Assert.IsFalse(repo.Exists("ZZZZ9999"));
+            Assert.IsFalse(repo.Exists(string.Empty));
+            Assert.IsFalse(repo.Exists(null));
+        }
+
+        // ── v2.77: GST totals come from stored Tax; search finds Order IDs ──────
+
+        [TestMethod]
+        public void GetSummaryForPeriod_ReturnsSummedStoredTax()
+        {
+            var repo = MakeRepo();
+            var a = MakeRecord("A"); a.Tax = 1.50m; a.Total = 11.50m;
+            var b = MakeRecord("B"); b.Tax = 2.85m; b.Total = 21.85m;
+            var voided = MakeRecord("C"); voided.Tax = 9.99m; voided.Status = "Voided";
+            repo.Save(a); repo.Save(b); repo.Save(voided);
+
+            var summary = repo.GetSummaryForPeriod(DateTime.Today, DateTime.Today.AddDays(1).AddTicks(-1));
+
+            Assert.AreEqual(4.35m, summary.TotalGst, "GST must be the sum of stored Tax on active orders.");
+            Assert.AreEqual(4.35m, repo.GetSummary().TotalGst);
+        }
+
+        [TestMethod]
+        public void Search_ByOrderId_FindsOrder()
+        {
+            var repo   = MakeRepo();
+            var target = MakeRecord("Target");
+            repo.Save(target);
+            repo.Save(MakeRecord("Other"));
+
+            var found = repo.Search(target.Id.ToLowerInvariant(), null, null);
+
+            Assert.AreEqual(1, found.Count);
+            Assert.AreEqual(target.Id, found[0].Id);
+        }
+
         private static OrderRecord MakeRecord(string name)
             => MakeRecordOnDate(name, DateTime.Now);
 

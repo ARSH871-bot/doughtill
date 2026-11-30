@@ -388,7 +388,7 @@ namespace WindowsFormsApplication3.Forms
             if (!PinSecurity.IsConfigured(_storedPin) || PinSecurity.IsProtected(_storedPin))
                 return;
 
-            string protectedPin = PinSecurity.Protect(_entered);
+            string protectedPin = PinSecurity.ProtectLegacy(_entered);
             _settings.Set("StaffPin", protectedPin);
             _storedPin = protectedPin;
         }
