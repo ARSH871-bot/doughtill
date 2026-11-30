@@ -159,5 +159,20 @@ namespace PizzaExpress.Tests.Tests
             Assert.IsTrue(PinSecurity.Verify("9876", stored));
             Assert.AreEqual(0, errors.Length);
         }
+
+        [TestMethod]
+        public void TrySaveStaffPin_Placeholder_WithLegacyShortPin_HashesWithoutThrowing()
+        {
+            var settings = new SpySettings();
+            settings.Set("StaffPin", "12");
+            var errors = new StringBuilder();
+
+            bool result = SettingsForm.TrySaveStaffPin(settings, SettingsForm.StaffPinConfiguredPlaceholder, errors);
+
+            Assert.IsTrue(result);
+            string stored = settings.Get("StaffPin");
+            Assert.IsTrue(PinSecurity.IsProtected(stored));
+            Assert.IsTrue(PinSecurity.Verify("12", stored));
+        }
     }
 }

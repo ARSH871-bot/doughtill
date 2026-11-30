@@ -734,7 +734,224 @@ namespace PizzaExpress.Tests.Tests
             });
         }
 
+        // ── v2.77: Review totals and checkout money come from CartState only ──────
+
+        [TestMethod]
+        public void ContextMenuIncrease_UpdatesReviewTotalsAndAmountDue()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                ConfirmLargePizza(form);
+                SelectRow(form, 0);
+                ClickMenu(form, "menuIncreaseQty");
+
+                Assert.AreEqual("$20.00", TextOf(form, "txtSubtotal"), "Review subtotal must follow the cart.");
+                Assert.AreEqual("$3.00",  TextOf(form, "txtTax"),      "Review GST must follow the cart.");
+                Assert.AreEqual("$23.00", TextOf(form, "txtTotalDue"), "Review total must follow the cart.");
+
+                WinFormsTestHelper.FindByName<Button>(form, "btnCheckOut").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+                Assert.AreEqual("$23.00", TextOf(form, "txtAmountDue"), "Checkout must ask for the current total.");
+            });
+        }
+
+        [TestMethod]
+        public void ContextMenuRemove_UpdatesReviewTotals()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+                WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+                WinFormsTestHelper.FindByName<CheckBox>(form, "cbCoke").Checked = true;
+                WinFormsTestHelper.FindByName<TextBox>(form, "txtQtyCoke").Text = "2";
+                WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+                Assert.AreEqual("$12.90", TextOf(form, "txtSubtotal"));
+
+                SelectRow(form, RowIndexOf(form, "Coke - Can"));
+                ClickMenu(form, "menuRemoveItem");
+
+                Assert.AreEqual("$10.00", TextOf(form, "txtSubtotal"), "Removing a line must update the review subtotal.");
+                Assert.AreEqual("$11.50", TextOf(form, "txtTotalDue"));
+            });
+        }
+
+        [TestMethod]
+        public void StaleAmount_AfterIncrease_IsRejectedAtPay()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                ConfirmLargePizza(form);
+                SelectRow(form, 0);
+                ClickMenu(form, "menuIncreaseQty");
+                GoToCheckoutWithCustomer(form);
+
+                WinFormsTestHelper.FindByName<ComboBox>(form, "cboPaymentMethod").SelectedItem = "Cash";
+                WinFormsTestHelper.FindByName<TextBox>(form, "txtAmountPaid").Text = "11.50";
+                using (new WinFormsTestHelper.DialogAutoCloser("Payment Error"))
+                    WinFormsTestHelper.FindByName<Button>(form, "btnPay").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+
+                Assert.IsFalse(WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder").Enabled,
+                    "Paying the pre-edit total (11.50) for a 23.00 cart must be rejected.");
+                Assert.AreEqual(0, repo.LoadAll().Count);
+            });
+        }
+
+        [TestMethod]
+        public void EditAfterPayValidated_ReturnViaTabHeader_SubmitBlocked()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                ConfirmLargePizza(form);
+                GoToCheckoutWithCustomer(form);
+                WinFormsTestHelper.FindByName<ComboBox>(form, "cboPaymentMethod").SelectedItem = "Cash";
+                WinFormsTestHelper.FindByName<TextBox>(form, "txtAmountPaid").Text = "11.50";
+                WinFormsTestHelper.FindByName<Button>(form, "btnPay").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+                var btnSubmit = WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder");
+                Assert.IsTrue(btnSubmit.Enabled, "Precondition: payment validated.");
+
+                var tabs = WinFormsTestHelper.FindByName<TabControl>(form, "tabControl1");
+                tabs.SelectedIndex = 1;
+                WinFormsTestHelper.PumpEvents();
+                SelectRow(form, 0);
+                ClickMenu(form, "menuIncreaseQty");
+                tabs.SelectedIndex = 2;
+                WinFormsTestHelper.PumpEvents();
+
+                Assert.IsFalse(btnSubmit.Enabled, "Editing the cart must invalidate the validated payment.");
+
+                var submit = typeof(Form1).GetMethod("btnSubmitOrder_Click", BindingFlags.NonPublic | BindingFlags.Instance);
+                using (new WinFormsTestHelper.DialogAutoCloser("Payment"))
+                    submit.Invoke(form, new object[] { form, EventArgs.Empty });
+                WinFormsTestHelper.PumpEvents();
+                Assert.AreEqual(0, repo.LoadAll().Count, "Submit must not save an order whose payment no longer matches.");
+            });
+        }
+
+        [TestMethod]
+        public void CheckOut_WhenNoPizzaLeft_IsRefused()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+                WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+                WinFormsTestHelper.FindByName<CheckBox>(form, "cbCoke").Checked = true;
+                WinFormsTestHelper.FindByName<TextBox>(form, "txtQtyCoke").Text = "1";
+                WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+
+                SelectRow(form, 0);
+                ClickMenu(form, "menuRemoveItem");
+
+                using (new WinFormsTestHelper.DialogAutoCloser("Order Error"))
+                    WinFormsTestHelper.FindByName<Button>(form, "btnCheckOut").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+
+                Assert.AreEqual(1, WinFormsTestHelper.FindByName<TabControl>(form, "tabControl1").SelectedIndex,
+                    "Check Out must refuse a cart with no pizza, like Confirm does.");
+            });
+        }
+
+        [TestMethod]
+        public void PromoAfterQuantityChange_PersistsConsistentMoney()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                ConfirmLargePizza(form);
+                SelectRow(form, 0);
+                ClickMenu(form, "menuIncreaseQty");
+                GoToCheckoutWithCustomer(form);
+
+                WinFormsTestHelper.FindByName<ComboBox>(form, "cboPaymentMethod").SelectedItem = "Promo Card";
+                WinFormsTestHelper.FindByName<TextBox>(form, "txtCardOrPromo").Text = "PIZZA10";
+                using (new WinFormsTestHelper.DialogAutoCloser("Promo Applied"))
+                    WinFormsTestHelper.FindByName<Button>(form, "btnPay").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+                WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+
+                var record = repo.LoadAll().Single();
+                Assert.AreEqual(20.00m, record.Subtotal);
+                Assert.AreEqual(2.00m,  record.Discount);
+                Assert.AreEqual(2.70m,  record.Tax);
+                Assert.AreEqual(20.70m, record.Total);
+            });
+        }
+
         // ── Helpers ───────────────────────────────────────────────────────────────
+
+        private static void RunWithForm(Action<Form1, OrderRepository, CartStateService> body)
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var repo      = new OrderRepository(tempDir);
+                    var settings  = new SettingsRepository(tempDir);
+                    var cartState = new CartStateService();
+                    using (var form = new Form1(repo, new CartService(settings), settings, showReceiptDialogs: false,
+                                                confirmationService: null, liveTotalService: null, cartState: cartState))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+                        body(form, repo, cartState);
+                    }
+                }
+                finally { DeleteTempDataDirectory(tempDir); }
+            });
+        }
+
+        private static void ConfirmLargePizza(Form1 form)
+        {
+            WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+            WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+            WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+            WinFormsTestHelper.PumpEvents();
+            Assert.AreEqual("$11.50", TextOf(form, "txtTotalDue"), "Precondition: Large pizza total.");
+        }
+
+        private static void GoToCheckoutWithCustomer(Form1 form)
+        {
+            WinFormsTestHelper.FindByName<Button>(form, "btnCheckOut").PerformClick();
+            WinFormsTestHelper.PumpEvents();
+            WinFormsTestHelper.FindByName<TextBox>(form, "txtFirstName").Text  = "Jamie";
+            WinFormsTestHelper.FindByName<TextBox>(form, "txtLastName").Text   = "Taylor";
+            WinFormsTestHelper.FindByName<TextBox>(form, "txtAddress").Text    = "1 Queen Street";
+            WinFormsTestHelper.FindByName<TextBox>(form, "txtPostalCode").Text = "1010";
+        }
+
+        private static void SelectRow(Form1 form, int index)
+        {
+            var lv = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
+            lv.SelectedItems.Clear();
+            lv.Items[index].Selected = true;
+            WinFormsTestHelper.PumpEvents();
+        }
+
+        private static int RowIndexOf(Form1 form, string itemText)
+        {
+            var lv = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
+            for (int i = 0; i < lv.Items.Count; i++)
+                if (lv.Items[i].Text == itemText) return i;
+            Assert.Fail($"Row '{itemText}' not found in lvOrder.");
+            return -1;
+        }
+
+        private static void ClickMenu(Form1 form, string menuName)
+        {
+            var ctx  = WinFormsTestHelper.GetPrivateField<ContextMenuStrip>(form, "_lvContextMenu");
+            var item = (ToolStripMenuItem)ctx.Items.Find(menuName, false)[0];
+            typeof(ToolStripItem).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(item, new object[] { EventArgs.Empty });
+            WinFormsTestHelper.PumpEvents();
+        }
+
+        private static string TextOf(Form1 form, string textBoxName)
+            => WinFormsTestHelper.FindByName<TextBox>(form, textBoxName).Text;
 
         private static string CreateTempDataDirectory()
         {

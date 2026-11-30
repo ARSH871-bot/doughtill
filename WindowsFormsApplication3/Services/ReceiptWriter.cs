@@ -19,6 +19,8 @@ namespace WindowsFormsApplication3.Services
             sb.AppendLine("      PIZZA EXPRESS NEW ZEALAND");
             sb.AppendLine("========================================");
             sb.AppendLine($"Date: {order.OrderDate:yyyy-MM-dd HH:mm:ss}");
+            if (!string.IsNullOrWhiteSpace(order.OrderId))
+                sb.AppendLine($"Order ID:    {order.OrderId}");
             sb.AppendLine();
 
             sb.AppendLine("CUSTOMER INFORMATION");

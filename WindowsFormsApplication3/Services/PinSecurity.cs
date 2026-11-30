@@ -28,11 +28,30 @@ namespace WindowsFormsApplication3.Services
             if (!validation.IsValid)
                 throw new ArgumentException(validation.ErrorMessage, "plainTextPin");
 
+            return HashForStorage(plainTextPin.Trim());
+        }
+
+        /// <summary>
+        /// Hashes an EXISTING legacy plaintext PIN for storage without today's 4-12 digit
+        /// rule, so an old short PIN is upgraded instead of locking staff out. New PINs
+        /// must go through <see cref="Protect"/>.
+        /// </summary>
+        public static string ProtectLegacy(string legacyPin)
+        {
+            string value = (legacyPin ?? string.Empty).Trim();
+            if (value.Length == 0)
+                throw new ArgumentException("A legacy PIN to protect must not be blank.", "legacyPin");
+
+            return HashForStorage(value);
+        }
+
+        private static string HashForStorage(string pin)
+        {
             byte[] salt = new byte[SaltSize];
             using (var rng = RandomNumberGenerator.Create())
                 rng.GetBytes(salt);
 
-            byte[] hash = Hash(plainTextPin.Trim(), salt, Iterations);
+            byte[] hash = Hash(pin, salt, Iterations);
             return string.Format(
                 "{0}${1}${2}${3}",
                 Prefix,

@@ -124,6 +124,10 @@ namespace PizzaExpress.Tests.Tests
             => Assert.AreEqual(0m, _cart.CalculateTax(0m));
 
         [TestMethod]
+        public void CalculateTax_MidpointRoundsAwayFromZero()
+            => Assert.AreEqual(0.65m, _cart.CalculateTax(4.30m), "4.30 x 15% = 0.645 must round like MoneyTruthService.");
+
+        [TestMethod]
         public void CalculateTax_TenDollars_ReturnsFifteenPercent()
             => Assert.AreEqual(1.50m, _cart.CalculateTax(10.00m));
 
@@ -198,6 +202,26 @@ namespace PizzaExpress.Tests.Tests
             var items = cart.BuildPizzaItems(PizzaSize.Small, CrustType.Normal, 1, null);
 
             Assert.AreEqual(4.00m, items[0].TotalPrice);
+        }
+
+        [TestMethod]
+        public void Prices_ParsedInvariant_UnderCommaDecimalCulture()
+        {
+            var original = System.Threading.Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                // Settings always stores invariant "4.00"; de-DE would read that as 400.
+                System.Threading.Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+                var cart = new CartService(new StubSettingsRepository(
+                    new Dictionary<string, string> { ["PizzaPrice.Small"] = "4.00", ["DrinkCanPrice"] = "1.45" }));
+
+                Assert.AreEqual(4.00m, cart.BuildPizzaItems(PizzaSize.Small, CrustType.Normal, 1, null)[0].UnitPrice);
+                Assert.AreEqual(1.45m, cart.GetDrinkCanPrice());
+            }
+            finally
+            {
+                System.Threading.Thread.CurrentThread.CurrentCulture = original;
+            }
         }
 
         private sealed class StubSettingsRepository : ISettingsRepository

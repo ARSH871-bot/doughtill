@@ -172,5 +172,18 @@ namespace PizzaExpress.Tests.Tests
             Assert.AreEqual(8, result.Record.Id.Length);
             Assert.AreEqual(result.Record.Id, result.Record.Id.ToUpperInvariant());
         }
+
+        [TestMethod]
+        public void Submit_ReceiptContainsPersistedOrderId()
+        {
+            var repo = Substitute.For<IOrderRepository>();
+            var svc  = new OrderSubmissionService(repo, new ReceiptWriter());
+            var order = MakeOrder();
+            order.Items.Add(new OrderItem("Normal Crust Large Pizza", 1, 10m));
+
+            var result = svc.Submit(order);
+
+            StringAssert.Contains(result.ReceiptText, "Order ID:    " + result.Record.Id);
+        }
     }
 }

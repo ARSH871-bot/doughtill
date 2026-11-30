@@ -98,6 +98,18 @@ namespace WindowsFormsApplication3.Services
         }
 
         /// <inheritdoc/>
+        public bool Exists(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return false;
+
+            using (var conn = OpenConnection())
+            {
+                return conn.ExecuteScalar<long>(
+                    "SELECT COUNT(*) FROM Orders WHERE Id = @Id", new { Id = id }) > 0;
+            }
+        }
+
+        /// <inheritdoc/>
         public List<OrderRecord> LoadAll()
         {
             using (var conn = OpenConnection())
@@ -121,7 +133,8 @@ namespace WindowsFormsApplication3.Services
             {
                 conditions.Add(
                     "(LOWER(CustomerName) LIKE @Pattern OR LOWER(Region) LIKE @Pattern " +
-                    "OR LOWER(PaymentMethod) LIKE @Pattern OR OrderDate LIKE @Pattern)");
+                    "OR LOWER(PaymentMethod) LIKE @Pattern OR OrderDate LIKE @Pattern " +
+                    "OR LOWER(Id) LIKE @Pattern)");
             }
             if (hasFrom) conditions.Add("OrderDate >= @From");
             if (hasTo) conditions.Add("OrderDate <= @To");
@@ -155,7 +168,8 @@ namespace WindowsFormsApplication3.Services
                 var row = conn.QueryFirstOrDefault<SummaryRow>(
                     "SELECT COUNT(*) AS TotalOrders, " +
                     "       COALESCE(SUM(Total), 0) AS TotalRevenue, " +
-                    "       COALESCE(AVG(Total), 0) AS AverageOrderValue " +
+                    "       COALESCE(AVG(Total), 0) AS AverageOrderValue, " +
+                    "       COALESCE(SUM(Tax), 0) AS TotalGst " +
                     "FROM Orders " +
                     "WHERE (Status IS NULL OR Status = 'Active')");
 
@@ -167,6 +181,7 @@ namespace WindowsFormsApplication3.Services
                     TotalOrders = (int)row.TotalOrders,
                     TotalRevenue = Math.Round((decimal)row.TotalRevenue, 2),
                     AverageOrderValue = Math.Round((decimal)row.AverageOrderValue, 2),
+                    TotalGst = MoneyTruthService.RoundMoney((decimal)row.TotalGst),
                 };
             }
         }
@@ -207,7 +222,8 @@ namespace WindowsFormsApplication3.Services
                 var row = conn.QueryFirstOrDefault<SummaryRow>(
                     "SELECT COUNT(*) AS TotalOrders, " +
                     "       COALESCE(SUM(Total), 0) AS TotalRevenue, " +
-                    "       COALESCE(AVG(Total), 0) AS AverageOrderValue " +
+                    "       COALESCE(AVG(Total), 0) AS AverageOrderValue, " +
+                    "       COALESCE(SUM(Tax), 0) AS TotalGst " +
                     $"FROM Orders {where}",
                     new
                     {
@@ -223,6 +239,7 @@ namespace WindowsFormsApplication3.Services
                     TotalOrders = (int)row.TotalOrders,
                     TotalRevenue = Math.Round((decimal)row.TotalRevenue, 2),
                     AverageOrderValue = Math.Round((decimal)row.AverageOrderValue, 2),
+                    TotalGst = MoneyTruthService.RoundMoney((decimal)row.TotalGst),
                 };
             }
         }
@@ -440,6 +457,7 @@ namespace WindowsFormsApplication3.Services
             public long TotalOrders { get; set; }
             public double TotalRevenue { get; set; }
             public double AverageOrderValue { get; set; }
+            public double TotalGst { get; set; }
         }
 
         private sealed class DailySummaryRow

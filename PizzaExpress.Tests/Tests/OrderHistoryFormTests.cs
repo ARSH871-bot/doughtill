@@ -471,5 +471,22 @@ namespace PizzaExpress.Tests.Tests
             if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
                 Directory.Delete(dir, recursive: true);
         }
+
+        // ── v2.77: V / Delete / Enter shortcuts must not fire while typing ─────
+
+        [TestMethod]
+        public void IsTypingTarget_TextInputs_True()
+        {
+            using (var tb = new TextBox()) Assert.IsTrue(OrderHistoryForm.IsTypingTarget(tb));
+            using (var dtp = new DateTimePicker()) Assert.IsTrue(OrderHistoryForm.IsTypingTarget(dtp));
+            using (var cbo = new ComboBox()) Assert.IsTrue(OrderHistoryForm.IsTypingTarget(cbo));
+        }
+
+        [TestMethod]
+        public void IsTypingTarget_ListOrNull_False()
+        {
+            using (var lv = new ListView()) Assert.IsFalse(OrderHistoryForm.IsTypingTarget(lv));
+            Assert.IsFalse(OrderHistoryForm.IsTypingTarget(null));
+        }
     }
 }

@@ -27,11 +27,15 @@ namespace WindowsFormsApplication3
             // service implementations; everywhere else depends on interfaces.
             string dataDir = DefaultDataDirectory();
 
-            // 1. Run database migrations (idempotent  -  safe on every startup).
-            DatabaseMigrator.Run(dataDir);
-
-            // 2a. Rolling daily auto-backup (keeps last 7; no-op when DB absent).
-            DatabaseBackupService.RunAutoBackup(dataDir);
+            // 1. Migrations (idempotent) + 2a. rolling daily auto-backup. An unreadable
+            //    database ends here with recovery steps instead of an unhandled crash.
+            string startupError = InitializeDataStore(dataDir);
+            if (startupError != null)
+            {
+                MessageBox.Show(startupError, "Pizza Express - Cannot Open Database",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
 
             // 2b. Wire services.
             IOrderRepository   repo     = new OrderRepository(dataDir);
@@ -49,6 +53,41 @@ namespace WindowsFormsApplication3
             }
 
             Application.Run(new Form1(repo, cart, settings));
+        }
+
+        /// <summary>
+        /// Opens/migrates the database and takes the daily auto-backup. Returns null on
+        /// success, or a recovery message (with the database and backup paths) when the
+        /// database cannot be opened. A failed auto-backup is logged but never blocks startup.
+        /// </summary>
+        internal static string InitializeDataStore(string dataDir)
+        {
+            var logger = new FileLogger();
+            try
+            {
+                DatabaseMigrator.Run(dataDir);
+            }
+            catch (Exception ex)
+            {
+                logger.Error("Database could not be opened at startup", ex);
+                return "Pizza Express could not open its order database, so it will close to protect your data.\n\n" +
+                       $"Problem: {ex.Message}\n\n" +
+                       $"Database: {Path.Combine(dataDir, "orders.db")}\n" +
+                       $"Daily backups: {Path.Combine(dataDir, "Backups")}\n\n" +
+                       "To recover: rename orders.db, copy the newest orders_auto_*.db from the backups " +
+                       "folder into the same place as orders.db, then start Pizza Express again.";
+            }
+
+            try
+            {
+                DatabaseBackupService.RunAutoBackup(dataDir);
+            }
+            catch (Exception ex)
+            {
+                logger.Error("Daily auto-backup failed", ex);
+            }
+
+            return null;
         }
 
         internal static string DefaultDataDirectory()

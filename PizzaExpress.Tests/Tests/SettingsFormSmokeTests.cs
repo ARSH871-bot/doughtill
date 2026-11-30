@@ -12,6 +12,42 @@ namespace PizzaExpress.Tests.Tests
     [TestClass]
     public class SettingsFormSmokeTests
     {
+        // ── v2.77: DeliveryMinutes saves as a whole number and is honoured ──────
+
+        [TestMethod]
+        public void SettingsForm_SaveDeliveryMinutes_StoresWholeNumber()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDir();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var settings = new SettingsRepository(tempDir);
+
+                    using (var form = new SettingsForm(settings, tempDir))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+
+                        var grid = System.Linq.Enumerable.Single(WinFormsTestHelper.EnumerateControls<DataGridView>(form));
+                        foreach (DataGridViewRow row in grid.Rows)
+                            if ((row.Tag as string) == "DeliveryMinutes")
+                                row.Cells["Value"].Value = "45";
+
+                        using (new WinFormsTestHelper.DialogAutoCloser("Saved"))
+                            WinFormsTestHelper.FindByTextPrefix<Button>(form, "Save Changes").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+                    }
+
+                    Assert.AreEqual("45", settings.Get("DeliveryMinutes"));
+                    var checkout = new CheckoutWorkflowService(new PromoEngine(), new OrderValidator());
+                    Assert.AreEqual(45, checkout.GetDeliveryMinutes(settings), "The saved delivery time must reach the receipt.");
+                }
+                finally { DeleteTempDir(tempDir); }
+            });
+        }
+
         // ── Cancel button closes form ─────────────────────────────────────────
 
         [TestMethod]

@@ -12,6 +12,8 @@ namespace WindowsFormsApplication3.Models
     /// </summary>
     public class Order
     {
+        /// <summary>Persisted order ID; null until the order has been saved.</summary>
+        public string          OrderId     { get; set; }
         public List<OrderItem> Items       { get; }      = new List<OrderItem>();
         public Customer        Customer    { get; set; } = new Customer();
         public string          PaymentMethod    { get; set; }

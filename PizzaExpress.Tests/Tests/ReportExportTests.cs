@@ -16,13 +16,92 @@ namespace PizzaExpress.Tests.Tests
 
         // ── Helpers ───────────────────────────────────────────────────────────
 
-        private static OrderSummary MakeSummary(int orders = 5, decimal revenue = 200m)
+        private static OrderSummary MakeSummary(int orders = 5, decimal revenue = 200m, decimal? gst = null)
             => new OrderSummary
             {
                 TotalOrders      = orders,
                 TotalRevenue     = revenue,
                 AverageOrderValue = orders > 0 ? revenue / orders : 0m,
+                TotalGst         = gst ?? Math.Round(revenue - revenue / 1.15m, 2),
             };
+
+        // ── v2.77: GST from stored tax, machine-readable CSV money, safe CSV text ──
+
+        [TestMethod]
+        public void BuildZReportText_UsesSummaryTotalGst()
+        {
+            // Back-calculating 100 / 1.15 would give 13.04; the stored sum is the truth.
+            string text = EndOfDayForm.BuildZReportText(new DateTime(2026, 5, 11), MakeSummary(4, 100m, 12.99m),
+                MakePayments(), MakeTopItems(), new DateTime(2026, 5, 11, 22, 0, 0));
+            StringAssert.Contains(text, "12.99");
+            Assert.IsFalse(text.Contains("13.04"));
+        }
+
+        [TestMethod]
+        public void BuildZReportCsv_UsesSummaryTotalGst()
+        {
+            string csv = EndOfDayForm.BuildZReportCsv(new DateTime(2026, 5, 11), MakeSummary(4, 100m, 12.99m),
+                MakePayments(), MakeTopItems());
+            StringAssert.Contains(csv, "GST: 12.99");
+        }
+
+        [TestMethod]
+        public void BuildSalesReportCsv_LargeRevenue_HasNoThousandsSeparator()
+        {
+            var daily = new List<DailySummary>
+            {
+                new DailySummary { Day = new DateTime(2026, 5, 1), OrderCount = 3, Revenue = 1234.5m, Gst = 161.02m },
+            };
+            string csv = SalesReportForm.BuildSalesReportCsv(new DateTime(2026, 5, 1), new DateTime(2026, 5, 31),
+                MakeSummary(3, 1234.5m, 161.02m), daily, MakeTopItems(), MakePayments());
+
+            StringAssert.Contains(csv, "2026-05-01,3,1234.50,161.02");
+            StringAssert.Contains(csv, "GST: 161.02");
+        }
+
+        [TestMethod]
+        public void BuildHistoryCsv_IncludesStatusAndOrderId()
+        {
+            var record = new OrderRecord
+            {
+                Id = "AB12CD34", OrderDate = new DateTime(2026, 5, 1), CustomerName = "A",
+                Region = "Auckland", PaymentMethod = "Cash", Total = 10m, Status = "Voided",
+            };
+            string[] lines = OrderHistoryForm.BuildHistoryCsv(new[] { record })
+                .Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray();
+
+            Assert.AreEqual("Date/Time,Customer,Region,Payment,Total NZD,Status,Order ID", lines[0]);
+            StringAssert.EndsWith(lines[1], ",10.00,\"Voided\",\"AB12CD34\"");
+        }
+
+        [TestMethod]
+        public void BuildHistoryCsv_EmbeddedQuote_IsDoubled()
+        {
+            var record = new OrderRecord { OrderDate = new DateTime(2026, 5, 1), CustomerName = "Sam \"The Man\"", Total = 1m };
+            StringAssert.Contains(OrderHistoryForm.BuildHistoryCsv(new[] { record }), "\"Sam \"\"The Man\"\"\"");
+        }
+
+        [TestMethod]
+        public void BuildHistoryCsv_FormulaLikeName_IsNeutralised()
+        {
+            var record = new OrderRecord { OrderDate = new DateTime(2026, 5, 1), CustomerName = "=SUM(A1)", Total = 1m };
+            StringAssert.Contains(OrderHistoryForm.BuildHistoryCsv(new[] { record }), "\"'=SUM(A1)\"");
+        }
+
+        [TestMethod]
+        public void BuildOrderDetailText_WithDiscount_ShowsDiscountAndNet()
+        {
+            var record = new OrderRecord
+            {
+                Id = "AB12CD34", OrderDate = new DateTime(2026, 5, 1), CustomerName = "A",
+                Subtotal = 20m, Discount = 2m, DiscountDescription = "PIZZA10", Tax = 2.70m, Total = 20.70m,
+            };
+            string text = OrderHistoryForm.BuildOrderDetailText(record);
+
+            StringAssert.Contains(text, "Discount (PIZZA10)");
+            StringAssert.Contains(text, "-$2.00");
+            StringAssert.Contains(text, "$18.00");
+        }
 
         private static List<DailySummary> MakeDailySummaries()
             => new List<DailySummary>
