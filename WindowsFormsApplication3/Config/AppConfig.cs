@@ -30,6 +30,14 @@ namespace WindowsFormsApplication3.Config
         public const decimal WaterPrice    = 1.25m;
         public const decimal SidePrice     = 3.00m;
 
+        // -- Toppings, in menu order (Form1's topping checkboxes map to this by position) --
+        public static readonly IReadOnlyList<string> Toppings = new[]
+        {
+            "Pepperoni", "Extra Cheese", "Mushroom", "Ham", "Bacon", "Ground Beef", "Jalapeno",
+            "Pineapple", "Dried Shrimps", "Anchovies", "Sun Dried Tomatoes", "Spinach",
+            "Roasted Garlic", "Shredded Chicken",
+        };
+
         // -- Cart line note chips (operator instructions; not priced) --
         public static readonly IReadOnlyList<string> NoteChips = new[]
         {

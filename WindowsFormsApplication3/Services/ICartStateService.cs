@@ -29,6 +29,19 @@ namespace WindowsFormsApplication3.Services
         void             RemoveLineOrGroup(Guid lineId);
         bool             CanDecrementLineOrGroup(Guid lineId);
 
+        /// <summary>The pizza a group represents (from its base line), or null if it is not a pizza.</summary>
+        PizzaChoice      GetPizzaChoice(Guid groupId);
+
+        /// <summary>Sum of the group's line totals (excluding GST).</summary>
+        decimal          GroupTotal(Guid groupId);
+
+        /// <summary>
+        /// Replaces a whole pizza in place: same position and GroupId, the base line keeps its
+        /// id and notes, toppings still present keep theirs, removed toppings drop theirs.
+        /// Returns false and changes nothing when the group does not exist.
+        /// </summary>
+        bool             ReplaceGroup(Guid groupId, IReadOnlyList<CartLine> newLines);
+
         void             BeginEdit(Guid lineId);
         CartEditSession  SaveEdit(CartLine editedLine);
         void             CancelEdit();

@@ -880,6 +880,125 @@ namespace PizzaExpress.Tests.Tests
             });
         }
 
+        // ── v2.78: Edit pizza (Phase 3B-2b) ───────────────────────────────────────
+
+        private static PizzaChoice Choice(PizzaSize size, CrustType crust, int qty, params string[] toppings)
+            => new PizzaChoice { Size = size, Crust = crust, Quantity = qty, Toppings = toppings };
+
+        private static bool EditPizzaEnabledFor(Form1 form, int row)
+        {
+            SelectRow(form, row);
+            var ctx = WinFormsTestHelper.GetPrivateField<ContextMenuStrip>(form, "_lvContextMenu");
+            typeof(ToolStripDropDown).GetMethod("OnOpening", BindingFlags.NonPublic | BindingFlags.Instance)
+                .Invoke(ctx, new object[] { new System.ComponentModel.CancelEventArgs() });
+            return ctx.Items.Find("menuEditPizza", false)[0].Enabled;
+        }
+
+        [TestMethod]
+        public void EditPizzaMenu_EnabledForPizzaAndNoteRows_DisabledForDrinks()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+                WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+                WinFormsTestHelper.FindByName<CheckBox>(form, "cbCoke").Checked = true;
+                WinFormsTestHelper.FindByName<TextBox>(form, "txtQtyCoke").Text = "1";
+                WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+                form.ApplyLineNotes(cartState.Lines[0].Id, new[] { "Well done" }, string.Empty);
+
+                Assert.IsTrue(EditPizzaEnabledFor(form, 0), "Pizza row.");
+                Assert.IsTrue(EditPizzaEnabledFor(form, 1), "The pizza's note sub-row targets the same pizza.");
+                Assert.IsFalse(EditPizzaEnabledFor(form, RowIndexOf(form, "Coke - Can")), "Drinks are not pizzas.");
+            });
+        }
+
+        [TestMethod]
+        public void MenuEditPizza_OpensDialog_CancelLeavesCartUnchanged()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                ConfirmLargePizza(form);
+                SelectRow(form, 0);
+                string before = string.Join("|", cartState.Lines.Select(l => l.Name + "x" + l.Quantity));
+
+                using (new WinFormsTestHelper.DialogAutoCloser("Edit pizza"))
+                    ClickMenu(form, "menuEditPizza");
+
+                Assert.AreEqual(before, string.Join("|", cartState.Lines.Select(l => l.Name + "x" + l.Quantity)));
+                Assert.AreEqual("$11.50", TextOf(form, "txtTotalDue"));
+            });
+        }
+
+        [TestMethod]
+        public void ApplyPizzaEdit_ReplacesPizzaInPlace_AndUpdatesReviewTotals()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                WinFormsTestHelper.FindByName<RadioButton>(form, "rbSizeLarge").Checked   = true;
+                WinFormsTestHelper.FindByName<RadioButton>(form, "rbCrustNormal").Checked = true;
+                WinFormsTestHelper.FindByName<CheckBox>(form, "cbCoke").Checked = true;
+                WinFormsTestHelper.FindByName<TextBox>(form, "txtQtyCoke").Text = "1";
+                WinFormsTestHelper.FindByName<Button>(form, "btnConfirmOrder").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+                Guid g = cartState.Lines[0].GroupId.Value;
+
+                form.ApplyPizzaEdit(g, Choice(PizzaSize.Medium, CrustType.Cheesy, 2, "Pepperoni"));
+
+                var lv = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
+                Assert.AreEqual("Cheesy Crust Medium Pizza", lv.Items[0].Text, "The edited pizza stays first.");
+                Assert.AreEqual("Coke - Can", lv.Items[lv.Items.Count - 1].Text);
+                Assert.AreEqual("$16.95", TextOf(form, "txtSubtotal"), "7.00x2 + 0.75x2 + 1.45");
+            });
+        }
+
+        [TestMethod]
+        public void ApplyPizzaEdit_AfterPayValidated_DisablesSubmit()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                ConfirmLargePizza(form);
+                Guid g = cartState.Lines[0].GroupId.Value;
+                GoToCheckoutWithCustomer(form);
+                WinFormsTestHelper.FindByName<ComboBox>(form, "cboPaymentMethod").SelectedItem = "Cash";
+                WinFormsTestHelper.FindByName<TextBox>(form, "txtAmountPaid").Text = "11.50";
+                WinFormsTestHelper.FindByName<Button>(form, "btnPay").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+                var btnSubmit = WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder");
+                Assert.IsTrue(btnSubmit.Enabled, "Precondition: payment validated.");
+
+                form.ApplyPizzaEdit(g, Choice(PizzaSize.ExtraLarge, CrustType.Normal, 1));
+
+                Assert.IsFalse(btnSubmit.Enabled, "Editing a pizza must invalidate the validated payment.");
+            });
+        }
+
+        [TestMethod]
+        public void EditedPizza_IsChargedReceiptedAndPersisted()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                ConfirmLargePizza(form);
+                form.ApplyPizzaEdit(cartState.Lines[0].GroupId.Value, Choice(PizzaSize.Medium, CrustType.Cheesy, 2, "Pepperoni"));
+                Assert.AreEqual("$17.83", TextOf(form, "txtTotalDue"), "15.50 + 15% GST (2.325 rounds to 2.33)");
+
+                GoToCheckoutWithCustomer(form);
+                WinFormsTestHelper.FindByName<ComboBox>(form, "cboPaymentMethod").SelectedItem = "Cash";
+                WinFormsTestHelper.FindByName<TextBox>(form, "txtAmountPaid").Text = "17.83";
+                WinFormsTestHelper.FindByName<Button>(form, "btnPay").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+                WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+
+                var record = repo.LoadAll().Single();
+                Assert.AreEqual(17.83m, record.Total);
+                Assert.IsTrue(record.Lines.Any(l => l.Item == "Cheesy Crust Medium Pizza" && l.Quantity == 2));
+                Assert.IsTrue(record.Lines.Any(l => l.Item == "  Pepperoni Toppings" && l.Quantity == 2));
+                Assert.IsFalse(record.Lines.Any(l => l.Item.Contains("Large")), "The original pizza must not be saved.");
+                StringAssert.Contains(WinFormsTestHelper.GetPrivateField<string>(form, "_lastReceiptText"), "Cheesy Crust Medium Pizza");
+            });
+        }
+
         // ── Helpers ───────────────────────────────────────────────────────────────
 
         private static void RunWithForm(Action<Form1, OrderRepository, CartStateService> body)

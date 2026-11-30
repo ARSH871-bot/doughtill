@@ -27,6 +27,7 @@ namespace WindowsFormsApplication3
         private readonly IOrderConfirmationService _confirmationService;
         private readonly ILiveTotalService _liveTotalService;
         private          ICartStateService  _cartState;
+        private readonly PizzaGroupBuilder  _pizzaBuilder;
 
         /// <summary>
         /// WinForms Designer constructor — uses default service implementations.
@@ -60,6 +61,7 @@ namespace WindowsFormsApplication3
             _confirmationService = confirmationService ?? new OrderConfirmationService(_validator);
             _liveTotalService    = liveTotalService    ?? new LiveTotalService();
             _cartState           = cartState           ?? new CartStateService();
+            _pizzaBuilder        = new PizzaGroupBuilder(_cart);
             InitializeComponent();
         }
 
@@ -318,6 +320,12 @@ namespace WindowsFormsApplication3
             var menuDuplicate = new ToolStripMenuItem("Duplicate line") { Name = "menuDuplicateLine" };
             menuDuplicate.Click += (s, ev) => runOnSelectedLine(id => _cartState.DuplicateLineOrGroup(id));
 
+            var menuEditPizza = new ToolStripMenuItem("Edit pizza...") { Name = "menuEditPizza" };
+            menuEditPizza.Click += (s, ev) =>
+            {
+                if (TryGetSelectedPizzaGroup(out Guid editGroupId)) OpenEditPizza(editGroupId);
+            };
+
             var menuEditNotes = new ToolStripMenuItem("Edit notes...") { Name = "menuEditNotes" };
             menuEditNotes.Click += (s, ev) =>
             {
@@ -349,6 +357,7 @@ namespace WindowsFormsApplication3
             _lvContextMenu.Items.Add(menuIncrease);
             _lvContextMenu.Items.Add(menuDecrease);
             _lvContextMenu.Items.Add(menuDuplicate);
+            _lvContextMenu.Items.Add(menuEditPizza);
             _lvContextMenu.Items.Add(menuEditNotes);
             _lvContextMenu.Items.Add(new ToolStripSeparator());
             _lvContextMenu.Items.Add(menuRemove);
@@ -362,6 +371,7 @@ namespace WindowsFormsApplication3
                 menuIncrease.Enabled  = hasSel;
                 menuDecrease.Enabled  = hasSel;
                 menuDuplicate.Enabled = hasSel;
+                menuEditPizza.Enabled = hasSel && TryGetSelectedPizzaGroup(out _);
                 menuEditNotes.Enabled = hasSel;
                 menuRemove.Enabled    = hasSel;
                 if (hasSel && lvOrder.SelectedItems[0].Tag is Guid selId)
@@ -380,6 +390,12 @@ namespace WindowsFormsApplication3
             };
 
             lvOrder.ContextMenuStrip = _lvContextMenu;
+
+            // Double-clicking a pizza row is the fast path to "Edit pizza...".
+            lvOrder.DoubleClick += (s, ev) =>
+            {
+                if (TryGetSelectedPizzaGroup(out Guid dblGroupId)) OpenEditPizza(dblGroupId);
+            };
 
             // ── Tooltips ───────────────────────────────────────────────────────
             _toolTip = new ToolTip { AutoPopDelay = 5000, InitialDelay = 500 };
@@ -1281,26 +1297,16 @@ namespace WindowsFormsApplication3
 
         private List<string> CollectSelectedToppingNames()
         {
-            var names = new List<string>();
-            var toppingMap = new (CheckBox cb, string name)[]
+            // Same order as AppConfig.Toppings (the single source of topping names).
+            var boxes = new[]
             {
-                (cbPepperoni,       "Pepperoni"),
-                (cbExtraCheese,     "Extra Cheese"),
-                (cbMushroom,        "Mushroom"),
-                (cbHam,             "Ham"),
-                (cbBacon,           "Bacon"),
-                (cbGroundBeef,      "Ground Beef"),
-                (cbJalapeno,        "Jalapeno"),
-                (cbPineapple,       "Pineapple"),
-                (cbDriedShrimps,    "Dried Shrimps"),
-                (cbAnchovies,       "Anchovies"),
-                (cbSunDriedTomatoes,"Sun Dried Tomatoes"),
-                (cbSpinach,         "Spinach"),
-                (cbRoastedGarlic,   "Roasted Garlic"),
-                (cbShreddedChicken, "Shredded Chicken"),
+                cbPepperoni, cbExtraCheese, cbMushroom, cbHam, cbBacon, cbGroundBeef, cbJalapeno,
+                cbPineapple, cbDriedShrimps, cbAnchovies, cbSunDriedTomatoes, cbSpinach,
+                cbRoastedGarlic, cbShreddedChicken,
             };
-            foreach (var (cb, name) in toppingMap)
-                if (cb.Checked) names.Add(name);
+            var names = new List<string>();
+            for (int i = 0; i < boxes.Length; i++)
+                if (boxes[i].Checked) names.Add(AppConfig.Toppings[i]);
             return names;
         }
 
@@ -1363,6 +1369,50 @@ namespace WindowsFormsApplication3
             UpdateStatusBar();
         }
 
+        // Applies an edited pizza through the cart service (same position, ids, notes),
+        // then re-totals and invalidates any validated payment. The "Edit pizza..." dialog
+        // calls this on Save; tests call it directly.
+        internal void ApplyPizzaEdit(Guid groupId, PizzaChoice choice)
+        {
+            if (choice == null) return;
+            if (_cartState.ReplaceGroup(groupId, _pizzaBuilder.Build(choice, groupId)))
+                OnReviewCartEdited();
+        }
+
+        // True when the selected lvOrder row (pizza, topping or note sub-row) belongs to a pizza.
+        private bool TryGetSelectedPizzaGroup(out Guid groupId)
+        {
+            groupId = Guid.Empty;
+            if (lvOrder.SelectedItems.Count == 0 || !(lvOrder.SelectedItems[0].Tag is Guid lineId))
+                return false;
+
+            foreach (var line in _cartState.Lines)
+            {
+                if (line.Id != lineId) continue;
+                if (!line.GroupId.HasValue || _cartState.GetPizzaChoice(line.GroupId.Value) == null)
+                    return false;
+                groupId = line.GroupId.Value;
+                return true;
+            }
+            return false;
+        }
+
+        private void OpenEditPizza(Guid groupId)
+        {
+            var current = _cartState.GetPizzaChoice(groupId);
+            if (current == null) return;
+
+            var groupLines = _cartState.GetGroupLines(groupId);
+            string pizzaName = groupLines.Count > 0 ? groupLines[0].Name : "Pizza";
+            using (var dlg = new EditPizzaDialog(pizzaName, current, AppConfig.Toppings,
+                       _cartState.GroupTotal(groupId),
+                       choice => PizzaGroupBuilder.Total(_pizzaBuilder.Build(choice, Guid.Empty))))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                    ApplyPizzaEdit(groupId, dlg.SelectedChoice);
+            }
+        }
+
         // Builds CartLine list from current pizza selection (replaces BuildCurrentPizzaItems for cart use)
         private List<CartLine> BuildCurrentPizzaCartLines()
         {
@@ -1379,25 +1429,14 @@ namespace WindowsFormsApplication3
 
             if (!size.HasValue || !crust.HasValue) return new List<CartLine>();
 
-            var orderItems = _cart.BuildPizzaItems(size.Value, crust.Value,
-                                                   (int)nudPizzaQty.Value,
-                                                   CollectSelectedToppingNames());
-            var groupId = Guid.NewGuid();
-            var lines = new List<CartLine>();
-            foreach (var oi in orderItems)
+            var choice = new PizzaChoice
             {
-                lines.Add(new CartLine
-                {
-                    Kind      = oi.Name.TrimStart() != oi.Name ? "topping" : "pizza",
-                    Name      = oi.Name,
-                    Size      = size,
-                    Crust     = crust,
-                    Quantity  = oi.Quantity,
-                    UnitPrice = oi.UnitPrice,
-                    GroupId   = groupId,
-                });
-            }
-            return lines;
+                Size     = size.Value,
+                Crust    = crust.Value,
+                Quantity = (int)nudPizzaQty.Value,
+                Toppings = CollectSelectedToppingNames(),
+            };
+            return new List<CartLine>(_pizzaBuilder.Build(choice, Guid.NewGuid()));
         }
 
         private Customer BuildCustomer() => _checkout.BuildCustomer(

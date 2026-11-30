@@ -93,6 +93,73 @@ namespace WindowsFormsApplication3.Services
             return line.Quantity > 1;
         }
 
+        public PizzaChoice GetPizzaChoice(Guid groupId)
+        {
+            var baseLine = BaseLineOfGroup(groupId);
+            if (baseLine == null || !baseLine.Size.HasValue || !baseLine.Crust.HasValue) return null;
+
+            return new PizzaChoice
+            {
+                Size     = baseLine.Size.Value,
+                Crust    = baseLine.Crust.Value,
+                Quantity = baseLine.Quantity,
+                Toppings = new List<string>(baseLine.Toppings),
+            };
+        }
+
+        public decimal GroupTotal(Guid groupId)
+            => _lines.Where(l => l.GroupId == groupId).Sum(l => l.LineTotal);
+
+        public bool ReplaceGroup(Guid groupId, IReadOnlyList<CartLine> newLines)
+        {
+            if (newLines == null) throw new ArgumentNullException("newLines");
+
+            int insertAt = _lines.FindIndex(l => l.GroupId == groupId);
+            if (insertAt < 0 || newLines.Count == 0) return false;
+
+            var oldMembers = _lines.Where(l => l.GroupId == groupId).ToList();
+            var oldBase    = oldMembers.FirstOrDefault(l => l.Kind == PizzaKind);
+            var oldToppingsByName = oldMembers
+                .Where(l => l.Kind != PizzaKind)
+                .GroupBy(l => l.Name)
+                .ToDictionary(grp => grp.Key, grp => grp.First());
+
+            var replacement = new List<CartLine>(newLines.Count);
+            foreach (var source in newLines)
+            {
+                var line = CloneLine(source);
+                line.GroupId   = groupId;
+                line.IsEditing = false;
+
+                // Carry identity and operator notes across the edit where the line survives.
+                CartLine survivor = line.Kind == PizzaKind
+                    ? oldBase
+                    : (oldToppingsByName.TryGetValue(line.Name, out var topping) ? topping : null);
+                if (survivor != null)
+                {
+                    line.Id           = survivor.Id;
+                    line.NoteChips    = new List<string>(survivor.NoteChips);
+                    line.FreeTextNote = survivor.FreeTextNote;
+                }
+                else if (line.Id == Guid.Empty)
+                {
+                    line.Id = Guid.NewGuid();
+                }
+
+                replacement.Add(line);
+            }
+
+            // insertAt is the group's first member, so removing the group never shifts it.
+            _lines.RemoveAll(l => l.GroupId == groupId);
+            _lines.InsertRange(insertAt, replacement);
+
+            if (SelectedLineId.HasValue && !_lines.Any(l => l.Id == SelectedLineId.Value))
+                SelectedLineId = replacement[0].Id;
+
+            OnMutated();
+            return true;
+        }
+
         public event EventHandler Mutated;
 
         private void OnMutated() => Mutated?.Invoke(this, EventArgs.Empty);
