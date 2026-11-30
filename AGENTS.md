@@ -123,11 +123,10 @@ This section is a pointer only; `PROJECT_HANDOFF.md` is the authoritative curren
 state and `docs/LIFETIME_PRODUCT_STRATEGY.md` is the authoritative long-term
 strategy. Trust fresh git/test/CI evidence over any summary here.
 
-- Published: `v2.77.0` (owner-approved; PR #45, master build `46345656550` and Release
-  `46345682502` green; assets published). Working version `v2.78.0` (Phase 3B-2b edit pizza)
-  on branch `feat/v2.78-edit-pizza`, validated locally (683/683 tests Debug +
-  Release; coverage 96.5% vs the 75% gate; portable package smoke passed). Commit/push/tag
-  are owner-gated.
+- Published: `v2.78.0` (Phase 3B-2b edit pizza; owner-approved; PR #51, master build
+  `46354022268` and Release `46354031271` green; assets published; 683/683 tests, coverage
+  96.5% vs the 75% gate). Previous: `v2.77.0` (PR #45, Release `46345682502`). Future
+  commit/push/tag stay owner-gated.
 - v2.78.0 adds "Edit pizza..." via `EditPizzaDialog` + `PizzaGroupBuilder` +
   `CartStateService.ReplaceGroup`; pizzas carry their own recipe (`PizzaChoice`). Known
   limitation: Review-tab edits are lost on re-Confirm from the Order tab.
