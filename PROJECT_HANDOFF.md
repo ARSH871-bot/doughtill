@@ -37,10 +37,13 @@ Verified on 2026-11-30 from this workspace.
   run `46345656550` green; tag `v2.77.0` Release run `46345682502` green; assets
   `PizzaExpress-2.77.0-portable.zip` + `.sha256` published 2026-11-30. (`v2.76.0` was published
   2026-06-05; older text saying it was unpushed was stale.)
-- Working version: `v2.78.0` Phase 3B-2b edit pizza on branch `feat/v2.78-edit-pizza`, validated
-  locally; commit/push/tag are owner-gated. Design:
+- Published: `v2.78.0` Phase 3B-2b edit pizza (owner approved "Ship fully" on 2026-11-30). PR #51 CI
+  run `46353287189` green (683/683, 96.5%); rebase-merged to `master` at `f291d22`; master
+  Build/Test run `46354022268` green; tag `v2.78.0` Release run `46354031271` green; assets
+  `PizzaExpress-2.78.0-portable.zip` + `.sha256` published 2026-11-30. Design:
   `docs/superpowers/specs/2026-11-30-phase-3b-2b-edit-pizza-design.md`; plan:
-  `docs/superpowers/plans/2026-11-30-v2.78-edit-pizza.md`.
+  `docs/superpowers/plans/2026-11-30-v2.78-edit-pizza.md`. Future releases: commit/push/tag stay
+  owner-gated.
 - Tests: `683/683` passing (Debug and Release).
 - Coverage gate: passed (75% threshold, 96.5% line-rate on the WindowsFormsApplication3 package).
 - Portable package smoke: passed locally for `PizzaExpress-2.78.0-portable.zip`.
@@ -62,9 +65,9 @@ Verified on 2026-11-30 from this workspace.
 
 ## Public Release State
 
-- Latest published tag: `v2.77.0` (assets published, PR + master + Release runs green).
-- Product download: `PizzaExpress-2.77.0-portable.zip` from the v2.77.0 GitHub release (not the
-  source-code ZIP). v2.78.0 will be produced by the release workflow once the owner approves the tag.
+- Latest published tag: `v2.78.0` (assets published, PR + master + Release runs green).
+- Product download: `PizzaExpress-2.78.0-portable.zip` from the v2.78.0 GitHub release (not the
+  source-code ZIP).
 
 ## Important Recent History
 
@@ -134,7 +137,7 @@ gh release view <tag>
 
 ## Next Best Work
 
-1. Owner decision on shipping v2.78.0 (commit, PR, merge, tag `v2.78.0`) - owner-gated.
+1. Keep Review-tab edits when the operator returns to the Order tab and presses Confirm again (small; protects v2.78.0 edit pizza).
 2. Manual GUI check of v2.74 notes + v2.77 + v2.78 flows: Review-tab edit after Pay, "Order Not Saved" (e.g. read-only DB), receipt Order ID, Settings DeliveryMinutes, restore of a non-DB file, Edit pizza (right-click and double-click, Cancel, Save, notes kept).
 3. Keep Review-tab edits when the operator returns to the Order tab (Confirm currently rebuilds the cart from staged pizzas).
 4. Owner-trust slice: void reason/audit + receipt reprint from history + backup-health panel.

@@ -51,13 +51,12 @@ Claude Code handoff for this repository.
 
 ## Current Verified Handoff
 
-- Published: `v2.77.0` stability pass (owner-approved; PR #45 CI `46344853280`, master build `46345656550`, Release `46345682502` all green; assets published 2026-11-30).
-- Working version: `v2.78.0` Phase 3B-2b edit pizza on branch `feat/v2.78-edit-pizza`, validated locally (683/683 Debug + Release, coverage 96.5% vs 75% gate, portable package smoke passed). Commit/push/tag are owner-gated. Design: `docs/superpowers/specs/2026-11-30-phase-3b-2b-edit-pizza-design.md`; plan: `docs/superpowers/plans/2026-11-30-v2.78-edit-pizza.md`.
+- Published: `v2.78.0` Phase 3B-2b edit pizza (owner-approved; PR #51 CI `46353287189`, master `f291d22` build `46354022268`, Release `46354031271` all green; 683/683 tests, coverage 96.5% vs 75% gate; assets published 2026-11-30). Previous: `v2.77.0` stability pass (PR #45, Release `46345682502`). Future commit/push/tag stay owner-gated. Design: `docs/superpowers/specs/2026-11-30-phase-3b-2b-edit-pizza-design.md`; plan: `docs/superpowers/plans/2026-11-30-v2.78-edit-pizza.md`.
 - v2.78.0: "Edit pizza..." (right-click or double-click a pizza row) opens `EditPizzaDialog`; `Form1.ApplyPizzaEdit` builds lines with `PizzaGroupBuilder` and calls `CartStateService.ReplaceGroup` then `OnReviewCartEdited`. Pizza base lines carry `Size`/`Crust`/`Toppings` (`PizzaChoice`); topping names come from `AppConfig.Toppings`. Known limitation: Review-tab edits are lost on re-Confirm.
 - Local toolchain on this PC: no Visual Studio; per-user .NET SDK 9.0.321 at `%LOCALAPPDATA%\Microsoft\dotnet` (set `DOTNET_ROOT` + prepend to `PATH`); vstest from the Microsoft.TestPlatform package at `%LOCALAPPDATA%\PizzaExpressDevTools\testplatform` via `Run-Tests.ps1 -VsTestPath` or `VSTEST_CONSOLE_PATH`.
 - `v2.44.0` failed because clipboard-dependent receipt-dialog smoke coverage timed out in headless CI. Do not reintroduce clipboard-dependent smoke tests.
 - Coverage plateau reached: remaining uncovered code is Main() entry point, SaveFileDialog/OpenFileDialog blocks, print preview code, and auto-generated Settings class - all legitimately untestable in headless CI.
-- Next task: owner decision on shipping v2.78.0; then keep Review-tab edits across re-Confirm, or the owner-trust slice (void audit, receipt reprint, backup health).
+- Next task: keep Review-tab edits across re-Confirm (small), then the owner-trust slice (void reason/audit, receipt reprint with shop details, backup health).
 - Lesson: never call `form.Show()` + `PerformClick()` on buttons in `OrderHistoryForm` in a test that doesn't need the window visible - use reflection to invoke private methods directly.
 - Lesson: after restoring a file with `Copy-Item`, touch it before rebuilding; MSBuild skips compiling a file whose timestamp is older than the last build output.
 
@@ -94,7 +93,7 @@ dotnet build WindowsFormsApplication3.sln --configuration Release --no-restore -
 
 Meaningful next areas (see `PROJECT_HANDOFF.md` Next Best Work):
 
-- Owner decision on shipping v2.78.0 (commit, PR, merge, tag `v2.78.0`).
+- Owner's manual GUI check of v2.77/v2.78 flows and one simulated shop day (strategy doc 14.3).
 - Manual GUI check of the v2.74 notes and v2.77 flows (Review-tab edit after Pay, "Order Not Saved", receipt Order ID, DeliveryMinutes, restore of a non-DB file).
 - Keep Review-tab edits (remove/duplicate/edit pizza) when the operator returns to the Order tab and presses Confirm again.
 - Owner-trust slice: void reason/audit, receipt reprint from history, backup-health panel.
