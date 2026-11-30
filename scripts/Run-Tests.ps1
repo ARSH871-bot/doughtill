@@ -6,7 +6,11 @@ param(
     [string]$LogFileName = 'results.trx',
     [string]$TestCaseFilter = '',
     [switch]$CollectCoverage,
-    [string]$CoverageOutput = ''
+    [string]$CoverageOutput = '',
+    # Optional explicit vstest.console.exe path for machines without Visual Studio
+    # (for example the Microsoft.TestPlatform NuGet package). Falls back to the
+    # VSTEST_CONSOLE_PATH environment variable, then to a Visual Studio install.
+    [string]$VsTestPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,6 +20,15 @@ if ([string]::IsNullOrWhiteSpace($ResultsDirectory)) {
 }
 
 function Get-VsTestConsolePath {
+    foreach ($explicit in @($VsTestPath, $env:VSTEST_CONSOLE_PATH)) {
+        if (-not [string]::IsNullOrWhiteSpace($explicit)) {
+            if (Test-Path $explicit) {
+                return $explicit
+            }
+            throw "vstest.console.exe not found at '$explicit'."
+        }
+    }
+
     $vswhereCandidates = @(
         (Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'),
         (Join-Path $env:ProgramFiles 'Microsoft Visual Studio\Installer\vswhere.exe')
