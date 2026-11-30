@@ -164,15 +164,15 @@ As a customer, I want to add multiple different pizzas to a single order, so tha
 
 **Acceptance Criteria**
 - [x]An "Add Pizza to Cart" button is available on the Order Selection tab
-- [x]Clicking "Add Pizza to Cart" stages the current pizza (size + crust + qty + selected toppings) to an internal cart list and shows a confirmation message
-- [x]After staging, size/crust radio buttons reset to defaults (Small, Normal) and all topping checkboxes are cleared, allowing a new pizza to be configured
+- [x]Clicking "Add Pizza to Cart" adds the current pizza (size + crust + qty + selected toppings) straight into the order and shows a confirmation message
+- [x]After adding, size/crust radio buttons reset to defaults (Small, Normal) and all topping checkboxes are cleared, allowing a new pizza to be configured; the reset defaults are not added unless the operator picks or changes them
 - [x]The quantity field resets to 1 after each "Add Pizza to Cart"
-- [x]"Confirm Order" processes all staged pizzas plus the current selection (if any) along with drinks and sides
-- [x]If no pizza has been staged and no pizza size/crust is selected, "Confirm Order" shows an appropriate error
-- [x]The staged pizza list is cleared on "Order Again" and on application load
+- [x]"Confirm Order" adds only what is newly selected on the Order tab (the chosen pizza, if any, plus drinks and sides) to the existing order; changes made on the Review tab are never undone
+- [x]If the order would contain no pizza, "Confirm Order" shows an error and adds nothing
+- [x]After a successful Confirm the Order tab clears so the operator can add more; repeat drinks/sides merge into their existing line
 
 **Notes**
-- Staged pizzas are held as cart lines (`List<CartLine>` field `_stagedPizzas`) and loaded into the cart service inside `btnConfirmOrder_Click`
+- The cart (`CartStateService`) is the only record of the order; `Form1._pizzaPending` decides whether the on-screen pizza is added by Confirm (v2.79.0).
 
 ---
 
@@ -198,7 +198,7 @@ As a counter operator, I want to change a pizza that is already in the order (si
 
 **Notes**
 - `PizzaGroupBuilder` builds a pizza's cart lines for both adding and editing; `CartStateService.ReplaceGroup` swaps the whole pizza in place; `EditPizzaDialog` returns a `PizzaChoice`.
-- Known limitation: edits made on the Review tab are lost if the operator goes back to the Order tab and presses Confirm again (Confirm rebuilds the cart from the staged pizzas).
+- Since v2.79.0, edits survive going back to the Order tab and pressing Confirm again (Confirm only appends new selections).
 
 ---
 

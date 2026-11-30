@@ -5,6 +5,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.79.0] - 2026-11-30
+
+The order list (cart) is now the single record of the order. No schema change.
+
+### Fixed
+- **No uninvited pizza.** After "Add Pizza to Cart" the Order tab resets to Small/Normal, which an
+  operator cannot untick, and Confirm used to add that pizza too (reproduced: a Large order became
+  Large + Small, +$4.60 incl. GST). Confirm now adds the on-screen pizza only if the operator picked or
+  changed it since the last add. A brand-new order on defaults still gives one Small/Normal pizza.
+- **Review-tab changes are no longer undone.** Confirm used to rebuild the order from the Order tab, so a
+  removal, duplicate or edited pizza made on Review came back after "Order Again" + Confirm (reproduced:
+  a removed Coke reappeared). Confirm now only adds what is newly selected.
+
+### Changed
+- "Add Pizza to Cart" puts the pizza straight into the order (the separate staging list is gone).
+- After an add or Confirm the Order tab clears to an "add more" screen; going back to it no longer shows
+  the earlier ticks, because those items are already in the order.
+- Adding a drink or side that is already in the order merges into that line (Coke x2 + Coke x1 =
+  Coke x3) unless the existing line has a note (`CartStateService.AddOrMergeLine`).
+- A Confirm that fails validation (e.g. no pizza) leaves the order untouched and keeps the operator's
+  pending selections so they can fix them.
+- The Order-tab live total shows the order so far plus anything selected but not yet confirmed.
+- Clear Order also resets the Order tab to a fresh order.
+
+---
+
 ## [v2.78.0] - 2026-11-30
 
 Phase 3B-2b: edit a pizza already in the order. No schema change; `GroupId` stays in-memory.

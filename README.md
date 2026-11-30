@@ -1,9 +1,9 @@
 # Pizza Express - New Zealand
 
 [![Build and Test](https://github.com/ARSH871-bot/pizza-ordering-system/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/ARSH871-bot/pizza-ordering-system/actions/workflows/build-and-test.yml)
-![Version](https://img.shields.io/badge/version-2.78.0-brightgreen)
-![Tests](https://img.shields.io/badge/tests-683%20passing-success)
-![Coverage](https://img.shields.io/badge/coverage-96.5%25%20line%20(75%25%20gate)-brightgreen)
+![Version](https://img.shields.io/badge/version-2.79.0-brightgreen)
+![Tests](https://img.shields.io/badge/tests-697%20passing-success)
+![Coverage](https://img.shields.io/badge/coverage-96.6%25%20line%20(75%25%20gate)-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows-lightgrey)
 ![Framework](https://img.shields.io/badge/.NET-4.8-purple)
@@ -199,7 +199,6 @@ scripts/
 ## Roadmap
 
 - Manual GUI check of the v2.74 notes, v2.77 checkout fixes and v2.78 edit-pizza flows.
-- Keep Review-tab edits when the operator returns to the Order tab (today Confirm rebuilds the cart).
 - Owner trust: void reason/audit, receipt reprint from history, backup-health panel.
 - Run a simulated operator day before any early-MVP claim.
 - Improve install experience beyond the portable ZIP when distribution becomes the priority.
@@ -208,6 +207,7 @@ scripts/
 
 | Version | Highlights |
 |---|---|
+| `v2.79.0` | The order list is the single record: no uninvited default pizza after "Add Pizza to Cart"; Review-tab changes survive going back and confirming again; repeat drinks/sides merge |
 | `v2.78.0` | Phase 3B-2b: edit a pizza already in the order (size, crust, toppings, quantity) with live Was/Now/Difference and safe Save/Cancel; pizzas carry their own recipe (`PizzaGroupBuilder`, `ReplaceGroup`) |
 | `v2.77.0` | Stability pass: Review-tab edits can no longer cause the wrong amount to be charged; failed saves are visible; collision-safe order IDs on receipts; DeliveryMinutes setting fixed; report GST from stored tax; safe CSV; restore/startup/legacy-PIN/receipt robustness |
 | `v2.54.0` | 4 new tests: SettingsForm Cancel button, PinLoginForm IsLockedOut expiry/ResetLockout, CLR+Back locked-out guards; 473 total, 94.6% |

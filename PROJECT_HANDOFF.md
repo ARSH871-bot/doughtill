@@ -44,12 +44,17 @@ Verified on 2026-11-30 from this workspace.
   `docs/superpowers/specs/2026-11-30-phase-3b-2b-edit-pizza-design.md`; plan:
   `docs/superpowers/plans/2026-11-30-v2.78-edit-pizza.md`. Future releases: commit/push/tag stay
   owner-gated.
-- Tests: `683/683` passing (Debug and Release).
-- Coverage gate: passed (75% threshold, 96.5% line-rate on the WindowsFormsApplication3 package).
-- Portable package smoke: passed locally for `PizzaExpress-2.78.0-portable.zip`.
-- v2.78.0 adds "Edit pizza..." (size, crust, toppings, quantity; live Was/Now/Difference); no
-  schema/migration. Known limitation: Review-tab edits are lost if the operator returns to the
-  Order tab and presses Confirm again (Confirm rebuilds the cart from staged pizzas).
+- Working version: `v2.79.0` "cart is the source of truth" on branch `feat/v2.79-cart-is-truth`,
+  validated locally; commit/push/tag are owner-gated. Design:
+  `docs/superpowers/specs/2026-11-30-cart-is-truth-design.md`; plan:
+  `docs/superpowers/plans/2026-11-30-v2.79-cart-is-truth.md`.
+- Tests: `697/697` passing (Debug and Release).
+- Coverage gate: passed (75% threshold, 96.6% line-rate on the WindowsFormsApplication3 package).
+- Portable package smoke: passed locally for `PizzaExpress-2.79.0-portable.zip`.
+- v2.79.0 fixes two defects reproduced in the running app: an uninvited default Small pizza after
+  "Add Pizza to Cart" + Confirm, and Review-tab edits being undone by "Order Again" + Confirm.
+  Confirm now appends only new selections to the cart; the Order tab clears after each add/Confirm;
+  repeat drinks/sides merge. No schema/migration.
 - Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview,
   auto-generated Settings -- all untestable headlessly.
 
@@ -137,10 +142,10 @@ gh release view <tag>
 
 ## Next Best Work
 
-1. Keep Review-tab edits when the operator returns to the Order tab and presses Confirm again (small; protects v2.78.0 edit pizza).
-2. Manual GUI check of v2.74 notes + v2.77 + v2.78 flows: Review-tab edit after Pay, "Order Not Saved" (e.g. read-only DB), receipt Order ID, Settings DeliveryMinutes, restore of a non-DB file, Edit pizza (right-click and double-click, Cancel, Save, notes kept).
-3. Keep Review-tab edits when the operator returns to the Order tab (Confirm currently rebuilds the cart from staged pizzas).
-4. Owner-trust slice: void reason/audit + receipt reprint from history + backup-health panel.
+1. Owner decision on shipping v2.79.0 (commit, PR, merge, tag `v2.79.0`) - owner-gated.
+2. Manual GUI check of v2.74 notes + v2.77 + v2.78 + v2.79 flows: Review-tab edit after Pay, "Order Not Saved" (e.g. read-only DB), receipt Order ID, Settings DeliveryMinutes, restore of a non-DB file, Edit pizza (right-click and double-click, Cancel, Save, notes kept), Add Pizza to Cart then Confirm (no extra pizza), Order Again + Confirm keeps Review changes.
+3. Owner-trust slice: void reason/audit + receipt reprint with shop name/address/GST number + backup-health panel.
+4. End-of-day cash-up (counted vs expected cash, void/discount summary); FREESHIP governance.
 5. Simulated operator day (strategy doc 14.3) as the early-MVP gate.
 
 ## Agent Guardrails
