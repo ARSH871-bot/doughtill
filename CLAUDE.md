@@ -35,10 +35,11 @@ Claude Code handoff for this repository.
 ## Important Current Truths
 
 - US-30 pizza quantity selection is implemented.
-- US-31 ordering multiple different pizzas is implemented through `_stagedPizzas` and `btnAddPizzaToCart`.
+- US-31 ordering multiple different pizzas is implemented through `btnAddPizzaToCart`, which adds straight into the cart (`_stagedPizzas` was removed in v2.79.0).
 - Non-cash checkout uses a reference/promo field only. Do not add full card-number storage.
 - Runtime settings affect pizza, topping, canned drink, water, side, and delivery pricing/behavior.
-- Staff PINs are PBKDF2-protected; legacy plaintext PINs upgrade on successful login; recent staff auth is reused for Settings plus history void/delete actions.
+- Staff PINs are PBKDF2-protected; legacy plaintext PINs upgrade on successful login; recent staff auth is reused for Settings and history void; "Remove Order" always re-asks the PIN (`TimeSpan.Zero`).
+- v2.80.0 owner trust: `OrderStatuses` (Active/Voided/Removed); `IOrderRepository.VoidOrder(id, reason)` / `RemoveOrder(id, reason)` stamp `Orders.StatusReason`/`StatusChangedAt` (migration 0006); no UI path calls `Delete`; `Search(..., includeRemoved)` hides Removed by default; `OrderHistoryForm.ReasonPrompt` is the test seam for `ReasonDialog`. `ShopDetails.FromSettings` (ShopName/ShopAddress/ShopPhone/GstNumber) heads every receipt via `ReceiptWriter(ShopDetails)`; `ReceiptWriter.BuildReprint(OrderRecord)` + History "Reprint Receipt"; `ReceiptPrinter` holds print/save/copy/guard. `DatabaseBackupService.GetBackupStatus` -> `BackupStatus` drives the Settings status line and `Form1._backupWarningLabel` (only when `dataDirectory` is passed; tests pass none).
 - CSV/print export content builders are extracted as `internal static` methods and covered by unit tests.
 - `Form1` has an `internal` constructor overload with `showReceiptDialogs = false` used by smoke tests.
 - `WinFormsTestHelper` has `DialogAutoCloser` (title-fragment + IDOK/IDYES/WM_CLOSE; also `respondNo: true` overload sending IDNO for YesNo dialogs) and `DialogButtonClicker` (finds child button by text, sends BM_CLICK) for modal-dialog testing.
@@ -53,11 +54,13 @@ Claude Code handoff for this repository.
 
 - Published: `v2.78.0` Phase 3B-2b edit pizza (owner-approved; PR #51 CI `46353287189`, master `f291d22` build `46354022268`, Release `46354031271` all green; 683/683 tests, coverage 96.5% vs 75% gate; assets published 2026-11-30). Previous: `v2.77.0` stability pass (PR #45, Release `46345682502`). Future commit/push/tag stay owner-gated. Design: `docs/superpowers/specs/2026-11-30-phase-3b-2b-edit-pizza-design.md`; plan: `docs/superpowers/plans/2026-11-30-v2.78-edit-pizza.md`.
 - v2.78.0: "Edit pizza..." (right-click or double-click a pizza row) opens `EditPizzaDialog`; `Form1.ApplyPizzaEdit` builds lines with `PizzaGroupBuilder` and calls `CartStateService.ReplaceGroup` then `OnReviewCartEdited`. Pizza base lines carry `Size`/`Crust`/`Toppings` (`PizzaChoice`); topping names come from `AppConfig.Toppings`.
-- Working version: `v2.79.0` "cart is the source of truth" on branch `feat/v2.79-cart-is-truth`, validated locally (697/697 Debug + Release, coverage 96.6% vs 75% gate, portable package smoke passed); commit/push/tag owner-gated. `_stagedPizzas` is gone: "Add Pizza to Cart" adds straight to `_cartState`; Confirm validates cart + new selections, then appends (`AddLine` for pizzas, `AddOrMergeLine` for drinks/sides) and calls `ResetOrderTabSelections()` + `OnReviewCartEdited()`. `_pizzaPending` (true on a brand-new order or any pizza-control change; false after add/Confirm) decides whether the on-screen pizza is added. Design: `docs/superpowers/specs/2026-11-30-cart-is-truth-design.md`.
+- Published: `v2.79.0` "cart is the source of truth" (owner-approved; PR #53 CI `46401302937`, master `f5cfa05` build `46402229457`, Release `46402248329` all green; 697/697, 96.6%; assets published 2026-11-30).
+- Working version: `v2.80.0` owner trust on branch `feat/v2.80-owner-trust`, validated locally (726/726 Debug + Release, coverage 96.3% vs 75% gate, portable package smoke passed); commit/push/tag owner-gated. Design: `docs/superpowers/specs/2026-11-30-owner-trust-design.md`.
+- v2.79.0 detail: `_stagedPizzas` is gone: "Add Pizza to Cart" adds straight to `_cartState`; Confirm validates cart + new selections, then appends (`AddLine` for pizzas, `AddOrMergeLine` for drinks/sides) and calls `ResetOrderTabSelections()` + `OnReviewCartEdited()`. `_pizzaPending` (true on a brand-new order or any pizza-control change; false after add/Confirm) decides whether the on-screen pizza is added. Design: `docs/superpowers/specs/2026-11-30-cart-is-truth-design.md`.
 - Local toolchain on this PC: no Visual Studio; per-user .NET SDK 9.0.321 at `%LOCALAPPDATA%\Microsoft\dotnet` (set `DOTNET_ROOT` + prepend to `PATH`); vstest from the Microsoft.TestPlatform package at `%LOCALAPPDATA%\PizzaExpressDevTools\testplatform` via `Run-Tests.ps1 -VsTestPath` or `VSTEST_CONSOLE_PATH`.
 - `v2.44.0` failed because clipboard-dependent receipt-dialog smoke coverage timed out in headless CI. Do not reintroduce clipboard-dependent smoke tests.
 - Coverage plateau reached: remaining uncovered code is Main() entry point, SaveFileDialog/OpenFileDialog blocks, print preview code, and auto-generated Settings class - all legitimately untestable in headless CI.
-- Next task: owner decision on shipping v2.79.0; then the owner-trust slice (void reason/audit, receipt reprint with shop name/address/GST number, backup health).
+- Next task: owner decision on shipping v2.80.0; then end-of-day cash-up + FREESHIP governance.
 - Lesson: never call `form.Show()` + `PerformClick()` on buttons in `OrderHistoryForm` in a test that doesn't need the window visible - use reflection to invoke private methods directly.
 - Lesson: after restoring a file with `Copy-Item`, touch it before rebuilding; MSBuild skips compiling a file whose timestamp is older than the last build output.
 
@@ -71,7 +74,7 @@ dotnet build WindowsFormsApplication3.sln --configuration Debug
 .\scripts\Run-Tests.ps1 -Configuration Debug
 ```
 
-Expected: 697 tests passing. Coverage gate: 75% line-rate on WindowsFormsApplication3 (currently 96.6%).
+Expected: 726 tests passing. Coverage gate: 75% line-rate on WindowsFormsApplication3 (currently 96.3%).
 
 Coverage validation:
 
@@ -94,11 +97,10 @@ dotnet build WindowsFormsApplication3.sln --configuration Release --no-restore -
 
 Meaningful next areas (see `PROJECT_HANDOFF.md` Next Best Work):
 
-- Owner's manual GUI check of v2.77/v2.78 flows and one simulated shop day (strategy doc 14.3).
-- Manual GUI check of the v2.74 notes and v2.77 flows (Review-tab edit after Pay, "Order Not Saved", receipt Order ID, DeliveryMinutes, restore of a non-DB file).
-- Owner decision on shipping v2.79.0 (commit, PR, merge, tag `v2.79.0`).
-- Owner-trust slice: void reason/audit, receipt reprint with shop details and GST number, backup-health panel, end-of-day cash-up.
-- Owner-trust slice: void reason/audit, receipt reprint from history, backup-health panel.
+- Owner decision on shipping v2.80.0 (commit, PR, merge, tag `v2.80.0`).
+- Owner's manual GUI check of the v2.74-v2.80 flows (see `PROJECT_HANDOFF.md` Next Best Work item 2).
+- End-of-day cash-up (counted vs expected cash, void/discount summary) and FREESHIP governance.
+- Draft/crash recovery, first-time setup, keyboard-only/accessibility pass.
 - Simulated operator day (strategy doc section 14.3) before any early-MVP claim.
 
 ## Guardrails For Future Claude Sessions

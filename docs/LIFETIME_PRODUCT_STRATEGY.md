@@ -61,7 +61,7 @@ Confirmed true in the code at v2.74.0:
   persistence, no parked orders, no crash recovery; closing mid-order loses the cart.
 - **Persistence:** `OrderRepository` writes `Orders` + `OrderLines` (incl. `Notes`,
   migration `0005`) transactionally; Save replaces lines (no duplication); legacy
-  `Notes` null normalizes to empty. Migrations present: `0001`-`0005`; next is `0006`.
+  `Notes` null normalizes to empty. Migrations present: `0001`-`0006`; next is `0007`.
 - **One record mapper (since v2.77.0).** `OrderRecordMapper.ToRecord` is the single
   Order -> OrderRecord mapping; `CheckoutWorkflowService.BuildOrderRecord` (used by Form1)
   and `OrderSubmissionService` (not wired into Form1) both delegate to it. New order IDs are
@@ -69,9 +69,10 @@ Confirmed true in the code at v2.74.0:
 - **Checkout money comes only from the cart (since v2.77.0).** Review totals, Pay and Submit
   read `CartStateService.GetTotals`; the Review/Checkout text boxes are display-only, and any
   Review-tab cart edit invalidates a validated payment.
-- **Void/Delete have no audit identity.** `VoidOrder` only sets `Status='Voided'`;
-  `Delete` removes rows. No `VoidedBy`/`VoidReason`/audit log/per-staff identity.
-  Sensitive history actions require recent staff PIN auth, but the actor is not recorded.
+- **Voids and removals are explained (since v2.80.0).** `VoidOrder(id, reason)` and
+  `RemoveOrder(id, reason)` record `StatusReason`/`StatusChangedAt` (migration `0006`); the UI
+  no longer erases orders ("Remove Order" = status `Removed`, kept, hidden by default, excluded
+  from reports, PIN always re-asked). Still no per-staff identity: the actor is not recorded.
 - **Edit pizza is surfaced (v2.78.0).** "Edit pizza..." / double-click opens
   `EditPizzaDialog` (size, crust, toppings, quantity, live Was/Now/Difference), applied via
   `ReplaceGroup`. The older line-level `CartEditSession`/`BeginEdit`/`SaveEdit` remain unused.
@@ -702,9 +703,9 @@ Reprioritized 2026-06-06 (money-correctness before more UI). The PizzaGroup serv
 | Priority | Work | Outcome |
 |----------|------|---------|
 | 1 | Draft/crash recovery (after grouping) | Serialize a stable grouped cart; restore on restart. |
-| 2 | Void audit | Record reason/timestamp/action; eventually staff identity. |
-| 3 | Receipt reprint | Reprint/regenerate receipt from order history. |
-| 4 | Backup-health panel | Last backup, path, count, warnings, restore help. |
+| DONE | Void audit (v2.80.0) | Reason + timestamp on void/remove; no hard delete in the UI. Staff identity still future. |
+| DONE | Receipt reprint (v2.80.0) | Reprint from history with shop name/address/phone/GST number. |
+| DONE | Backup-health panel (v2.80.0) | Last backup, count, folder tooltip, stale warning in Settings and the main status bar. |
 | 5 | EOD/cash close | Cash expected vs counted, void/discount summary, owner close report. |
 | 6 | First-run setup | Owner-friendly setup: pricing, shop details, backup folder, PIN. |
 
@@ -985,7 +986,7 @@ creates avoidable migration and rework risk.
 | R-001 | Implicit pizza grouping causes edit/duplicate/report bugs. | High | High | Introduce explicit PizzaGroup service seam before edit UI. |
 | R-002 | Draft recovery serializes wrong cart model. | High | Medium | Build drafts only after grouping. |
 | R-003 | Ungated 100% promo (FREESHIP) undermines owner trust. | Medium | Medium | Manager-gate or remove/expire FREESHIP before real use. |
-| R-004 | Delete destroys audit evidence. | High | Medium | Replace normal delete with void/archive/audit. |
+| R-004 | Delete destroys audit evidence. | High | Low (mitigated v2.80.0) | Done: "Remove Order" keeps the row with reason/time; no UI path erases orders. |
 | R-005 | Form1 grows and business logic leaks back in. | Medium | High | Service-first rule + code-review checklist. |
 | R-006 | Tests pass but UI is confusing under pressure. | High | Medium | Manual operator QA + simulated day. |
 | R-007 | Owner cannot install/setup without a developer. | Medium | High | First-run guide + installer after core flows. |

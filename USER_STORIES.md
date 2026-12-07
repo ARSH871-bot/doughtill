@@ -749,6 +749,75 @@ As the system, I want to keep the "Confirm Order" button disabled until payment 
 
 ---
 
+## Owner Trust
+
+### US-33 — Void or Remove an Order With a Reason
+
+| Field | Detail |
+|---|---|
+| **ID** | US-33 |
+| **Priority** | High |
+| **Status** | Implemented |
+| **Story Points** | 3 |
+
+**User Story**
+As a shop owner, I want every void and removal to record why and when, and orders never to be erased, so that I can trust what happened to the money.
+
+**Acceptance Criteria**
+- [x] Voiding an order asks for a reason (Customer cancelled, Wrong order, Payment problem, Test order, or Other with a note); Cancel changes nothing
+- [x] The reason and time are saved and shown in order details and the history CSV
+- [x] "Remove Order" replaces delete: it needs a reason, always asks for the staff PIN again (when set), hides the order unless "Show removed" is ticked, and keeps every row
+- [x] Voided and removed orders are excluded from all reports
+
+**Notes**
+- Migration 0006 adds Orders.StatusReason / Orders.StatusChangedAt (v2.80.0).
+
+---
+
+### US-34 — Shop Details on Receipts and Reprint From History
+
+| Field | Detail |
+|---|---|
+| **ID** | US-34 |
+| **Priority** | High |
+| **Status** | Implemented |
+| **Story Points** | 3 |
+
+**User Story**
+As a shop owner, I want my shop name, address, phone and GST number on every receipt and to reprint any past receipt, so that customers get a proper receipt and I can answer queries later.
+
+**Acceptance Criteria**
+- [x] Settings have Shop Name, Shop Address, Shop Phone and GST Number (optional; 8 or 9 digits, formatted automatically)
+- [x] Every receipt header prints the shop details that are filled in
+- [x] Order History "Reprint Receipt" rebuilds the receipt from the saved order, marked REPRINT (or VOIDED / REMOVED with the reason), with Save, Copy and Print
+
+**Notes**
+- Check NZ receipt (taxable supply information) requirements with an accountant (v2.80.0).
+
+---
+
+### US-35 — See Whether Backups Are Working
+
+| Field | Detail |
+|---|---|
+| **ID** | US-35 |
+| **Priority** | High |
+| **Status** | Implemented |
+| **Story Points** | 2 |
+
+**User Story**
+As a shop owner, I want to see when the last automatic backup ran and be warned when backups stop, so that I never discover a missing backup when I need it.
+
+**Acceptance Criteria**
+- [x] Settings shows "Last backup: today / yesterday / N days ago - K kept", with the folder in the tooltip
+- [x] It turns red with a warning when there is no backup or none dated today or yesterday
+- [x] The main window status bar shows the same warning while backups are out of date
+
+**Notes**
+- Status comes from the orders_auto_yyyyMMdd.db file names (v2.80.0).
+
+---
+
 ## Summary Table
 
 | ID | Title | Priority | Status | Points |
@@ -785,7 +854,10 @@ As the system, I want to keep the "Confirm Order" button disabled until payment 
 | US-30 | Pizza Quantity Selection | High | Implemented | 3 |
 | US-31 | Order Multiple Different Pizzas | High | Implemented | 5 |
 | US-32 | Edit a Pizza Already in the Order | High | Implemented | 5 |
+| US-33 | Void or Remove an Order With a Reason | High | Implemented | 3 |
+| US-34 | Shop Details on Receipts and Reprint From History | High | Implemented | 3 |
+| US-35 | See Whether Backups Are Working | High | Implemented | 2 |
 
-**Total Story Points: 60**
-**Total User Stories: 32**
+**Total Story Points: 68**
+**Total User Stories: 35**
 **All stories: Implemented**

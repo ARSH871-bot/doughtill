@@ -129,10 +129,12 @@ strategy. Trust fresh git/test/CI evidence over any summary here.
   commit/push/tag stay owner-gated.
 - v2.78.0 adds "Edit pizza..." via `EditPizzaDialog` + `PizzaGroupBuilder` +
   `CartStateService.ReplaceGroup`; pizzas carry their own recipe (`PizzaChoice`).
-- Working version `v2.79.0` on branch `feat/v2.79-cart-is-truth`, validated locally
-  (697/697 tests; coverage 96.6%): the cart is the only record of the
-  order; Confirm appends new selections instead of rebuilding (no phantom default pizza, Review edits
-  survive); repeat drinks/sides merge. Commit/push/tag are owner-gated.
+- Published `v2.79.0` (owner-approved; PR #53, master build `46402229457`, Release `46402248329`
+  green): the cart is the only record of the order; Confirm appends new selections.
+- Working version `v2.80.0` (owner trust) on branch `feat/v2.80-owner-trust`, validated locally
+  (726/726 tests; coverage 96.3%): void needs a reason; "Remove Order" replaces
+  hard delete (status `Removed`, kept, hidden, excluded from reports); shop details/GST on receipts;
+  reprint from history; backup status + stale warning. Migration 0006. Commit/push/tag are owner-gated.
 - v2.77.0 fixed checkout money (cart is the only money source; Review-tab edits invalidate a
   validated payment), made save failures visible, made order IDs collision-safe and printed on
   receipts, fixed the DeliveryMinutes setting, report GST, CSV safety, and restore/startup/
