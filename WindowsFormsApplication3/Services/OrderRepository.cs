@@ -352,6 +352,59 @@ namespace WindowsFormsApplication3.Services
             }
         }
 
+        /// <inheritdoc/>
+        public StatusSummary GetStatusSummary(DateTime? from, DateTime? to)
+        {
+            string where = BuildDateWhere(from, to, activeOnly: false);
+            using (var conn = OpenConnection())
+            {
+                var row = conn.QueryFirstOrDefault<StatusSummaryRow>(
+                    "SELECT COALESCE(SUM(CASE WHEN Status = 'Voided'  THEN 1 ELSE 0 END), 0) AS VoidedCount, " +
+                    "       COALESCE(SUM(CASE WHEN Status = 'Voided'  THEN Total ELSE 0 END), 0) AS VoidedValue, " +
+                    "       COALESCE(SUM(CASE WHEN Status = 'Removed' THEN 1 ELSE 0 END), 0) AS RemovedCount " +
+                    $"FROM Orders {where}",
+                    DateParams(from, to));
+
+                return row == null
+                    ? new StatusSummary()
+                    : new StatusSummary
+                    {
+                        VoidedCount  = (int)row.VoidedCount,
+                        VoidedValue  = MoneyTruthService.RoundMoney((decimal)row.VoidedValue),
+                        RemovedCount = (int)row.RemovedCount,
+                    };
+            }
+        }
+
+        /// <inheritdoc/>
+        public List<DiscountLine> GetDiscountBreakdown(DateTime? from, DateTime? to)
+        {
+            string where = BuildDateWhere(from, to, activeOnly: true);
+            string discountFilter = (where.Length == 0 ? "WHERE " : where + " AND ") + "Discount > 0";
+            using (var conn = OpenConnection())
+            {
+                return conn.Query<DiscountRow>(
+                    "SELECT COALESCE(NULLIF(DiscountDescription, ''), '(no code)') AS Code, " +
+                    "       COUNT(*) AS Orders, COALESCE(SUM(Discount), 0) AS Total " +
+                    $"FROM Orders {discountFilter} " +
+                    "GROUP BY Code ORDER BY Total DESC",
+                    DateParams(from, to))
+                    .Select(r => new DiscountLine
+                    {
+                        Code   = r.Code,
+                        Orders = (int)r.Orders,
+                        Total  = MoneyTruthService.RoundMoney((decimal)r.Total),
+                    })
+                    .ToList();
+            }
+        }
+
+        private static object DateParams(DateTime? from, DateTime? to) => new
+        {
+            From = from.HasValue ? from.Value.ToString("yyyy-MM-dd") : (object)null,
+            To   = to.HasValue ? to.Value.ToString("yyyy-MM-dd HH:mm:ss") : (object)null,
+        };
+
         private static string BuildDateWhere(DateTime? from, DateTime? to, bool activeOnly)
         {
             var parts = new List<string>();
@@ -490,6 +543,20 @@ namespace WindowsFormsApplication3.Services
             public string Item { get; set; }
             public long TotalQty { get; set; }
             public double TotalRevenue { get; set; }
+        }
+
+        private sealed class StatusSummaryRow
+        {
+            public long   VoidedCount  { get; set; }
+            public double VoidedValue  { get; set; }
+            public long   RemovedCount { get; set; }
+        }
+
+        private sealed class DiscountRow
+        {
+            public string Code   { get; set; }
+            public long   Orders { get; set; }
+            public double Total  { get; set; }
         }
 
         private sealed class PaymentSplitRow

@@ -90,6 +90,112 @@ namespace PizzaExpress.Tests.Tests
 
         // ── Helpers ───────────────────────────────────────────────────────────
 
+        // ── v2.81: cash-up and voids/discounts summary ────────────────────────
+
+        private static void WithCashUpForm(Action<EndOfDayForm, OrderRepository, CashUpRepository> body, string savedFloat = "100.00")
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDir();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var repo     = new OrderRepository(tempDir);
+                    var settings = new SettingsRepository(tempDir);
+                    settings.Set("CashFloat", savedFloat);
+                    var cashUps  = new CashUpRepository(tempDir);
+
+                    var promoCash = MakeOrder("Cash", 20.70m);         // PIZZA10 order paid in cash (v2.81 flow)
+                    promoCash.Discount = 2.00m; promoCash.DiscountDescription = "PIZZA10";
+                    repo.Save(promoCash);
+                    repo.Save(MakeOrder("Credit Card", 11.50m));      // card money is not in the drawer
+                    var voided = MakeOrder("Cash", 30.00m);
+                    repo.Save(voided);
+                    repo.VoidOrder(voided.Id, "Customer cancelled");  // voided cash is not expected either
+
+                    using (var form = new EndOfDayForm(repo, DateTime.Today, settings, cashUps))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+                        body(form, repo, cashUps);
+                    }
+                }
+                finally { DeleteTempDir(tempDir); }
+            });
+        }
+
+        [TestMethod]
+        public void CashUp_ExpectedIncludesDiscountedCashOrders()
+        {
+            WithCashUpForm((form, repo, cashUps) =>
+            {
+                Assert.AreEqual("100.00", form.TxtFloat.Text, "Float defaults from Settings.");
+                StringAssert.Contains(form.LblCashSales.Text, "$20.70", "Only active cash orders count.");
+                StringAssert.Contains(form.LblExpected.Text, "$120.70");
+            });
+        }
+
+        [TestMethod]
+        public void Variance_UpdatesAsCountTyped()
+        {
+            WithCashUpForm((form, repo, cashUps) =>
+            {
+                form.TxtCounted.Text = "118.70";
+                StringAssert.Contains(form.LblVariance.Text, "Short $2.00");
+                form.TxtCounted.Text = "120.70";
+                StringAssert.Contains(form.LblVariance.Text, "Balanced");
+                form.TxtCounted.Text = "121.00";
+                StringAssert.Contains(form.LblVariance.Text, "Over $0.30");
+            });
+        }
+
+        [TestMethod]
+        public void SaveCashUp_PersistsAndReloads()
+        {
+            WithCashUpForm((form, repo, cashUps) =>
+            {
+                form.TxtCounted.Text = "120.70";
+                form.TxtNote.Text    = "all good";
+
+                Assert.IsTrue(form.SaveCashUp());
+
+                var saved = cashUps.GetLatestForDay(DateTime.Today);
+                Assert.IsNotNull(saved);
+                Assert.AreEqual(120.70m, saved.ExpectedCash);
+                Assert.AreEqual(0m, saved.Variance);
+                using (var reopened = new EndOfDayForm(repo, DateTime.Today, null, cashUps))
+                {
+                    Assert.AreEqual("120.70", reopened.TxtCounted.Text, "The day's saved cash-up reloads.");
+                    Assert.AreEqual("all good", reopened.TxtNote.Text);
+                }
+            });
+        }
+
+        [TestMethod]
+        public void SaveCashUp_WithoutCount_Refused()
+        {
+            WithCashUpForm((form, repo, cashUps) =>
+            {
+                form.TxtCounted.Text = string.Empty;
+
+                Assert.IsFalse(form.SaveCashUp());
+                StringAssert.Contains(form.LblCashUpStatus.Text, "counted");
+                Assert.IsNull(cashUps.GetLatestForDay(DateTime.Today));
+            });
+        }
+
+        [TestMethod]
+        public void TrustSummary_ShowsVoidsAndDiscounts()
+        {
+            WithCashUpForm((form, repo, cashUps) =>
+            {
+                StringAssert.Contains(form.LblTrustSummary.Text, "Voided: 1");
+                StringAssert.Contains(form.LblTrustSummary.Text, "$30.00");
+                StringAssert.Contains(form.LblTrustSummary.Text, "PIZZA10");
+                StringAssert.Contains(form.LblTrustSummary.Text, "$2.00");
+            });
+        }
+
         private static OrderRecord MakeOrder(string paymentMethod, decimal total)
         {
             var record = new OrderRecord

@@ -90,8 +90,8 @@ namespace WindowsFormsApplication3
         // false right after "Add Pizza to Cart" or a successful Confirm.
         private bool _pizzaPending = true;
         private string _lastReceiptText;   // cached for clipboard / print
+        // Promo code applied at checkout (a discount, never a payment method); null = none.
         private string _appliedPromoCode;
-        private decimal _discountedSubtotal;
         // Total the last successful Pay validated against; null = no valid payment.
         private decimal? _validatedTotalDue;
 
@@ -107,6 +107,9 @@ namespace WindowsFormsApplication3
         private readonly string      _dataDirectory;
         private ContextMenuStrip     _lvContextMenu;
         private ToolTip              _toolTip;
+        private TextBox              txtPromoCode;
+        private Button               btnApplyPromo;
+        private Label                lblPromoStatus;
 
         // =====================================================================
         // Form load
@@ -228,20 +231,37 @@ namespace WindowsFormsApplication3
             {
                 btnSubmitOrder.Enabled = false;
                 _validatedTotalDue = null;
-                if (cboPaymentMethod.Text != "Promo Card")
-                    txtChange.Text = string.Empty;
+                txtChange.Text = string.Empty;
             };
             txtCardOrPromo.TextChanged += (s, ev) =>
             {
-                _appliedPromoCode = null;
+                // The reference is part of the payment record: changing it needs a fresh Pay.
                 _validatedTotalDue = null;
                 btnSubmitOrder.Enabled = false;
-                if (cboPaymentMethod.Text == "Promo Card")
-                {
-                    txtAmountDue.Text = txtTotalDue.Text;
-                    txtChange.Text = string.Empty;
-                }
             };
+
+            // ── Promo code: a discount applied before payment (v2.81) ─────────
+            var lblPromo = new Label { Text = "Promo code:", Location = new Point(420, 122), AutoSize = true };
+            txtPromoCode = new TextBox
+            {
+                Name = "txtPromoCode", Location = new Point(420, 145), Width = 120, MaxLength = 20,
+                CharacterCasing = CharacterCasing.Upper, AccessibleName = "Promo code, optional",
+            };
+            btnApplyPromo = new Button { Name = "btnApplyPromo", Text = "Apply", Location = new Point(548, 143), Width = 80, Height = 30 };
+            lblPromoStatus = new Label { Name = "lblPromoStatus", Location = new Point(420, 180), Size = new Size(215, 70) };
+            btnApplyPromo.Click += (s, ev) => ApplyPromoCode();
+            txtPromoCode.TextChanged += (s, ev) =>
+            {
+                if (_appliedPromoCode == null) return;
+                _appliedPromoCode   = null;                 // editing the code drops the discount until Apply
+                lblPromoStatus.Text = string.Empty;
+                ResetValidatedPayment(clearAmountPaid: true, resetAmountDue: true);
+            };
+            txtPromoCode.KeyDown += (s, ev) =>
+            {
+                if (ev.KeyCode == Keys.Enter) { ApplyPromoCode(); ev.Handled = true; ev.SuppressKeyPress = true; }
+            };
+            grpPayment.Controls.AddRange(new Control[] { lblPromo, txtPromoCode, btnApplyPromo, lblPromoStatus });
 
             // ── Status bar ─────────────────────────────────────────────────────
             var statusStrip = new StatusStrip { SizingGrip = false };
@@ -599,7 +619,9 @@ namespace WindowsFormsApplication3
 
         private void OpenEndOfDayForm()
         {
-            using (var f = new EndOfDayForm(_repo))
+            // Cash-ups are saved only in the real app (tests pass no data directory).
+            var cashUps = _dataDirectory != null ? new CashUpRepository(_dataDirectory) : null;
+            using (var f = new EndOfDayForm(_repo, null, _settings, cashUps))
                 f.ShowDialog(this);
         }
 
@@ -843,6 +865,7 @@ namespace WindowsFormsApplication3
 
             _cartState.Clear();
             ResetOrderTabSelections();
+            ClearPromo();
             _pizzaPending = true;      // a cleared order starts fresh: the defaults count again
             RecalculateLiveTotal();
             lvOrder.Items.Clear();
@@ -872,49 +895,19 @@ namespace WindowsFormsApplication3
 
             if (!EnsureCartIsCheckoutReady()) { btnSubmitOrder.Enabled = false; return; }
 
-            if (cboPaymentMethod.Text == "Promo Card")
-            {
-                string  code     = txtCardOrPromo.Text.Trim();
-                decimal subtotal = _cartState.GetTotals().Subtotal;   // pre-tax subtotal, from the cart
+            // The promo (if any) is already applied; the customer pays the rest by a real method.
+            decimal totalDue = _cartState.GetTotals(_appliedPromoCode).Total;   // canonical, never the display text
+            txtAmountDue.Text = totalDue.ToString("C2", CurrencyCulture);
 
-                var promoResult = _checkout.ApplyPromo(code, subtotal);
-                if (!promoResult.Success)
-                {
-                    _appliedPromoCode   = null;
-                    _discountedSubtotal = 0m;
-                    btnSubmitOrder.Enabled = false;
-                    MessageBox.Show(promoResult.Message, "Promo Error");
-                    return;
-                }
-
-                // promoResult.DiscountedTotal is the discounted subtotal; recompute final total via canonical path
-                _discountedSubtotal = promoResult.DiscountedTotal;
-                decimal discountAmount = subtotal - _discountedSubtotal;
-                var totals = new MoneyTruthService().Calculate(subtotal, discountAmount);
-
-                _appliedPromoCode  = promoResult.AppliedCode;
-                txtAmountDue.Text  = totals.Total.ToString("C2", CurrencyCulture);
-                txtAmountPaid.Text = totals.Total.ToString("F2", CultureInfo.InvariantCulture);
-                txtChange.Text     = 0m.ToString("C2", CurrencyCulture);
-                _validatedTotalDue = totals.Total;
-                _logger.Info($"Promo applied  code={code}  savings={discountAmount:C2}");
-                MessageBox.Show(promoResult.Message, "Promo Applied");
-                btnSubmitOrder.Enabled = true;
-                return;
-            }
-
-            // Standard payment flow
-            if (string.IsNullOrWhiteSpace(cboPaymentMethod.Text) || string.IsNullOrWhiteSpace(txtAmountPaid.Text))
+            bool nothingToPay = totalDue == 0m && string.IsNullOrWhiteSpace(txtAmountPaid.Text);
+            if (string.IsNullOrWhiteSpace(cboPaymentMethod.Text) || (string.IsNullOrWhiteSpace(txtAmountPaid.Text) && !nothingToPay))
             {
                 MessageBox.Show("Please fill in all required fields.", "Validation Error");
                 return;
             }
 
-            _appliedPromoCode = null;
-            decimal totalDue = _cartState.GetTotals().Total;   // canonical, never the display text
-            txtAmountDue.Text = totalDue.ToString("C2", CurrencyCulture);
-            decimal amountPaid;
-            if (!decimal.TryParse(txtAmountPaid.Text, NumberStyles.Number | NumberStyles.AllowCurrencySymbol, CurrencyCulture, out amountPaid))
+            decimal amountPaid = 0m;
+            if (!nothingToPay && !decimal.TryParse(txtAmountPaid.Text, NumberStyles.Number | NumberStyles.AllowCurrencySymbol, CurrencyCulture, out amountPaid))
             {
                 MessageBox.Show("Please enter a valid payment amount.", "Validation Error");
                 return;
@@ -1027,12 +1020,11 @@ namespace WindowsFormsApplication3
 
         private void cboPaymentMethod_SelectedIndexChanged(object sender, EventArgs e)
         {
-            bool isPromo = cboPaymentMethod.Text == "Promo Card";
-            bool isCash  = cboPaymentMethod.Text == "Cash";
+            bool isCash = cboPaymentMethod.Text == "Cash";
 
             txtCardOrPromo.Enabled = !isCash;
-            txtCardOrPromo.AccessibleName = isPromo ? "Promo Code" : "Payment Reference";
-            lblCardOrPromo.Text = isPromo ? "*Promo Code:" : "Reference:";
+            txtCardOrPromo.AccessibleName = "Payment Reference";
+            lblCardOrPromo.Text = "Reference:";
             ResetValidatedPayment(clearAmountPaid: true, resetAmountDue: true);
         }
 
@@ -1436,16 +1428,63 @@ namespace WindowsFormsApplication3
             return false;
         }
 
+        // Applies the typed promo code as a discount. Codes at or above the manager-approval
+        // rate (e.g. FREESHIP) re-ask the staff PIN when one is set.
+        private void ApplyPromoCode()
+        {
+            string code = (txtPromoCode.Text ?? string.Empty).Trim().ToUpperInvariant();
+            if (code.Length == 0) { ShowPromoStatus("Type a promo code, then press Apply.", false); return; }
+
+            var result = _checkout.ApplyPromo(code, _cartState.GetTotals().Subtotal);
+            if (!result.Success)
+            {
+                _appliedPromoCode = null;
+                ShowPromoStatus(result.Message, false);
+                ResetValidatedPayment(clearAmountPaid: false, resetAmountDue: true);
+                return;
+            }
+
+            decimal rate;
+            AppConfig.PromoCodes.TryGetValue(code, out rate);
+            if (rate >= AppConfig.ManagerApprovalDiscountRate
+                && !PinLoginForm.EnsureAuthorized(this, _settings, TimeSpan.Zero))
+            {
+                _appliedPromoCode = null;
+                ShowPromoStatus($"{code} needs the staff PIN before it can be applied.", false);
+                ResetValidatedPayment(clearAmountPaid: false, resetAmountDue: true);
+                return;
+            }
+
+            _appliedPromoCode = code;
+            ResetValidatedPayment(clearAmountPaid: true, resetAmountDue: true);
+            ShowPromoStatus($"{code}: {result.Message}", true);
+            _logger.Info($"Promo applied  code={code}  rate={rate:P0}");
+        }
+
+        private void ShowPromoStatus(string text, bool applied)
+        {
+            lblPromoStatus.Text      = text;
+            lblPromoStatus.ForeColor = applied ? Color.DarkGreen : Color.DarkRed;
+        }
+
+        private void ClearPromo()
+        {
+            _appliedPromoCode = null;
+            if (txtPromoCode != null) txtPromoCode.Text = string.Empty;
+            if (lblPromoStatus != null) lblPromoStatus.Text = string.Empty;
+        }
+
         private void ResetValidatedPayment(bool clearAmountPaid, bool resetAmountDue)
         {
-            _appliedPromoCode   = null;
-            _discountedSubtotal = 0m;
             _validatedTotalDue  = null;
             btnSubmitOrder.Enabled = false;
             txtChange.Text = string.Empty;
 
+            // The promo stays applied across cart edits; the amount due re-totals with it.
             if (resetAmountDue)
-                txtAmountDue.Text = txtTotalDue.Text;
+                txtAmountDue.Text = _cartState.Lines.Count == 0
+                    ? string.Empty
+                    : _cartState.GetTotals(_appliedPromoCode).Total.ToString("C2", CurrencyCulture);
 
             if (clearAmountPaid)
                 txtAmountPaid.Text = string.Empty;
@@ -1521,10 +1560,9 @@ namespace WindowsFormsApplication3
             // Payment state
             btnSubmitOrder.Enabled = false;
             txtCardOrPromo.Enabled = false;
-            _appliedPromoCode      = null;
-            _discountedSubtotal    = 0m;
+            ClearPromo();
             lblCardOrPromo.Text    = "Reference:";
-            txtCardOrPromo.AccessibleName = "Payment Reference or Promo Code";
+            txtCardOrPromo.AccessibleName = "Payment Reference";
 
             // Reset inline-validation colours
             txtPostalCode.BackColor = SystemColors.Window;

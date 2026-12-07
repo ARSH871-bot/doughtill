@@ -180,6 +180,15 @@ namespace PizzaExpress.Tests.Tests
         }
 
         [TestMethod]
+        public void TryNormalizeValue_CashFloat_IsMoney()
+        {
+            Assert.IsTrue(SettingsForm.TryNormalizeValue("CashFloat", "100", out string normalized, out _));
+            Assert.AreEqual("100.00", normalized);
+            Assert.IsFalse(SettingsForm.TryNormalizeValue("CashFloat", "-5", out _, out _));
+            StringAssert.Contains(SettingsForm.FriendlyName("CashFloat"), "Float");
+        }
+
+        [TestMethod]
         public void FriendlyName_ShopKeys_AreReadable()
         {
             StringAssert.Contains(SettingsForm.FriendlyName("GstNumber"), "GST Number");

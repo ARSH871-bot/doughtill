@@ -19,6 +19,22 @@ namespace WindowsFormsApplication3.Models
         public decimal TotalRevenue { get; set; }
     }
 
+    /// <summary>Voided and removed orders in a period (end-of-day trust summary).</summary>
+    public class StatusSummary
+    {
+        public int     VoidedCount  { get; set; }
+        public decimal VoidedValue  { get; set; }
+        public int     RemovedCount { get; set; }
+    }
+
+    /// <summary>Discounts given on active orders in a period, per promo code.</summary>
+    public class DiscountLine
+    {
+        public string  Code   { get; set; }
+        public int     Orders { get; set; }
+        public decimal Total  { get; set; }
+    }
+
     /// <summary>Order count and revenue broken down by payment method.</summary>
     public class PaymentSplit
     {

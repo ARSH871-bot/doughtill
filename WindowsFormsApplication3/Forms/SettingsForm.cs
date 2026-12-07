@@ -396,6 +396,7 @@ namespace WindowsFormsApplication3.Forms
                 case "ShopAddress":            return "Shop Address (receipt header)";
                 case "ShopPhone":              return "Shop Phone (receipt header)";
                 case "GstNumber":              return "GST Number (8 or 9 digits, optional)";
+                case "CashFloat":              return "Opening Cash Float ($)";
                 default:                       return key;
             }
         }
@@ -470,7 +471,7 @@ namespace WindowsFormsApplication3.Forms
                    key == "PizzaPrice.Large"       || key == "PizzaPrice.ExtraLarge" ||
                    key == "ToppingPrice"           || key == "DrinkCanPrice"     ||
                    key == "WaterPrice"             || key == "SidePrice"         ||
-                   key == "DeliveryMinutes";
+                   key == "CashFloat"              || key == "DeliveryMinutes";
         }
 
         private static void ApplyButtonStyle(Button btn, Color back, Color fore)

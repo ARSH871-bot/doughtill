@@ -37,6 +37,61 @@ namespace PizzaExpress.Tests.Tests
             Assert.IsFalse(text.Contains("13.04"));
         }
 
+        // ── v2.81: voids, discounts and cash-up on the Z-report ──────────────
+
+        private static readonly StatusSummary SampleStatus = new StatusSummary { VoidedCount = 2, VoidedValue = 23.00m, RemovedCount = 1 };
+        private static readonly List<DiscountLine> SampleDiscounts = new List<DiscountLine>
+        {
+            new DiscountLine { Code = "PIZZA10", Orders = 2, Total = 3.00m },
+        };
+        private static readonly CashUp SampleCashUp = new CashUp
+        {
+            Day = new DateTime(2026, 12, 7), OpeningFloat = 100m, CashSales = 312.50m, CountedCash = 410.50m,
+        };
+
+        [TestMethod]
+        public void BuildZReportText_IncludesVoidsDiscountsAndCashUp()
+        {
+            string text = EndOfDayForm.BuildZReportText(new DateTime(2026, 12, 7), MakeSummary(), MakePayments(), MakeTopItems(),
+                new DateTime(2026, 12, 7, 22, 0, 0), SampleStatus, SampleDiscounts, SampleCashUp);
+
+            StringAssert.Contains(text, "VOIDS & DISCOUNTS");
+            StringAssert.Contains(text, "Voided orders");
+            StringAssert.Contains(text, 23.00m.ToString("C2"));
+            StringAssert.Contains(text, "Removed orders");
+            StringAssert.Contains(text, "PIZZA10");
+            StringAssert.Contains(text, "-" + 3.00m.ToString("C2"));
+            StringAssert.Contains(text, "CASH-UP");
+            StringAssert.Contains(text, "Expected in drawer");
+            StringAssert.Contains(text, 412.50m.ToString("C2"));
+            StringAssert.Contains(text, "Short " + 2.00m.ToString("C2"));
+        }
+
+        [TestMethod]
+        public void BuildZReportText_NoCashUp_SaysNotCounted()
+        {
+            string text = EndOfDayForm.BuildZReportText(new DateTime(2026, 12, 7), MakeSummary(), MakePayments(), MakeTopItems(),
+                new DateTime(2026, 12, 7, 22, 0, 0), SampleStatus, SampleDiscounts, null);
+
+            StringAssert.Contains(text, "Cash not counted");
+        }
+
+        [TestMethod]
+        public void BuildZReportCsv_IncludesStatusDiscountAndCashUpSections()
+        {
+            string csv = EndOfDayForm.BuildZReportCsv(new DateTime(2026, 12, 7), MakeSummary(), MakePayments(), MakeTopItems(),
+                SampleStatus, SampleDiscounts, SampleCashUp);
+
+            StringAssert.Contains(csv, "STATUS,ORDERS,VALUE");
+            StringAssert.Contains(csv, "Voided,2,23.00");
+            StringAssert.Contains(csv, "Removed,1,");
+            StringAssert.Contains(csv, "DISCOUNT CODE,ORDERS,TOTAL");
+            StringAssert.Contains(csv, "\"PIZZA10\",2,3.00");
+            StringAssert.Contains(csv, "CASH-UP,AMOUNT");
+            StringAssert.Contains(csv, "Expected in drawer,412.50");
+            StringAssert.Contains(csv, "Over/short,-2.00");
+        }
+
         [TestMethod]
         public void BuildZReportCsv_UsesSummaryTotalGst()
         {

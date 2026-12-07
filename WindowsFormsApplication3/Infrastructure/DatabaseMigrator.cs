@@ -187,6 +187,24 @@ namespace WindowsFormsApplication3.Infrastructure
                         INSERT OR IGNORE INTO Settings (Key, Value) VALUES ('ShopPhone',   '');
                         INSERT OR IGNORE INTO Settings (Key, Value) VALUES ('GstNumber',   '');");
                 }),
+                new Migration("0007_AddCashUps", conn =>
+                {
+                    // End-of-day cash counts (several per day allowed; the latest wins on reload).
+                    conn.Execute(@"
+                        CREATE TABLE IF NOT EXISTS CashUps (
+                            Id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                            Day          TEXT NOT NULL,
+                            OpeningFloat REAL NOT NULL DEFAULT 0,
+                            CashSales    REAL NOT NULL DEFAULT 0,
+                            ExpectedCash REAL NOT NULL DEFAULT 0,
+                            CountedCash  REAL NOT NULL DEFAULT 0,
+                            Variance     REAL NOT NULL DEFAULT 0,
+                            Note         TEXT,
+                            ClosedAt     TEXT NOT NULL
+                        );
+                        CREATE INDEX IF NOT EXISTS IX_CashUps_Day ON CashUps(Day);
+                        INSERT OR IGNORE INTO Settings (Key, Value) VALUES ('CashFloat', '0.00');");
+                }),
             };
 
         private sealed class Migration

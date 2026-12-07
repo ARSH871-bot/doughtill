@@ -58,6 +58,9 @@ namespace WindowsFormsApplication3.Config
                 { "FREESHIP", 1.00m },
             };
 
+        // -- A promo at or above this rate (e.g. FREESHIP, 100%) needs the staff PIN when one is set --
+        public const decimal ManagerApprovalDiscountRate = 0.50m;
+
         // -- Delivery estimate --
         public const int DeliveryMinutes = 30;
 
@@ -73,7 +76,9 @@ namespace WindowsFormsApplication3.Config
         // -- Payment methods --
         public static readonly IReadOnlyList<string> PaymentMethods = new List<string>
         {
-            "Cash", "Credit Card", "Debit Card", "Promo Card",
+            // Promo codes are a discount at checkout, not a payment method (v2.81);
+            // older orders recorded as "Promo Card" still load and report.
+            "Cash", "Credit Card", "Debit Card",
         };
     }
 }

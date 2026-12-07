@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Drawing;
 using System.Drawing.Printing;
 using System.Globalization;
@@ -52,10 +53,30 @@ namespace WindowsFormsApplication3.Forms
         private ListView _lvPayments;
         private ListView _lvItems;
 
-        public EndOfDayForm(IOrderRepository repo, DateTime? day = null)
+        // ── Cash-up + voids/discounts (v2.81) ─────────────────────────────────
+        private readonly ISettingsRepository _settings;
+        private readonly ICashUpRepository   _cashUps;
+        private StatusSummary      _status    = new StatusSummary();
+        private List<DiscountLine> _discounts = new List<DiscountLine>();
+        private decimal            _cashSales;
+
+        internal TextBox TxtFloat        { get; private set; }
+        internal Label   LblCashSales    { get; private set; }
+        internal Label   LblExpected     { get; private set; }
+        internal TextBox TxtCounted      { get; private set; }
+        internal Label   LblVariance     { get; private set; }
+        internal TextBox TxtNote         { get; private set; }
+        internal Button  BtnSaveCashUp   { get; private set; }
+        internal Label   LblCashUpStatus { get; private set; }
+        internal Label   LblTrustSummary { get; private set; }
+
+        public EndOfDayForm(IOrderRepository repo, DateTime? day = null,
+                            ISettingsRepository settings = null, ICashUpRepository cashUps = null)
         {
-            _repo = repo ?? throw new ArgumentNullException("repo");
-            _day  = (day ?? DateTime.Today).Date;
+            _repo     = repo ?? throw new ArgumentNullException("repo");
+            _day      = (day ?? DateTime.Today).Date;
+            _settings = settings;
+            _cashUps  = cashUps;
             BuildUi();
             LoadData();
         }
@@ -65,7 +86,7 @@ namespace WindowsFormsApplication3.Forms
         private void BuildUi()
         {
             Text            = $"Pizza Express — End of Day Report  ({_day:dddd d MMMM yyyy})";
-            Size            = new Size(820, 640);
+            Size            = new Size(820, 820);
             MinimumSize     = new Size(680, 520);
             StartPosition   = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.Sizable;
@@ -171,6 +192,7 @@ namespace WindowsFormsApplication3.Forms
             Controls.Add(detail);
             Controls.Add(kpiPanel);
             Controls.Add(header);
+            Controls.Add(BuildCashUpPanel());
             Controls.Add(lblGenerated);
             Controls.Add(btnPanel);
         }
@@ -214,8 +236,159 @@ namespace WindowsFormsApplication3.Forms
             if (_topItems.Count == 0)
                 _lvItems.Items.Add(new ListViewItem("No items sold today"));
 
+            // Voids / discounts and cash-up
+            _status    = _repo.GetStatusSummary(from, to);
+            _discounts = _repo.GetDiscountBreakdown(from, to);
+            _cashSales = _payments.Where(p => p.PaymentMethod == "Cash").Sum(p => p.Revenue);
+            LblTrustSummary.Text = BuildTrustSummaryText(_status, _discounts);
+            LoadCashUpDefaults();
+
             // Build print text
             _reportText = BuildReportText();
+        }
+
+        // ── Cash-up panel ─────────────────────────────────────────────────────
+
+        private Control BuildCashUpPanel()
+        {
+            var panel = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 180, ColumnCount = 2, BackColor = ClrBg, Padding = new Padding(6) };
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
+            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
+
+            LblTrustSummary = new Label { Dock = DockStyle.Fill, ForeColor = ClrText, Font = new Font("Segoe UI", 9.5f), Padding = new Padding(6) };
+            panel.Controls.Add(WrapInGroup("Voids & Discounts Today", LblTrustSummary), 0, 0);
+
+            var grid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 6, BackColor = ClrSurface };
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150f));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            Func<string, Label> caption = t => new Label { Text = t, AutoSize = true, ForeColor = ClrMuted, Anchor = AnchorStyles.Left };
+            TxtFloat     = new TextBox { Width = 100, AccessibleName = "Opening float" };
+            LblCashSales = new Label { AutoSize = true, ForeColor = ClrText, Anchor = AnchorStyles.Left };
+            LblExpected  = new Label { AutoSize = true, ForeColor = ClrAmber, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            TxtCounted   = new TextBox { Width = 100, AccessibleName = "Counted cash" };
+            LblVariance  = new Label { AutoSize = true, ForeColor = ClrMuted, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            TxtNote      = new TextBox { Width = 220, MaxLength = 200, AccessibleName = "Cash-up note" };
+            grid.Controls.Add(caption("Opening float"), 0, 0);      grid.Controls.Add(TxtFloat, 1, 0);
+            grid.Controls.Add(caption("Cash sales today"), 0, 1);   grid.Controls.Add(LblCashSales, 1, 1);
+            grid.Controls.Add(caption("Expected in drawer"), 0, 2); grid.Controls.Add(LblExpected, 1, 2);
+            grid.Controls.Add(caption("Counted"), 0, 3);            grid.Controls.Add(TxtCounted, 1, 3);
+            grid.Controls.Add(caption("Over / short"), 0, 4);       grid.Controls.Add(LblVariance, 1, 4);
+            grid.Controls.Add(caption("Note"), 0, 5);               grid.Controls.Add(TxtNote, 1, 5);
+
+            BtnSaveCashUp   = new Button { Text = "Save cash-up", Width = 120, Height = 30, Enabled = _cashUps != null };
+            ApplyBtn(BtnSaveCashUp, ClrBrand, Color.White);
+            BtnSaveCashUp.Click += (s, e) => SaveCashUp();
+            LblCashUpStatus = new Label { AutoSize = true, ForeColor = ClrMuted, Padding = new Padding(6, 8, 0, 0),
+                                          Text = _cashUps == null ? "Cash-up saving is not available here." : string.Empty };
+            var saveRow = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 38, BackColor = ClrSurface };
+            saveRow.Controls.Add(BtnSaveCashUp);
+            saveRow.Controls.Add(LblCashUpStatus);
+
+            var right = new Panel { Dock = DockStyle.Fill };
+            right.Controls.Add(grid);
+            right.Controls.Add(saveRow);
+            panel.Controls.Add(WrapInGroup("Cash-up", right), 1, 0);
+
+            TxtFloat.TextChanged   += (s, e) => RecalcCash();
+            TxtCounted.TextChanged += (s, e) => RecalcCash();
+            return panel;
+        }
+
+        private void LoadCashUpDefaults()
+        {
+            var saved = _cashUps?.GetLatestForDay(_day);
+            decimal floatAmount;
+            if (saved != null)
+                floatAmount = saved.OpeningFloat;
+            else if (!TryParseMoney(_settings?.Get("CashFloat", "0.00"), out floatAmount))
+                floatAmount = 0m;
+
+            TxtFloat.Text   = floatAmount.ToString("F2", CultureInfo.InvariantCulture);
+            TxtCounted.Text = saved == null ? string.Empty : saved.CountedCash.ToString("F2", CultureInfo.InvariantCulture);
+            TxtNote.Text    = saved?.Note ?? string.Empty;
+            if (saved != null) LblCashUpStatus.Text = $"Saved at {saved.ClosedAt:HH:mm}";
+            RecalcCash();
+        }
+
+        private void RecalcCash()
+        {
+            if (LblCashSales == null) return;
+            decimal floatAmount;
+            if (!TryParseMoney(TxtFloat.Text, out floatAmount)) floatAmount = 0m;
+            decimal expected = floatAmount + _cashSales;
+            LblCashSales.Text = _cashSales.ToString("C2", NZD);
+            LblExpected.Text  = expected.ToString("C2", NZD);
+
+            decimal counted;
+            if (!TryParseMoney(TxtCounted.Text, out counted))
+            {
+                LblVariance.Text      = "Enter the counted cash";
+                LblVariance.ForeColor = ClrMuted;
+                return;
+            }
+            decimal diff = counted - expected;
+            LblVariance.Text      = DescribeVariance(diff, NZD);
+            LblVariance.ForeColor = diff == 0m ? ClrGreen : Color.FromArgb(255, 110, 110);
+        }
+
+        /// <summary>Saves the cash-up shown on screen. Refuses (returns false) without a valid count.</summary>
+        internal bool SaveCashUp()
+        {
+            if (_cashUps == null) { LblCashUpStatus.Text = "Cash-up saving is not available here."; return false; }
+            var cashUp = CurrentCashUp();
+            if (cashUp == null) { LblCashUpStatus.Text = "Enter the counted cash before saving."; return false; }
+
+            _cashUps.Save(cashUp);
+            LblCashUpStatus.Text = $"Saved at {cashUp.ClosedAt:HH:mm}";
+            _reportText = BuildReportText();
+            return true;
+        }
+
+        // The cash-up as currently entered, or null when the count is blank/invalid.
+        private CashUp CurrentCashUp()
+        {
+            decimal floatAmount, counted;
+            if (!TryParseMoney(TxtCounted.Text, out counted)) return null;
+            if (!TryParseMoney(TxtFloat.Text, out floatAmount)) floatAmount = 0m;
+            return new CashUp
+            {
+                Day = _day, OpeningFloat = floatAmount, CashSales = _cashSales, CountedCash = counted,
+                Note = TxtNote.Text, ClosedAt = DateTime.Now,
+            };
+        }
+
+        private static bool TryParseMoney(string text, out decimal value)
+        {
+            value = 0m;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            const NumberStyles styles = NumberStyles.Number | NumberStyles.AllowCurrencySymbol;
+            bool ok = decimal.TryParse(text.Trim(), styles, CultureInfo.InvariantCulture, out value)
+                   || decimal.TryParse(text.Trim(), styles, NZD, out value);
+            return ok && value >= 0m;
+        }
+
+        internal static string DescribeVariance(decimal diff, IFormatProvider culture)
+            => diff == 0m ? "Balanced"
+             : diff < 0m  ? "Short " + Math.Abs(diff).ToString("C2", culture)
+             :              "Over " + diff.ToString("C2", culture);
+
+        internal static string BuildTrustSummaryText(StatusSummary status, IReadOnlyList<DiscountLine> discounts)
+        {
+            var sb = new StringBuilder();
+            status = status ?? new StatusSummary();
+            sb.AppendLine($"Voided: {status.VoidedCount} order(s), {status.VoidedValue.ToString("C2", NZD)}");
+            sb.AppendLine($"Removed: {status.RemovedCount} order(s)");
+            if (discounts == null || discounts.Count == 0)
+            {
+                sb.AppendLine("Discounts: none");
+            }
+            else
+            {
+                sb.AppendLine($"Discounts: {discounts.Sum(d => d.Total).ToString("C2", NZD)} total");
+                foreach (var d in discounts)
+                    sb.AppendLine($"  {d.Code}  x{d.Orders}  -{d.Total.ToString("C2", NZD)}");
+            }
+            return sb.ToString();
         }
 
         // ── Print ─────────────────────────────────────────────────────────────
@@ -278,13 +451,14 @@ namespace WindowsFormsApplication3.Forms
             {
                 if (dlg.ShowDialog() != DialogResult.OK) return;
                 System.IO.File.WriteAllText(dlg.FileName,
-                    BuildZReportCsv(_day, _summary, _payments, _topItems));
+                    BuildZReportCsv(_day, _summary, _payments, _topItems, _status, _discounts, CurrentCashUp()));
                 MessageBox.Show("Z-Report exported.", "Exported",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
-        internal static string BuildZReportCsv(DateTime day, OrderSummary summary, List<PaymentSplit> payments, List<TopItem> topItems)
+        internal static string BuildZReportCsv(DateTime day, OrderSummary summary, List<PaymentSplit> payments, List<TopItem> topItems,
+                                               StatusSummary status = null, IReadOnlyList<DiscountLine> discounts = null, CashUp cashUp = null)
         {
             var sb = new StringBuilder();
             sb.AppendLine("=== PIZZA EXPRESS - Z-REPORT ===");
@@ -298,6 +472,34 @@ namespace WindowsFormsApplication3.Forms
             sb.AppendLine("ITEM,QTY,REVENUE");
             foreach (var t in topItems)
                 sb.AppendLine($"{CsvText.Quote(t.Item.Trim())},{(t.TotalQty > 0 ? t.TotalQty.ToString(CultureInfo.InvariantCulture) : "1")},{CsvText.Money(t.TotalRevenue)}");
+            if (status != null)
+            {
+                sb.AppendLine();
+                sb.AppendLine("STATUS,ORDERS,VALUE");
+                sb.AppendLine($"Voided,{status.VoidedCount},{CsvText.Money(status.VoidedValue)}");
+                sb.AppendLine($"Removed,{status.RemovedCount},");
+            }
+            if (discounts != null)
+            {
+                sb.AppendLine();
+                sb.AppendLine("DISCOUNT CODE,ORDERS,TOTAL");
+                foreach (var d in discounts)
+                    sb.AppendLine($"{CsvText.Quote(d.Code)},{d.Orders},{CsvText.Money(d.Total)}");
+            }
+            sb.AppendLine();
+            sb.AppendLine("CASH-UP,AMOUNT");
+            if (cashUp == null)
+            {
+                sb.AppendLine("Cash not counted,");
+            }
+            else
+            {
+                sb.AppendLine($"Opening float,{CsvText.Money(cashUp.OpeningFloat)}");
+                sb.AppendLine($"Cash sales,{CsvText.Money(cashUp.CashSales)}");
+                sb.AppendLine($"Expected in drawer,{CsvText.Money(cashUp.ExpectedCash)}");
+                sb.AppendLine($"Counted,{CsvText.Money(cashUp.CountedCash)}");
+                sb.AppendLine($"Over/short,{CsvText.Money(cashUp.Variance)}");
+            }
             return sb.ToString();
         }
 
@@ -305,10 +507,12 @@ namespace WindowsFormsApplication3.Forms
 
         private string BuildReportText()
         {
-            return BuildZReportText(_day, _summary, _payments, _topItems);
+            return BuildZReportText(_day, _summary, _payments, _topItems, null, _status, _discounts, CurrentCashUp());
         }
 
-        internal static string BuildZReportText(DateTime day, OrderSummary summary, List<PaymentSplit> payments, List<TopItem> topItems, DateTime? printedAt = null)
+        internal static string BuildZReportText(DateTime day, OrderSummary summary, List<PaymentSplit> payments, List<TopItem> topItems,
+                                                DateTime? printedAt = null, StatusSummary status = null,
+                                                IReadOnlyList<DiscountLine> discounts = null, CashUp cashUp = null)
         {
             var sb = new StringBuilder();
             string sep = new string('=', 44);
@@ -340,6 +544,38 @@ namespace WindowsFormsApplication3.Forms
             foreach (var t in topItems)
                 sb.AppendLine($" {t.Item.Trim(),-28} x{(t.TotalQty > 0 ? t.TotalQty : 1),2}  {t.TotalRevenue,8:C2}");
             if (topItems.Count == 0) sb.AppendLine(" (no items sold)");
+
+            if (status != null || discounts != null)
+            {
+                status = status ?? new StatusSummary();
+                sb.AppendLine();
+                sb.AppendLine(line);
+                sb.AppendLine(" VOIDS & DISCOUNTS");
+                sb.AppendLine(line);
+                sb.AppendLine($" {"Voided orders",-20} x{status.VoidedCount,3}   {status.VoidedValue,8:C2}");
+                sb.AppendLine($" {"Removed orders",-20} x{status.RemovedCount,3}");
+                foreach (var d in discounts ?? new List<DiscountLine>())
+                    sb.AppendLine($" {("Discount " + d.Code),-20} x{d.Orders,3}   {("-" + d.Total.ToString("C2")),8}");
+            }
+
+            sb.AppendLine();
+            sb.AppendLine(line);
+            sb.AppendLine(" CASH-UP");
+            sb.AppendLine(line);
+            if (cashUp == null)
+            {
+                sb.AppendLine(" Cash not counted");
+            }
+            else
+            {
+                sb.AppendLine($" {"Opening float",-22} {cashUp.OpeningFloat,10:C2}");
+                sb.AppendLine($" {"Cash sales",-22} {cashUp.CashSales,10:C2}");
+                sb.AppendLine($" {"Expected in drawer",-22} {cashUp.ExpectedCash,10:C2}");
+                sb.AppendLine($" {"Counted",-22} {cashUp.CountedCash,10:C2}");
+                sb.AppendLine($" {"Over / short",-22} {DescribeVariance(cashUp.Variance, CultureInfo.CurrentCulture),10}");
+                if (!string.IsNullOrWhiteSpace(cashUp.Note))
+                    sb.AppendLine($" Note: {cashUp.Note}");
+            }
 
             sb.AppendLine();
             sb.AppendLine(sep);
@@ -398,7 +634,7 @@ namespace WindowsFormsApplication3.Forms
             return lv;
         }
 
-        private Panel WrapInGroup(string title, ListView lv)
+        private Panel WrapInGroup(string title, Control lv)
         {
             var p = new Panel { Dock = DockStyle.Fill, BackColor = ClrBg, Padding = new Padding(4) };
             var lbl = new Label

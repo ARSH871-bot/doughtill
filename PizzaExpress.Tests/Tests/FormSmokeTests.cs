@@ -196,14 +196,11 @@ namespace PizzaExpress.Tests.Tests
                         WinFormsTestHelper.FindByName<TextBox>(form, "txtCity").Text = "Auckland";
                         WinFormsTestHelper.FindByName<TextBox>(form, "txtPostalCode").Text = "1010";
                         WinFormsTestHelper.FindByName<ComboBox>(form, "cboRegion").SelectedItem = "Auckland";
-                        WinFormsTestHelper.FindByName<ComboBox>(form, "cboPaymentMethod").SelectedItem = "Promo Card";
-                        WinFormsTestHelper.FindByName<TextBox>(form, "txtCardOrPromo").Text = "PIZZA10";
-
                         totalBeforeDiscount = ParseCurrency(WinFormsTestHelper.FindByName<TextBox>(form, "txtTotalDue").Text);
 
-                        using (new WinFormsTestHelper.DialogAutoCloser("Promo Applied"))
-                            WinFormsTestHelper.FindByName<Button>(form, "btnPay").PerformClick();
-
+                        // v2.81: the promo code is a discount; the customer then pays the rest in cash.
+                        WinFormsTestHelper.FindByName<TextBox>(form, "txtPromoCode").Text = "PIZZA10";
+                        WinFormsTestHelper.FindByName<Button>(form, "btnApplyPromo").PerformClick();
                         WinFormsTestHelper.PumpEvents();
 
                         totalAfterDiscount = ParseCurrency(WinFormsTestHelper.FindByName<TextBox>(form, "txtAmountDue").Text);
@@ -216,6 +213,12 @@ namespace PizzaExpress.Tests.Tests
 
                         Assert.AreEqual(expectedTotal, totalAfterDiscount,
                             "Amount due after PIZZA10 must equal MoneyTruthService canonical total (discount on pre-tax subtotal)");
+
+                        WinFormsTestHelper.FindByName<ComboBox>(form, "cboPaymentMethod").SelectedItem = "Cash";
+                        WinFormsTestHelper.FindByName<TextBox>(form, "txtAmountPaid").Text =
+                            expectedTotal.ToString("F2", CultureInfo.InvariantCulture);
+                        WinFormsTestHelper.FindByName<Button>(form, "btnPay").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
                         Assert.IsTrue(WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder").Enabled);
 
                         WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder").PerformClick();
@@ -225,7 +228,7 @@ namespace PizzaExpress.Tests.Tests
 
                     var saved = repo.LoadAll();
                     Assert.AreEqual(1, saved.Count);
-                    Assert.AreEqual("Promo Card", saved[0].PaymentMethod);
+                    Assert.AreEqual("Cash", saved[0].PaymentMethod, "The record shows how the customer actually paid.");
                     Assert.AreEqual("PIZZA10", saved[0].DiscountDescription);
                     Assert.IsTrue(saved[0].Discount > 0m);
                     Assert.AreEqual(expectedTotal,    saved[0].Total,    "Persisted total must equal canonical amount due");
@@ -1335,13 +1338,14 @@ namespace PizzaExpress.Tests.Tests
                         WinFormsTestHelper.FindByName<TextBox>(form, "txtCity").Text       = "Auckland";
                         WinFormsTestHelper.FindByName<TextBox>(form, "txtPostalCode").Text = "1010";
                         WinFormsTestHelper.FindByName<ComboBox>(form, "cboRegion").SelectedItem = "Auckland";
-                        WinFormsTestHelper.FindByName<ComboBox>(form, "cboPaymentMethod").SelectedItem = "Promo Card";
-                        WinFormsTestHelper.FindByName<TextBox>(form, "txtCardOrPromo").Text = "BADCODE";
-
-                        using (new WinFormsTestHelper.DialogAutoCloser("Promo Error"))
-                            WinFormsTestHelper.FindByName<Button>(form, "btnPay").PerformClick();
-
+                        string dueBefore = WinFormsTestHelper.FindByName<TextBox>(form, "txtAmountDue").Text;
+                        WinFormsTestHelper.FindByName<TextBox>(form, "txtPromoCode").Text = "BADCODE";
+                        WinFormsTestHelper.FindByName<Button>(form, "btnApplyPromo").PerformClick();
                         WinFormsTestHelper.PumpEvents();
+
+                        StringAssert.Contains(WinFormsTestHelper.FindByName<Label>(form, "lblPromoStatus").Text, "Invalid promo code");
+                        Assert.AreEqual(dueBefore, WinFormsTestHelper.FindByName<TextBox>(form, "txtAmountDue").Text,
+                            "An invalid code must not change the amount due.");
                         Assert.IsFalse(
                             WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder").Enabled,
                             "btnSubmitOrder should remain disabled after promo error.");
@@ -2008,7 +2012,7 @@ namespace PizzaExpress.Tests.Tests
         }
 
         [TestMethod]
-        public void Form1_CboPaymentMethod_PromoCard_SetsPromoCodeLabel()
+        public void Form1_PaymentMethods_HaveNoPromoCard_AndCardsUseReference()
         {
             WinFormsTestHelper.RunInSta(() =>
             {
@@ -2025,14 +2029,17 @@ namespace PizzaExpress.Tests.Tests
                         form.Show();
                         WinFormsTestHelper.PumpEvents();
 
-                        WinFormsTestHelper.FindByName<ComboBox>(form, "cboPaymentMethod").SelectedItem = "Promo Card";
+                        var cbo = WinFormsTestHelper.FindByName<ComboBox>(form, "cboPaymentMethod");
+                        Assert.IsFalse(cbo.Items.Contains("Promo Card"), "Promo codes are a discount, not a way to pay.");
+
+                        cbo.SelectedItem = "Credit Card";
                         WinFormsTestHelper.PumpEvents();
 
                         var txtRef = WinFormsTestHelper.FindByName<TextBox>(form, "txtCardOrPromo");
                         var lbl    = WinFormsTestHelper.FindByName<Label>(form, "lblCardOrPromo");
-                        Assert.IsTrue(txtRef.Enabled, "txtCardOrPromo should be enabled for Promo Card.");
-                        Assert.AreEqual("*Promo Code:", lbl.Text);
-                        Assert.AreEqual("Promo Code", txtRef.AccessibleName);
+                        Assert.IsTrue(txtRef.Enabled, "Card payments take a reference.");
+                        Assert.AreEqual("Reference:", lbl.Text);
+                        Assert.AreEqual("Payment Reference", txtRef.AccessibleName);
                     }
                 }
                 finally { DeleteTempDataDirectory(tempDir); }

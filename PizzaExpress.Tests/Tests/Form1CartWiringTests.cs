@@ -855,7 +855,7 @@ namespace PizzaExpress.Tests.Tests
         }
 
         [TestMethod]
-        public void PromoAfterQuantityChange_PersistsConsistentMoney()
+        public void PromoThenCash_RecordsCashAndDiscount()
         {
             RunWithForm((form, repo, cartState) =>
             {
@@ -864,15 +864,15 @@ namespace PizzaExpress.Tests.Tests
                 ClickMenu(form, "menuIncreaseQty");
                 GoToCheckoutWithCustomer(form);
 
-                WinFormsTestHelper.FindByName<ComboBox>(form, "cboPaymentMethod").SelectedItem = "Promo Card";
-                WinFormsTestHelper.FindByName<TextBox>(form, "txtCardOrPromo").Text = "PIZZA10";
-                using (new WinFormsTestHelper.DialogAutoCloser("Promo Applied"))
-                    WinFormsTestHelper.FindByName<Button>(form, "btnPay").PerformClick();
-                WinFormsTestHelper.PumpEvents();
+                ApplyPromo(form, "PIZZA10");
+                Assert.AreEqual("$20.70", TextOf(form, "txtAmountDue"), "Promo applies to the current cart.");
+                PayCash(form, "20.70");
                 WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder").PerformClick();
                 WinFormsTestHelper.PumpEvents();
 
                 var record = repo.LoadAll().Single();
+                Assert.AreEqual("Cash", record.PaymentMethod, "Cash taken on a promo order is recorded as cash.");
+                Assert.AreEqual("PIZZA10", record.DiscountDescription);
                 Assert.AreEqual(20.00m, record.Subtotal);
                 Assert.AreEqual(2.00m,  record.Discount);
                 Assert.AreEqual(2.70m,  record.Tax);
@@ -1215,6 +1215,114 @@ namespace PizzaExpress.Tests.Tests
 
                 var label = WinFormsTestHelper.GetPrivateField<ToolStripStatusLabel>(form, "_liveTotalLabel");
                 StringAssert.Contains(label.Text, "$11.50", "Large $10.00 + GST; no phantom Small pizza.");
+            });
+        }
+
+        // ── v2.81: promo codes are a discount; big discounts need the PIN ─────────
+
+        private static void ApplyPromo(Form1 form, string code)
+        {
+            WinFormsTestHelper.FindByName<TextBox>(form, "txtPromoCode").Text = code;
+            WinFormsTestHelper.FindByName<Button>(form, "btnApplyPromo").PerformClick();
+            WinFormsTestHelper.PumpEvents();
+        }
+
+        private static void PayCash(Form1 form, string amount)
+        {
+            WinFormsTestHelper.FindByName<ComboBox>(form, "cboPaymentMethod").SelectedItem = "Cash";
+            WinFormsTestHelper.FindByName<TextBox>(form, "txtAmountPaid").Text = amount;
+            WinFormsTestHelper.FindByName<Button>(form, "btnPay").PerformClick();
+            WinFormsTestHelper.PumpEvents();
+        }
+
+        [TestMethod]
+        public void BigPromo_PinCancelled_NotApplied()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var settings = new SettingsRepository(tempDir);
+                    settings.Set("StaffPin", PinSecurity.Protect("1234"));
+                    using (var form = new Form1(new OrderRepository(tempDir), new CartService(settings), settings,
+                                                showReceiptDialogs: false))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+                        ConfirmLargePizza(form);
+                        GoToCheckoutWithCustomer(form);
+
+                        using (new WinFormsTestHelper.DialogAutoCloser("Staff Login"))
+                            ApplyPromo(form, "FREESHIP");
+
+                        Assert.AreEqual("$11.50", TextOf(form, "txtAmountDue"), "100% off must not apply without the PIN.");
+                        StringAssert.Contains(WinFormsTestHelper.FindByName<Label>(form, "lblPromoStatus").Text, "PIN");
+                    }
+                }
+                finally { DeleteTempDataDirectory(tempDir); }
+            });
+        }
+
+        [TestMethod]
+        public void BigPromo_NoPinConfigured_MakesOrderFree()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                ConfirmLargePizza(form);
+                GoToCheckoutWithCustomer(form);
+                ApplyPromo(form, "FREESHIP");
+                Assert.AreEqual("$0.00", TextOf(form, "txtAmountDue"));
+
+                WinFormsTestHelper.FindByName<ComboBox>(form, "cboPaymentMethod").SelectedItem = "Cash";
+                WinFormsTestHelper.FindByName<Button>(form, "btnPay").PerformClick();   // nothing to pay: blank amount is fine
+                WinFormsTestHelper.PumpEvents();
+                WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+
+                var record = repo.LoadAll().Single();
+                Assert.AreEqual(0.00m, record.Total);
+                Assert.AreEqual(10.00m, record.Discount);
+                Assert.AreEqual("FREESHIP", record.DiscountDescription);
+            });
+        }
+
+        [TestMethod]
+        public void Promo_SurvivesCartEdit_AndRetotals()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                ConfirmLargePizza(form);
+                GoToCheckoutWithCustomer(form);
+                ApplyPromo(form, "PIZZA10");
+                Assert.AreEqual("$10.35", TextOf(form, "txtAmountDue"));
+
+                var tabs = WinFormsTestHelper.FindByName<TabControl>(form, "tabControl1");
+                tabs.SelectedIndex = 1;
+                WinFormsTestHelper.PumpEvents();
+                SelectRow(form, 0);
+                ClickMenu(form, "menuIncreaseQty");
+                WinFormsTestHelper.FindByName<Button>(form, "btnCheckOut").PerformClick();
+                WinFormsTestHelper.PumpEvents();
+
+                Assert.AreEqual("$20.70", TextOf(form, "txtAmountDue"), "The promo stays applied and re-totals for the bigger order.");
+            });
+        }
+
+        [TestMethod]
+        public void TypingInPromoBox_DropsAppliedPromo()
+        {
+            RunWithForm((form, repo, cartState) =>
+            {
+                ConfirmLargePizza(form);
+                GoToCheckoutWithCustomer(form);
+                ApplyPromo(form, "PIZZA10");
+
+                WinFormsTestHelper.FindByName<TextBox>(form, "txtPromoCode").Text = "PIZZA1";
+                WinFormsTestHelper.PumpEvents();
+
+                Assert.AreEqual("$11.50", TextOf(form, "txtAmountDue"), "Editing the code removes the discount until Apply.");
             });
         }
 

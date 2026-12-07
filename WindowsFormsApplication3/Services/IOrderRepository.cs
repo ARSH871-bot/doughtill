@@ -71,5 +71,11 @@ namespace WindowsFormsApplication3.Services
         /// Only "Active" orders are counted.
         /// </summary>
         List<PaymentSplit> GetPaymentBreakdown(DateTime? from, DateTime? to);
+
+        /// <summary>Voided (count, value) and removed (count) orders in the period.</summary>
+        StatusSummary GetStatusSummary(DateTime? from, DateTime? to);
+
+        /// <summary>Discounts on active orders in the period, per code, largest total first.</summary>
+        List<DiscountLine> GetDiscountBreakdown(DateTime? from, DateTime? to);
     }
 }

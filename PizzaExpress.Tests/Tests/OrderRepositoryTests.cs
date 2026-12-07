@@ -855,6 +855,49 @@ namespace PizzaExpress.Tests.Tests
             Assert.IsFalse(repo.Exists(null));
         }
 
+        // ── v2.81: end-of-day summaries ────────────────────────────────────────
+
+        [TestMethod]
+        public void GetStatusSummary_CountsVoidedAndRemoved()
+        {
+            var repo = MakeRepo();
+            var active  = MakeRecord("Active");  active.Total  = 20.00m;
+            var voided  = MakeRecord("Voided");  voided.Total  = 11.50m;
+            var removed = MakeRecord("Removed"); removed.Total = 9.00m;
+            repo.Save(active); repo.Save(voided); repo.Save(removed);
+            repo.VoidOrder(voided.Id, "Customer cancelled");
+            repo.RemoveOrder(removed.Id, "Test order");
+
+            var status = repo.GetStatusSummary(DateTime.Today, DateTime.Today.AddDays(1).AddTicks(-1));
+
+            Assert.AreEqual(1, status.VoidedCount);
+            Assert.AreEqual(11.50m, status.VoidedValue);
+            Assert.AreEqual(1, status.RemovedCount);
+        }
+
+        [TestMethod]
+        public void GetDiscountBreakdown_GroupsByCode_ActiveOnly()
+        {
+            var repo = MakeRepo();
+            var a = MakeRecord("A"); a.Discount = 1.00m;  a.DiscountDescription = "PIZZA10";
+            var b = MakeRecord("B"); b.Discount = 2.00m;  b.DiscountDescription = "PIZZA10";
+            var c = MakeRecord("C"); c.Discount = 10.00m; c.DiscountDescription = "FREESHIP";
+            var d = MakeRecord("D"); d.Discount = 5.00m;  d.DiscountDescription = "PIZZA10";
+            var e = MakeRecord("E");                       // no discount
+            foreach (var r in new[] { a, b, c, d, e }) repo.Save(r);
+            repo.VoidOrder(d.Id, "Wrong order");          // voided discounts do not count
+
+            var lines = repo.GetDiscountBreakdown(DateTime.Today, DateTime.Today.AddDays(1).AddTicks(-1));
+
+            Assert.AreEqual(2, lines.Count);
+            Assert.AreEqual("FREESHIP", lines[0].Code, "Largest total first.");
+            Assert.AreEqual(1, lines[0].Orders);
+            Assert.AreEqual(10.00m, lines[0].Total);
+            Assert.AreEqual("PIZZA10", lines[1].Code);
+            Assert.AreEqual(2, lines[1].Orders);
+            Assert.AreEqual(3.00m, lines[1].Total);
+        }
+
         // ── v2.80: reasoned void and soft "Remove" ──────────────────────────────
 
         [TestMethod]

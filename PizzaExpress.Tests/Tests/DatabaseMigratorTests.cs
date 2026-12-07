@@ -74,6 +74,25 @@ namespace PizzaExpress.Tests.Tests
             Assert.AreEqual("Pizza Express New Zealand", new SettingsRepository(_tempDir).Get("ShopName"));
         }
 
+        [TestMethod]
+        public void Run_FreshDatabase_HasCashUpsTableAndCashFloat()
+        {
+            DatabaseMigrator.Run(_tempDir);
+            DatabaseMigrator.Run(_tempDir);   // idempotent
+
+            string cs = $"Data Source={Path.Combine(_tempDir, "orders.db")};Version=3;";
+            using (var conn = new SQLiteConnection(cs))
+            {
+                conn.Open();
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'CashUps'";
+                    Assert.AreEqual(1L, (long)cmd.ExecuteScalar());
+                }
+            }
+            Assert.AreEqual("0.00", new SettingsRepository(_tempDir).Get("CashFloat"));
+        }
+
         private bool OrdersHasColumn(string column)
         {
             string cs = $"Data Source={Path.Combine(_tempDir, "orders.db")};Version=3;";
