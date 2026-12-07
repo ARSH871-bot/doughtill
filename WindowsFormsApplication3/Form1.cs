@@ -497,15 +497,8 @@ namespace WindowsFormsApplication3
 
             StyleButton(btnPay, clrPay, clrWhite, btnFont);
 
-            // ── 3. Fix "Add Pizza to Cart" button — size it so text is never ───
-            //    clipped (was 148×36 with Calibri 15.75pt Bold).
-            btnAddPizzaToCart.AutoSize   = false;
-            btnAddPizzaToCart.Size       = new Size(175, 40);
-            btnAddPizzaToCart.Font       = btnFont;
-
-            // ── 4. Make all Tab-1 action buttons the same height ──────────────
-            btnConfirmOrder.Size = new Size(btnConfirmOrder.Width, 40);
-            btnExit.Size         = new Size(btnExit.Width,         40);
+            // Tab-1 action button sizes come from the action bar (Form1.Layout.cs): they size
+            // to their text with a common minimum, so the text is never clipped.
         }
 
         private static void StyleButton(Button btn, Color backColor, Color foreColor, Font font)
