@@ -55,6 +55,52 @@ namespace PizzaExpress.Tests.Tests
             "About",
         };
 
+        // What each tab must still show: the containing control, the smallest usable size, and
+        // the Names. Guards against content that is hidden, left out of a new layout or collapsed.
+        private static readonly (string Within, int MinWidth, int MinHeight, string[] Names)[][] RequiredContent =
+        {
+            new[]
+            {
+                ("tabPage1", 300, 60,  new[] { "grpPizzaSize" }),
+                ("tabPage1", 300, 40,  new[] { "grpCrust" }),
+                ("tabPage1", 300, 180, new[] { "grpToppings" }),
+                ("tabPage1", 200, 180, new[] { "grpDrinks", "grpSides" }),
+                ("grpPizzaSize", 40, 16, new[] { "rbSizeSmall", "rbSizeMedium", "rbSizeLarge",
+                                                 "rbSizeExtraLarge", "nudPizzaQty" }),
+                ("grpCrust", 40, 16, new[] { "rbCrustNormal", "rbCrustCheesy", "rbCrustSausage" }),
+                ("grpToppings", 40, 16, new[] { "cbPepperoni", "cbExtraCheese", "cbMushroom", "cbHam",
+                    "cbBacon", "cbGroundBeef", "cbJalapeno", "cbPineapple", "cbDriedShrimps",
+                    "cbAnchovies", "cbSunDriedTomatoes", "cbSpinach", "cbRoastedGarlic",
+                    "cbShreddedChicken" }),
+                ("grpDrinks", 40, 16, new[] { "cbCoke", "cbDietCoke", "cbIcedTea", "cbGingerAle",
+                    "cbSprite", "cbRootBeer", "cbWater", "txtQtyCoke", "txtQtyDietCoke",
+                    "txtQtyIcedTea", "txtQtyGingerAle", "txtQtySprite", "txtQtyRootBeer",
+                    "txtQtyWater" }),
+                ("grpSides", 40, 16, new[] { "cbChickenWings", "cbPoutine", "cbOnionRings",
+                    "cbCheesyGarlicBread", "cbGarlicDip", "cbBBQDip", "cbSourCreamDip" }),
+                ("tabPage1", 1, 1, new[] { "label1", "label20", "label22" }),
+            },
+            new[]
+            {
+                ("tabPage2", 400, 150, new[] { "lvOrder" }),
+                ("tabPage2", 80, 18, new[] { "txtSubtotal", "txtTax", "txtTotalDue" }),
+                ("tabPage2", 1, 1, new[] { "label2", "label3", "label4", "label5" }),
+            },
+            new[]
+            {
+                ("tabPage3", 400, 240, new[] { "grpCustomer" }),
+                ("tabPage3", 400, 180, new[] { "grpPayment" }),
+                ("grpCustomer", 80, 18, new[] { "txtFirstName", "txtLastName", "txtAddress", "cboRegion",
+                    "txtCity", "txtPostalCode", "txtContactNo", "txtEmail" }),
+                ("grpPayment", 80, 18, new[] { "cboPaymentMethod", "txtCardOrPromo", "txtAmountDue",
+                    "txtAmountPaid", "txtChange", "txtPromoCode" }),
+                ("grpPayment", 60, 22, new[] { "btnApplyPromo" }),
+                ("grpCustomer", 1, 1, new[] { "label6", "label7", "label8", "label9", "label10",
+                    "label11", "label12", "label13", "label19" }),
+                ("grpPayment", 1, 1, new[] { "label14", "lblCardOrPromo", "label16", "label17", "label18" }),
+            },
+        };
+
         private const int GwlStyle  = -16;
         private const int WsHScroll = 0x00100000;
         private const int WsVScroll = 0x00200000;
@@ -183,6 +229,34 @@ namespace PizzaExpress.Tests.Tests
                                      $"{Describe(parent)} {area}");
                 }
 
+                Report(tab, width, height, problems);
+            });
+        }
+
+        // ── Criterion: header, tab control and status strip keep to themselves ─
+
+        [DataTestMethod]
+        [DynamicData(nameof(TabsAndSizes), DynamicDataDisplayName = nameof(CaseName))]
+        public void FormRegions_DoNotOverlapAndTabHeadersAreClickable(int tab, int width, int height)
+        {
+            WithForm(new Size(width, height), tab, form =>
+            {
+                var problems = new List<string>();
+                CheckFormRegions(form, problems);
+                Report(tab, width, height, problems);
+            });
+        }
+
+        // ── Criterion: the content is still there and big enough to use ───────
+
+        [DataTestMethod]
+        [DynamicData(nameof(TabsAndSizes), DynamicDataDisplayName = nameof(CaseName))]
+        public void RequiredContent_IsPresentVisibleAndUsable(int tab, int width, int height)
+        {
+            WithForm(new Size(width, height), tab, form =>
+            {
+                var problems = new List<string>();
+                CheckRequiredContent(form, tab, problems);
                 Report(tab, width, height, problems);
             });
         }
@@ -329,6 +403,8 @@ namespace PizzaExpress.Tests.Tests
         {
             WinFormsTestHelper.RunInSta(() =>
             {
+                AssertTestHostIs96Dpi();
+
                 using (var host = new Form
                 {
                     ClientSize    = DesignClientSize,
@@ -349,6 +425,17 @@ namespace PizzaExpress.Tests.Tests
                     action(form);
                 }
             });
+        }
+
+        private static void AssertTestHostIs96Dpi()
+        {
+            using (Graphics screen = Graphics.FromHwnd(IntPtr.Zero))
+            {
+                if (screen.DpiX != 96f || screen.DpiY != 96f)
+                    Assert.Fail($"LayoutFitTests need a 96 DPI test host, but this one runs at " +
+                                $"{screen.DpiX}x{screen.DpiY} DPI. The sizes below are 96 DPI pixels, so no " +
+                                "layout result would be meaningful. Use a DPI-unaware test host or 100% scaling.");
+            }
         }
 
         /// <summary>Hosts Form1 at an exact client size with the given tab (1-3) selected.</summary>
@@ -498,19 +585,114 @@ namespace PizzaExpress.Tests.Tests
             }
             else
             {
-                var probes = new[]
-                {
-                    new Point(full.Left + full.Width / 2, full.Top + full.Height / 2),
-                    new Point(full.Left + 2,  full.Top + 2),
-                    new Point(full.Right - 3, full.Top + 2),
-                    new Point(full.Left + 2,  full.Bottom - 3),
-                    new Point(full.Right - 3, full.Bottom - 3),
-                };
-
-                Control cover = probes.Select(p => TopmostAt(form, p)).FirstOrDefault(top => top != c);
+                Control cover = Probes(full).Select(p => TopmostAt(form, p)).FirstOrDefault(top => top != c);
                 if (cover != null)
                     problems.Add($"{Describe(c)} {full} is covered by {Describe(cover)} {RectInForm(form, cover)}");
             }
+        }
+
+        /// <summary>
+        /// The form's direct children (header, tab control, status strip) must not overlap, so a
+        /// wrong dock z-order is caught, and every tab header must be on screen and clickable.
+        /// </summary>
+        private static void CheckFormRegions(Form1 form, List<string> problems)
+        {
+            var regions = form.Controls.Cast<Control>().Where(c => c.Visible).ToList();
+            for (int i = 0; i < regions.Count; i++)
+            {
+                for (int j = i + 1; j < regions.Count; j++)
+                {
+                    Control a = regions[i];
+                    Control b = regions[j];
+                    if (HasArea(a.Bounds) && HasArea(b.Bounds) && a.Bounds.IntersectsWith(b.Bounds))
+                        problems.Add($"{Describe(a)} {a.Bounds} overlaps {Describe(b)} {b.Bounds} on the form");
+                }
+            }
+
+            var tabs = WinFormsTestHelper.FindByName<TabControl>(form, "tabControl1");
+            for (int i = 0; i < tabs.TabCount; i++)
+            {
+                Rectangle full = form.RectangleToClient(tabs.RectangleToScreen(tabs.GetTabRect(i)));
+                string header = $"Tab header '{tabs.TabPages[i].Text}' {full}";
+
+                if (Rectangle.Intersect(full, VisibleRect(form, tabs)) != full)
+                {
+                    problems.Add($"{header} is cut off (tabControl1 shows {VisibleRect(form, tabs)})");
+                    continue;
+                }
+
+                Control cover = Probes(full).Select(p => TopmostAt(form, p)).FirstOrDefault(top => top != tabs);
+                if (cover != null)
+                    problems.Add($"{header} is covered by {Describe(cover)} {RectInForm(form, cover)}");
+            }
+        }
+
+        private static void CheckRequiredContent(Form1 form, int tab, List<string> problems)
+        {
+            foreach (var requirement in RequiredContent[tab - 1])
+            {
+                foreach (string name in requirement.Names)
+                {
+                    Control[] matches = form.Controls.Find(name, true);
+                    if (matches.Length != 1)
+                    {
+                        problems.Add($"{name}: expected one control in the window, found {matches.Length}");
+                        continue;
+                    }
+
+                    Control control = matches[0];
+                    if (!HasAncestor(control, requirement.Within))
+                        problems.Add($"{name} is no longer inside {requirement.Within}");
+                    else if (!control.Visible)
+                        problems.Add($"{name} is not visible");
+                    else if (control.Width < requirement.MinWidth || control.Height < requirement.MinHeight)
+                        problems.Add($"{name} is {control.Width}x{control.Height}; it needs at least " +
+                                     $"{requirement.MinWidth}x{requirement.MinHeight}");
+                    else
+                        CheckCanBeSeen(form, control, requirement.MinWidth, requirement.MinHeight, problems);
+                }
+            }
+        }
+
+        /// <summary>After scrolling to it, at least the usable size of the control is on screen.</summary>
+        private static void CheckCanBeSeen(Form1 form, Control control, int minWidth, int minHeight,
+                                           List<string> problems)
+        {
+            var scrollers = ScrollContainers(form).ToList();
+            foreach (ScrollableControl s in scrollers.Where(s => s.Contains(control)).Reverse())
+                s.ScrollControlIntoView(control);
+
+            Rectangle shown = VisibleRect(form, control);
+            if (shown.Width < minWidth || shown.Height < minHeight)
+                problems.Add($"{control.Name} {RectInForm(form, control)} cannot be seen at {minWidth}x{minHeight}, " +
+                             $"even after scrolling: visible part {shown}");
+
+            foreach (ScrollableControl s in scrollers)
+                s.AutoScrollPosition = Point.Empty;
+        }
+
+        private static bool HasAncestor(Control control, string name)
+        {
+            for (Control p = control.Parent; p != null; p = p.Parent)
+            {
+                if (p.Name == name)
+                    return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>The centre and the four inset corners of a rectangle.</summary>
+        private static Point[] Probes(Rectangle r)
+        {
+            return new[]
+            {
+                new Point(r.Left + r.Width / 2, r.Top + r.Height / 2),
+                new Point(r.Left + 2,  r.Top + 2),
+                new Point(r.Right - 3, r.Top + 2),
+                new Point(r.Left + 2,  r.Bottom - 3),
+                new Point(r.Right - 3, r.Bottom - 3),
+            };
         }
 
         private static List<Button> FindOwnerButtons(Form1 form)
