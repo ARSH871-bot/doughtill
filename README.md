@@ -1,9 +1,9 @@
 # Pizza Express - New Zealand
 
 [![Build and Test](https://github.com/ARSH871-bot/pizza-ordering-system/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/ARSH871-bot/pizza-ordering-system/actions/workflows/build-and-test.yml)
-![Version](https://img.shields.io/badge/version-2.79.0-brightgreen)
-![Tests](https://img.shields.io/badge/tests-697%20passing-success)
-![Coverage](https://img.shields.io/badge/coverage-96.6%25%20line%20(75%25%20gate)-brightgreen)
+![Version](https://img.shields.io/badge/version-2.80.0-brightgreen)
+![Tests](https://img.shields.io/badge/tests-726%20passing-success)
+![Coverage](https://img.shields.io/badge/coverage-96.3%25%20line%20(75%25%20gate)-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows-lightgrey)
 ![Framework](https://img.shields.io/badge/.NET-4.8-purple)
@@ -51,7 +51,10 @@ For maintainers or AI coding agents resuming from lost context, start with [`PRO
 - Checkout money always comes from the cart; editing the order after payment validation requires re-validation
 
 ### Operations
-- SQL-backed order history with search (including Order ID), filters, sort, void, delete, and spreadsheet-safe CSV export
+- SQL-backed order history with search (including Order ID), filters, sort, spreadsheet-safe CSV export, and receipt reprint
+- Voids and removals need a reason and keep the order (no hard delete); reasons show in details and CSV
+- Receipts carry the shop name, address, phone and GST number from Settings
+- Backup status in Settings and a main-screen warning when backups are missing or stale
 - Sales reporting by date range
 - End-of-day report with payment split and top items
 - Daily rolling auto-backup plus manual backup / restore
@@ -199,7 +202,8 @@ scripts/
 ## Roadmap
 
 - Manual GUI check of the v2.74 notes, v2.77 checkout fixes and v2.78 edit-pizza flows.
-- Owner trust: void reason/audit, receipt reprint from history, backup-health panel.
+- End-of-day cash-up (counted vs expected cash, void/discount summary) and rules for the 100%-off promo.
+- Recover an unfinished order after a crash; first-time setup screen.
 - Run a simulated operator day before any early-MVP claim.
 - Improve install experience beyond the portable ZIP when distribution becomes the priority.
 
@@ -207,6 +211,7 @@ scripts/
 
 | Version | Highlights |
 |---|---|
+| `v2.80.0` | Owner trust: voids and removals need a reason and keep the order (no hard delete); shop details and GST number on receipts; reprint from history; backup status with stale warning |
 | `v2.79.0` | The order list is the single record: no uninvited default pizza after "Add Pizza to Cart"; Review-tab changes survive going back and confirming again; repeat drinks/sides merge |
 | `v2.78.0` | Phase 3B-2b: edit a pizza already in the order (size, crust, toppings, quantity) with live Was/Now/Difference and safe Save/Cancel; pizzas carry their own recipe (`PizzaGroupBuilder`, `ReplaceGroup`) |
 | `v2.77.0` | Stability pass: Review-tab edits can no longer cause the wrong amount to be charged; failed saves are visible; collision-safe order IDs on receipts; DeliveryMinutes setting fixed; report GST from stored tax; safe CSV; restore/startup/legacy-PIN/receipt robustness |

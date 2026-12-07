@@ -5,6 +5,32 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.80.0] - 2026-12-07
+
+Owner trust: explained voids, no hard delete, shop details on receipts with reprint, visible backup
+status. One idempotent migration (`0006_AddOrderStatusAuditAndShopDetails`); legacy databases load.
+
+### Added
+- **Void needs a reason.** Voiding an order asks why (Customer cancelled / Wrong order / Payment problem /
+  Test order / Other + note); the reason and time are stored (`Orders.StatusReason`,
+  `Orders.StatusChangedAt`) and shown in order details and the history CSV (new `Reason` column).
+- **Shop details on every receipt.** Settings gain Shop Name, Shop Address, Shop Phone and GST Number
+  (optional; 8 or 9 digits, stored as `12-345-678` / `123-456-789`). The receipt header prints them.
+- **Reprint Receipt** in Order History (button and right-click): rebuilds the receipt from the saved order,
+  marked `REPRINT` (or `VOIDED` / `REMOVED` with the reason), with Save / Copy / Print.
+- **Backup status.** Settings shows "Last backup: today - N kept" (folder in the tooltip) and turns red with a
+  warning when there is no backup or none dated today or yesterday; the main window's status bar shows the
+  same warning.
+
+### Changed
+- **"Delete Order" is now "Remove Order".** It needs a reason and always asks for the staff PIN again (when
+  one is set); the order gets status `Removed`, is hidden from the history list unless "Show removed" is
+  ticked, and is excluded from all reports. The app no longer erases orders.
+- The reason dialog replaces the separate Yes/No confirmation for void and remove; Cancel changes nothing.
+- Receipt printing/saving/copying moved into one shared helper (`ReceiptPrinter`) used by checkout and reprint.
+
+---
+
 ## [v2.79.0] - 2026-11-30
 
 The order list (cart) is now the single record of the order. No schema change.

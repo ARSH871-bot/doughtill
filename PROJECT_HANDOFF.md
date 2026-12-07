@@ -44,17 +44,22 @@ Verified on 2026-11-30 from this workspace.
   `docs/superpowers/specs/2026-11-30-phase-3b-2b-edit-pizza-design.md`; plan:
   `docs/superpowers/plans/2026-11-30-v2.78-edit-pizza.md`. Future releases: commit/push/tag stay
   owner-gated.
-- Working version: `v2.79.0` "cart is the source of truth" on branch `feat/v2.79-cart-is-truth`,
-  validated locally; commit/push/tag are owner-gated. Design:
-  `docs/superpowers/specs/2026-11-30-cart-is-truth-design.md`; plan:
-  `docs/superpowers/plans/2026-11-30-v2.79-cart-is-truth.md`.
-- Tests: `697/697` passing (Debug and Release).
-- Coverage gate: passed (75% threshold, 96.6% line-rate on the WindowsFormsApplication3 package).
-- Portable package smoke: passed locally for `PizzaExpress-2.79.0-portable.zip`.
-- v2.79.0 fixes two defects reproduced in the running app: an uninvited default Small pizza after
-  "Add Pizza to Cart" + Confirm, and Review-tab edits being undone by "Order Again" + Confirm.
-  Confirm now appends only new selections to the cart; the Order tab clears after each add/Confirm;
-  repeat drinks/sides merge. No schema/migration.
+- Published: `v2.79.0` "cart is the source of truth" (owner approved "Ship fully" on 2026-11-30).
+  PR #53 CI run `46401302937` green (697/697, 96.6%); rebase-merged to `master` at `f5cfa05`;
+  master Build/Test run `46402229457` green; tag `v2.79.0` Release run `46402248329` green; assets
+  published 2026-11-30. Fixed the uninvited default pizza after "Add Pizza to Cart" + Confirm and
+  Review-tab edits being undone by "Order Again" + Confirm.
+- Working version: `v2.80.0` owner trust on branch `feat/v2.80-owner-trust`, validated locally;
+  commit/push/tag are owner-gated. Design: `docs/superpowers/specs/2026-11-30-owner-trust-design.md`;
+  plan: `docs/superpowers/plans/2026-11-30-v2.80-owner-trust.md`.
+- Tests: `726/726` passing (Debug and Release).
+- Coverage gate: passed (75% threshold, 96.3% line-rate on the WindowsFormsApplication3 package).
+- Portable package smoke: passed locally for `PizzaExpress-2.80.0-portable.zip`.
+- v2.80.0: void needs a reason; "Remove Order" replaces hard delete (reason, PIN always re-asked,
+  status `Removed`, hidden unless "Show removed", excluded from reports); shop name/address/phone/GST
+  number on receipts; Order History "Reprint Receipt"; backup status in Settings + main-window warning.
+  Migration `0006_AddOrderStatusAuditAndShopDetails` (Orders.StatusReason, Orders.StatusChangedAt,
+  shop-detail settings); legacy databases load.
 - Coverage plateau: remaining gaps are Main(), SaveFileDialog/OpenFileDialog blocks, print preview,
   auto-generated Settings -- all untestable headlessly.
 
@@ -70,9 +75,9 @@ Verified on 2026-11-30 from this workspace.
 
 ## Public Release State
 
-- Latest published tag: `v2.78.0` (assets published, PR + master + Release runs green).
-- Product download: `PizzaExpress-2.78.0-portable.zip` from the v2.78.0 GitHub release (not the
-  source-code ZIP).
+- Latest published tag: `v2.79.0` (assets published, PR + master + Release runs green).
+- Product download: `PizzaExpress-2.79.0-portable.zip` from the v2.79.0 GitHub release (not the
+  source-code ZIP). v2.80.0 will be produced by the release workflow once the owner approves the tag.
 
 ## Important Recent History
 
@@ -142,10 +147,10 @@ gh release view <tag>
 
 ## Next Best Work
 
-1. Owner decision on shipping v2.79.0 (commit, PR, merge, tag `v2.79.0`) - owner-gated.
-2. Manual GUI check of v2.74 notes + v2.77 + v2.78 + v2.79 flows: Review-tab edit after Pay, "Order Not Saved" (e.g. read-only DB), receipt Order ID, Settings DeliveryMinutes, restore of a non-DB file, Edit pizza (right-click and double-click, Cancel, Save, notes kept), Add Pizza to Cart then Confirm (no extra pizza), Order Again + Confirm keeps Review changes.
-3. Owner-trust slice: void reason/audit + receipt reprint with shop name/address/GST number + backup-health panel.
-4. End-of-day cash-up (counted vs expected cash, void/discount summary); FREESHIP governance.
+1. Owner decision on shipping v2.80.0 (commit, PR, merge, tag `v2.80.0`) - owner-gated.
+2. Manual GUI check of v2.74-v2.80 flows: Review-tab edit after Pay, "Order Not Saved" (e.g. read-only DB), receipt Order ID, Settings DeliveryMinutes, restore of a non-DB file, Edit pizza, Add Pizza to Cart then Confirm (no extra pizza), Order Again + Confirm keeps Review changes, void with reason, Remove Order + Show removed, shop details/GST on a receipt, Reprint Receipt, backup status line and warning.
+3. End-of-day cash-up (counted vs expected cash, void/discount summary); FREESHIP governance.
+4. Draft/crash recovery for an unfinished order; first-time setup screen; keyboard-only/accessibility pass.
 5. Simulated operator day (strategy doc 14.3) as the early-MVP gate.
 
 ## Agent Guardrails
