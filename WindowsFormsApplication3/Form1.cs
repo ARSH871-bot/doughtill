@@ -62,6 +62,7 @@ namespace WindowsFormsApplication3
             _dataDirectory       = dataDirectory;   // null in tests: no backup check against real AppData
             _pizzaBuilder        = new PizzaGroupBuilder(_cart);
             InitializeComponent();
+            BuildResponsiveLayout();
         }
 
         internal Form1(bool showReceiptDialogs)
@@ -106,7 +107,7 @@ namespace WindowsFormsApplication3
         private ToolStripStatusLabel _backupWarningLabel;   // shown only when backups are missing or stale
         private readonly string      _dataDirectory;
         private ContextMenuStrip     _lvContextMenu;
-        private ToolTip              _toolTip;
+        private readonly ToolTip     _toolTip = new ToolTip { AutoPopDelay = 5000, InitialDelay = 500 };
         private TextBox              txtPromoCode;
         private Button               btnApplyPromo;
         private Label                lblPromoStatus;
@@ -451,7 +452,6 @@ namespace WindowsFormsApplication3
             };
 
             // ── Tooltips ───────────────────────────────────────────────────────
-            _toolTip = new ToolTip { AutoPopDelay = 5000, InitialDelay = 500 };
             _toolTip.SetToolTip(txtPostalCode,  "Enter your 4-digit NZ postal code (e.g. 1010)");
             _toolTip.SetToolTip(txtContactNo,   "Optional — digits only, 7–15 characters (e.g. +6421234567)");
             _toolTip.SetToolTip(txtEmail,       "Optional — used for email receipt in future");
@@ -462,101 +462,17 @@ namespace WindowsFormsApplication3
             _toolTip.SetToolTip(btnCheckOut,       "Proceed to payment (Alt+K)");
             _toolTip.SetToolTip(btnGoBack,         "Return to order review (Esc)");
 
-            // ── Order History button (programmatic, bottom-right of Tab 2) ────
-            var btnHistory = new Button
-            {
-                Text     = "Order History",
-                Width    = 110,
-                Height   = 26,
-                Location = new Point(btnCheckOut.Left - 120, btnCheckOut.Top),
-                Parent   = btnCheckOut.Parent,
-            };
-            _toolTip.SetToolTip(btnHistory, "View all past orders (Alt+H)");
-            btnHistory.Click += (s, ev) =>
-            {
-                using (var f = new OrderHistoryForm(_repo, _settings))
-                    f.ShowDialog(this);
-            };
-            btnCheckOut.Parent.Controls.Add(btnHistory);
-
-            // ── About button (far right, same row as History) ─────────────────
-            var btnAbout = new Button
-            {
-                Text     = "About",
-                Width    = 70,
-                Height   = 26,
-                Location = new Point(btnCheckOut.Right + 8, btnCheckOut.Top),
-                Parent   = btnCheckOut.Parent,
-            };
-            btnAbout.Click += (s, ev) => ShowAboutDialog();
-            btnCheckOut.Parent.Controls.Add(btnAbout);
-
-            // ── Sales Report button (Tab 2) ────────────────────────────────────
-            var btnSalesReport = new Button
-            {
-                Text     = "Sales Report",
-                Width    = 100,
-                Height   = 26,
-                Location = new Point(btnHistory.Left - 110, btnHistory.Top),
-                Parent   = btnCheckOut.Parent,
-            };
-            StyleButton(btnSalesReport, Color.FromArgb(55, 55, 55), Color.White,
-                new Font("Segoe UI", 9f, FontStyle.Bold));
-            _toolTip.SetToolTip(btnSalesReport, "View period sales report (Alt+R)");
-            btnSalesReport.Click += (s, ev) => OpenSalesReportForm();
-            btnCheckOut.Parent.Controls.Add(btnSalesReport);
-
-            // ── End of Day button (Z-Report) ───────────────────────────────────
-            var btnEod = new Button
-            {
-                Text     = "End of Day",
-                Width    = 95,
-                Height   = 26,
-                Location = new Point(btnSalesReport.Left - 105, btnHistory.Top),
-                Parent   = btnCheckOut.Parent,
-            };
-            StyleButton(btnEod, Color.FromArgb(30, 80, 30), Color.White,
-                new Font("Segoe UI", 9f, FontStyle.Bold));
-            _toolTip.SetToolTip(btnEod, "Z-Report: today's shift summary (Alt+E)");
-            btnEod.Click += (s, ev) => OpenEndOfDayForm();
-            btnCheckOut.Parent.Controls.Add(btnEod);
-
-            // ── Settings button (Admin — Tab 2, left of End of Day) ────────────
-            var btnSettings = new Button
-            {
-                Text   = "\u2699 Settings",
-                Width  = 90,
-                Height = 26,
-                Location = new Point(btnEod.Left - 100, btnHistory.Top),
-                Parent = btnCheckOut.Parent,
-            };
-            StyleButton(btnSettings, Color.FromArgb(55, 55, 55), Color.White,
-                new Font("Segoe UI", 9f, FontStyle.Bold));
-            _toolTip.SetToolTip(btnSettings, "Edit prices and delivery settings (Alt+W)");
-            btnSettings.Click += (s, ev) => OpenSettingsForm();
-            btnCheckOut.Parent.Controls.Add(btnSettings);
-
             // ── World-class UI polish ──────────────────────────────────────────
-            ApplyUiPolish(btnHistory, btnAbout);
+            ApplyUiPolish();
         }
 
-        private void ApplyUiPolish(Button btnHistory, Button btnAbout)
+        private void ApplyUiPolish()
         {
-            // ── 1. Launch maximised so tab control fills the screen ────────────
-            //    tabControl1 is 694×882 starting at y=130; form ClientSize is
-            //    768×694 (shorter than the tab!) — maximising eliminates
-            //    the dead space and the need to scroll.
-            this.WindowState = FormWindowState.Maximized;
-
-            // ── 2. Anchor tabControl so it resizes with the window ─────────────
-            tabControl1.Anchor = AnchorStyles.Top | AnchorStyles.Left
-                               | AnchorStyles.Right | AnchorStyles.Bottom;
-
-            // ── 3. Form chrome: replace the DarkGoldenrod strip with the ────────
+            // ── 1. Form chrome: replace the DarkGoldenrod strip with the ────────
             //    brand burnt-orange that matches the tab pages.
             this.BackColor = Color.FromArgb(192, 64, 0);
 
-            // ── 4. Button colour palette ──────────────────────────────────────
+            // ── 2. Button colour palette ──────────────────────────────────────
             //    Primary   — brand orange-red   → main forward-flow actions
             //    Secondary — charcoal           → backward / neutral actions
             //    Danger    — crimson            → destructive / exit actions
@@ -581,23 +497,15 @@ namespace WindowsFormsApplication3
 
             StyleButton(btnPay, clrPay, clrWhite, btnFont);
 
-            StyleButton(btnHistory, clrSecondary, clrWhite,
-                new Font("Segoe UI", 9f, FontStyle.Bold));
-            StyleButton(btnAbout, clrSecondary, clrWhite,
-                new Font("Segoe UI", 9f, FontStyle.Bold));
-
-            // ── 5. Fix "Add Pizza to Cart" button — size it so text is never ───
+            // ── 3. Fix "Add Pizza to Cart" button — size it so text is never ───
             //    clipped (was 148×36 with Calibri 15.75pt Bold).
             btnAddPizzaToCart.AutoSize   = false;
             btnAddPizzaToCart.Size       = new Size(175, 40);
             btnAddPizzaToCart.Font       = btnFont;
 
-            // ── 6. Make all Tab-1 action buttons the same height ──────────────
+            // ── 4. Make all Tab-1 action buttons the same height ──────────────
             btnConfirmOrder.Size = new Size(btnConfirmOrder.Width, 40);
             btnExit.Size         = new Size(btnExit.Width,         40);
-
-            // ── 7. Modernise the logo PictureBox: centre it horizontally ───────
-            pictureBox1.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
         }
 
         private static void StyleButton(Button btn, Color backColor, Color foreColor, Font font)
