@@ -37,9 +37,9 @@ namespace PizzaExpress.Tests.Tests
                             .Single(lv => lv.Columns.Count > 1);
                         Assert.IsTrue(listView.Items.Count > 0, "History list should contain the saved order.");
                         listView.Items[0].Selected = true;
+                        form.ReasonPrompt = (title, action) => "Customer cancelled";
 
-                        using (new WinFormsTestHelper.DialogAutoCloser("Void Order"))
-                            WinFormsTestHelper.FindByTextPrefix<Button>(form, "Void Order").PerformClick();
+                        WinFormsTestHelper.FindByTextPrefix<Button>(form, "Void Order").PerformClick();
 
                         WinFormsTestHelper.PumpEvents();
                     }
@@ -47,6 +47,7 @@ namespace PizzaExpress.Tests.Tests
                     var all = repo.LoadAll();
                     Assert.AreEqual(1, all.Count);
                     Assert.AreEqual("Voided", all[0].Status, "Voided order should persist with Voided status.");
+                    Assert.AreEqual("Customer cancelled", all[0].StatusReason, "The void reason is recorded.");
                 }
                 finally { DeleteTempDir(tempDir); }
             });
@@ -55,7 +56,7 @@ namespace PizzaExpress.Tests.Tests
         // ── Delete via UI ─────────────────────────────────────────────────────
 
         [TestMethod]
-        public void OrderHistoryForm_DeleteSelectedOrder_RemovesFromDatabase()
+        public void OrderHistoryForm_RemoveSelectedOrder_KeepsOrderAsRemoved()
         {
             WinFormsTestHelper.RunInSta(() =>
             {
@@ -74,15 +75,18 @@ namespace PizzaExpress.Tests.Tests
                             .Single(lv => lv.Columns.Count > 1);
                         Assert.IsTrue(listView.Items.Count > 0, "History list should contain the saved order.");
                         listView.Items[0].Selected = true;
+                        form.ReasonPrompt = (title, action) => "Test order";
 
-                        using (new WinFormsTestHelper.DialogAutoCloser("Delete Order"))
-                            WinFormsTestHelper.FindByTextPrefix<Button>(form, "Delete Order").PerformClick();
+                        WinFormsTestHelper.FindByTextPrefix<Button>(form, "Remove Order").PerformClick();
 
                         WinFormsTestHelper.PumpEvents();
+                        Assert.IsNull(listView.Items[0].Tag, "A removed order disappears from the default list.");
                     }
 
                     var remaining = repo.LoadAll();
-                    Assert.AreEqual(0, remaining.Count, "Deleted order should no longer exist in the database.");
+                    Assert.AreEqual(1, remaining.Count, "Remove must never erase the order.");
+                    Assert.AreEqual("Removed", remaining[0].Status);
+                    Assert.AreEqual("Test order", remaining[0].StatusReason);
                 }
                 finally { DeleteTempDir(tempDir); }
             });

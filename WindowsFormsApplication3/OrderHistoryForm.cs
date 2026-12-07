@@ -34,11 +34,13 @@ namespace WindowsFormsApplication3
         private DateTimePicker   _dtpFrom;
         private DateTimePicker   _dtpTo;
         private CheckBox         _chkDateFilter;
+        private CheckBox         _chkShowRemoved;
         private Label            _lblResultCount;
         private Label            _lblStats;
         private Button           _btnDetails;
         private Button           _btnVoid;
-        private Button           _btnDelete;
+        private Button           _btnRemove;
+        private Button           _btnReprint;
         private Button           _btnExport;
         private Button           _btnClose;
 
@@ -47,6 +49,7 @@ namespace WindowsFormsApplication3
         {
             _repo = repo ?? throw new ArgumentNullException("repo");
             _settings = settings;
+            ReasonPrompt = ShowReasonDialog;
             BuildUi();
             LoadOrders();
         }
@@ -89,7 +92,7 @@ namespace WindowsFormsApplication3
                 // Typing "v" or pressing Delete in the search box must edit the text,
                 // not void/delete the selected order.
                 if (IsTypingTarget(ActiveControl)) return;
-                if (e.KeyCode == Keys.Delete) { DeleteSelectedOrder(); e.Handled = true; }
+                if (e.KeyCode == Keys.Delete) { RemoveSelectedOrder(); e.Handled = true; }
                 if (e.KeyCode == Keys.Enter)  { ShowDetails();         e.Handled = true; }
                 if (e.KeyCode == Keys.V)      { VoidSelectedOrder();   e.Handled = true; }
             };
@@ -175,6 +178,17 @@ namespace WindowsFormsApplication3
             };
             _dtpTo.ValueChanged += (s, e) => ApplyFilter();
 
+            _chkShowRemoved = new CheckBox
+            {
+                Text      = "Show removed",
+                Location  = new Point(420, 50),
+                AutoSize  = true,
+                Checked   = false,
+                ForeColor = _clrTextPrimary,
+            };
+            _chkShowRemoved.CheckedChanged += (s, e) => ApplyFilter();
+
+            filterPanel.Controls.Add(_chkShowRemoved);
             filterPanel.Controls.AddRange(new Control[]
             {
                 lblSearch, _txtSearch, _lblResultCount,
@@ -223,15 +237,19 @@ namespace WindowsFormsApplication3
             var ctxMenu   = new ContextMenuStrip();
             var ctxView   = new ToolStripMenuItem("View Details");
             var ctxVoid   = new ToolStripMenuItem("Void Order");
-            var ctxDelete = new ToolStripMenuItem("Delete Order");
+            var ctxReprint = new ToolStripMenuItem("Reprint Receipt");
+            var ctxRemove = new ToolStripMenuItem("Remove Order");
             ctxView.Click   += (s, e) => ShowDetails();
             ctxVoid.Click   += (s, e) => VoidSelectedOrder();
-            ctxDelete.Click += (s, e) => DeleteSelectedOrder();
+            ctxRemove.Click += (s, e) => RemoveSelectedOrder();
+            ctxReprint.Click += (s, e) => ReprintSelectedOrder();
             ctxMenu.Items.Add(ctxView);
             ctxMenu.Items.Add(new ToolStripSeparator());
             ctxMenu.Items.Add(ctxVoid);
             ctxMenu.Items.Add(new ToolStripSeparator());
-            ctxMenu.Items.Add(ctxDelete);
+            ctxMenu.Items.Add(ctxRemove);
+            ctxMenu.Items.Add(new ToolStripSeparator());
+            ctxMenu.Items.Add(ctxReprint);
             _listView.ContextMenuStrip = ctxMenu;
 
             // -- Button bar --
@@ -243,9 +261,13 @@ namespace WindowsFormsApplication3
             _btnVoid.Click += (s, e) => VoidSelectedOrder();
             ApplyHistoryButtonStyle(_btnVoid, Color.FromArgb(140, 80, 0), Color.White);
 
-            _btnDelete = new Button { Text = "Delete Order", Width = 120, Height = 34 };
-            _btnDelete.Click += (s, e) => DeleteSelectedOrder();
-            ApplyHistoryButtonStyle(_btnDelete, _clrDanger, Color.White);
+            _btnReprint = new Button { Text = "Reprint Receipt", Width = 130, Height = 34 };
+            _btnReprint.Click += (s, e) => ReprintSelectedOrder();
+            ApplyHistoryButtonStyle(_btnReprint, _clrNeutral, Color.White);
+
+            _btnRemove = new Button { Text = "Remove Order", Width = 120, Height = 34 };
+            _btnRemove.Click += (s, e) => RemoveSelectedOrder();
+            ApplyHistoryButtonStyle(_btnRemove, _clrDanger, Color.White);
 
             _btnExport = new Button { Text = "Export CSV", Width = 110, Height = 34 };
             _btnExport.Click += (s, e) => ExportCsv();
@@ -265,15 +287,17 @@ namespace WindowsFormsApplication3
             };
             btnPanel.Controls.Add(_btnClose);
             btnPanel.Controls.Add(_btnDetails);
+            btnPanel.Controls.Add(_btnReprint);
             btnPanel.Controls.Add(_btnVoid);
-            btnPanel.Controls.Add(_btnDelete);
+            btnPanel.Controls.Add(_btnRemove);
             btnPanel.Controls.Add(_btnExport);
 
             // -- Tooltips --
             var tip = new ToolTip { AutoPopDelay = 5000, InitialDelay = 400 };
             tip.SetToolTip(_lblStats,   "All-time totals across the entire database  -  unaffected by the current filter.");
             tip.SetToolTip(_btnVoid,    "Mark the selected order as Voided  -  keeps it in the log but excludes it from revenue (V)");
-            tip.SetToolTip(_btnDelete,  "Permanently delete the selected order (Del)");
+            tip.SetToolTip(_btnReprint, "Save, copy or print the receipt of the selected order (marked REPRINT)");
+            tip.SetToolTip(_btnRemove,  "Hide the selected order from history and reports; it is kept with the reason (Del)");
             tip.SetToolTip(_btnDetails, "Show full receipt for the selected order (Enter)");
             tip.SetToolTip(_btnExport,  "Save the currently visible rows to a CSV file");
 
@@ -352,7 +376,7 @@ namespace WindowsFormsApplication3
             DateTime? from = useDate ? _dtpFrom?.Value.Date                    : (DateTime?)null;
             DateTime? to   = useDate ? _dtpTo?.Value.Date.AddDays(1).AddTicks(-1) : (DateTime?)null;
 
-            _currentOrders = _repo.Search(text, from, to);
+            _currentOrders = _repo.Search(text, from, to, _chkShowRemoved?.Checked ?? false);
             SortOrders();
 
             _listView.Items.Clear();
@@ -368,7 +392,7 @@ namespace WindowsFormsApplication3
                 item.Tag = r;
 
                 // Dim voided orders so they stand out without being removed
-                bool isVoided = string.Equals(r.Status, "Voided", StringComparison.OrdinalIgnoreCase);
+                bool isVoided = !string.Equals(r.Status ?? OrderStatuses.Active, OrderStatuses.Active, StringComparison.OrdinalIgnoreCase);
                 if (isVoided)
                 {
                     item.ForeColor = Color.FromArgb(100, 100, 100);
@@ -439,30 +463,69 @@ namespace WindowsFormsApplication3
             if (!string.IsNullOrWhiteSpace(record.PaymentReference))
                 sb.AppendLine($"Reference   : {record.PaymentReference}");
             sb.AppendLine($"Status      : {record.Status ?? "Active"}");
+            if (!string.IsNullOrWhiteSpace(record.StatusReason))
+                sb.AppendLine($"Reason      : {record.StatusReason}");
+            if (!string.IsNullOrWhiteSpace(record.StatusChangedAt))
+                sb.AppendLine($"Changed     : {record.StatusChangedAt}");
             return sb.ToString();
         }
 
         // -- Delete order --
-        private void DeleteSelectedOrder()
+        // -- Reprint receipt (rebuilt from the saved order, headed with the shop details) --
+        private void ReprintSelectedOrder()
         {
             if (_listView.SelectedItems.Count == 0) return;
-            if (!EnsureSensitiveActionAuthorized()) return;
-
             var record = _listView.SelectedItems[0].Tag as OrderRecord;
             if (record == null) return;
 
-            var confirm = MessageBox.Show(
-                $"Permanently delete the order for {record.CustomerName} on {record.OrderDate:yyyy-MM-dd}?\n\nThis cannot be undone.",
-                "Delete Order",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning,
-                MessageBoxDefaultButton.Button2);
+            string text = BuildReprintText(record, ShopDetails.FromSettings(_settings));
+            ReceiptOptionsDialog.ShowForReceipt(
+                this,
+                text,
+                saveReceipt:  t => ReceiptPrinter.RunGuarded(this, () => ReceiptPrinter.SaveToFile(this, t, $"Receipt_{record.Id}_reprint.txt"), "save the receipt"),
+                copyReceipt:  t => ReceiptPrinter.RunGuarded(this, () => ReceiptPrinter.CopyToClipboard(this, t), "copy the receipt"),
+                printReceipt: () => ReceiptPrinter.RunGuarded(this, () => ReceiptPrinter.ShowPreview(this, text, $"Receipt_{record.Id}_reprint"), "print the receipt"),
+                title: "Reprint Receipt - Order " + record.Id);
+        }
 
-            if (confirm != DialogResult.Yes) return;
+        internal static string BuildReprintText(OrderRecord record, ShopDetails shop)
+            => new ReceiptWriter(shop).BuildReprint(record);
 
-            _repo.Delete(record.Id);
+        // -- Remove order (replaces permanent delete: the order is kept, hidden, with a reason) --
+        private void RemoveSelectedOrder()
+        {
+            if (_listView.SelectedItems.Count == 0) return;
+            var record = _listView.SelectedItems[0].Tag as OrderRecord;
+            if (record == null) return;
+
+            if (string.Equals(record.Status, OrderStatuses.Removed, StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show("This order is already removed from history.", "Already Removed",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            // Removing is the strongest action: always re-ask the PIN (when one is set).
+            if (!PinLoginForm.EnsureAuthorized(this, _settings, TimeSpan.Zero)) return;
+
+            string reason = ReasonPrompt("Remove Order", "Remove Order");
+            if (reason == null) return;   // cancelled: nothing changes
+
+            _repo.RemoveOrder(record.Id, reason);
             RefreshStats();
             ApplyFilter();
+        }
+
+        /// <summary>
+        /// Asks for a reason (title, action button text) and returns it, or null when cancelled.
+        /// Tests replace this seam; the default shows <see cref="ReasonDialog"/>.
+        /// </summary>
+        internal Func<string, string, string> ReasonPrompt { get; set; }
+
+        private string ShowReasonDialog(string title, string actionText)
+        {
+            using (var dlg = new ReasonDialog(title, actionText))
+                return dlg.ShowDialog(this) == DialogResult.OK ? dlg.Reason : null;
         }
 
         // -- Void order --
@@ -484,17 +547,18 @@ namespace WindowsFormsApplication3
                 return;
             }
 
-            var confirm = MessageBox.Show(
-                $"Void the order for {record.CustomerName} on {record.OrderDate:yyyy-MM-dd}?\n\n" +
-                "The order will remain in the log but will be excluded from all revenue reports.",
-                "Void Order",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning,
-                MessageBoxDefaultButton.Button2);
+            if (string.Equals(record.Status, OrderStatuses.Removed, StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show("This order was removed from history and cannot be voided.", "Already Removed",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
 
-            if (confirm != DialogResult.Yes) return;
+            // The reason dialog is the confirmation: its OK voids, Cancel changes nothing.
+            string reason = ReasonPrompt("Void Order", "Void Order");
+            if (reason == null) return;
 
-            _repo.VoidOrder(record.Id);
+            _repo.VoidOrder(record.Id, reason);
             RefreshStats();
             ApplyFilter();
         }
@@ -533,7 +597,7 @@ namespace WindowsFormsApplication3
         {
             var sb = new StringBuilder();
             // New columns are appended so existing spreadsheets keyed by position keep working.
-            sb.AppendLine("Date/Time,Customer,Region,Payment,Total NZD,Status,Order ID");
+            sb.AppendLine("Date/Time,Customer,Region,Payment,Total NZD,Status,Order ID,Reason");
             foreach (var r in records)
             {
                 sb.AppendLine(
@@ -543,7 +607,8 @@ namespace WindowsFormsApplication3
                     $"{CsvText.Quote(r.PaymentMethod)}," +
                     $"{CsvText.Money(r.Total)}," +
                     $"{CsvText.Quote(string.IsNullOrWhiteSpace(r.Status) ? "Active" : r.Status)}," +
-                    $"{CsvText.Quote(r.Id)}");
+                    $"{CsvText.Quote(r.Id)}," +
+                    $"{CsvText.Quote(r.StatusReason)}");
             }
             return sb.ToString();
         }

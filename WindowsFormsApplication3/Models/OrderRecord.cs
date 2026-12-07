@@ -22,8 +22,12 @@ namespace WindowsFormsApplication3.Models
         public decimal  Total         { get; set; }
         public decimal  Discount      { get; set; }
         public string   DiscountDescription { get; set; }
-        /// <summary>"Active" (default) or "Voided".</summary>
+        /// <summary>"Active" (default), "Voided" or "Removed" - see <see cref="OrderStatuses"/>.</summary>
         public string   Status        { get; set; } = "Active";
+        /// <summary>Why the order was voided or removed; null for active and legacy orders.</summary>
+        public string   StatusReason    { get; set; }
+        /// <summary>When the status last changed ("yyyy-MM-dd HH:mm:ss" local time); null if never.</summary>
+        public string   StatusChangedAt { get; set; }
         public List<OrderLineRecord> Lines { get; set; } = new List<OrderLineRecord>();
     }
 

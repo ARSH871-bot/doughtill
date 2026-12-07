@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 using WindowsFormsApplication3.Infrastructure;
 using WindowsFormsApplication3.Services;
@@ -219,10 +220,23 @@ namespace WindowsFormsApplication3.Forms
                 Tag       = "dbsize",
             };
 
+            // Backup status the owner can see at a glance (red when stale or missing).
+            var lblBackupStatus = new Label
+            {
+                Name      = "lblBackupStatus",
+                AutoSize  = false,
+                Width     = 520,
+                Height    = 22,
+                TextAlign = ContentAlignment.MiddleLeft,
+                ForeColor = ClrTextPrimary,
+                Font      = new Font("Segoe UI", 9f, FontStyle.Bold),
+            };
+            RefreshBackupStatusLabel(lblBackupStatus);
+
             var backupPanel = new FlowLayoutPanel
             {
                 Dock          = DockStyle.Bottom,
-                Height        = 42,
+                Height        = 66,
                 FlowDirection = FlowDirection.LeftToRight,
                 Padding       = new Padding(6, 5, 6, 0),
                 BackColor     = Color.FromArgb(30, 30, 30),
@@ -231,6 +245,8 @@ namespace WindowsFormsApplication3.Forms
             backupPanel.Controls.Add(btnRestore);
             backupPanel.Controls.Add(btnViewBackups);
             backupPanel.Controls.Add(lblBackupInfo);
+            backupPanel.SetFlowBreak(lblBackupInfo, true);
+            backupPanel.Controls.Add(lblBackupStatus);
 
             // -- Layout order (dock fills work bottom-up for DockStyle.Fill) --
             Controls.Add(_grid);
@@ -376,6 +392,10 @@ namespace WindowsFormsApplication3.Forms
                 case "SidePrice":              return "Side Item Price ($)";
                 case "DeliveryMinutes":        return "Delivery Estimate (minutes)";
                 case "StaffPin":               return "Staff PIN (leave blank to disable)";
+                case "ShopName":               return "Shop Name (receipt header)";
+                case "ShopAddress":            return "Shop Address (receipt header)";
+                case "ShopPhone":              return "Shop Phone (receipt header)";
+                case "GstNumber":              return "GST Number (8 or 9 digits, optional)";
                 default:                       return key;
             }
         }
@@ -394,6 +414,26 @@ namespace WindowsFormsApplication3.Forms
             string value = (raw ?? string.Empty).Trim();
             normalized = value;
             error = null;
+
+            if (key == "GstNumber")
+            {
+                // NZ GST numbers are 8 or 9 digits; store them as 12-345-678 / 123-456-789.
+                string digits = value.Replace("-", string.Empty).Replace(" ", string.Empty);
+                if (digits.Length == 0)
+                {
+                    normalized = string.Empty;
+                    return true;
+                }
+                if ((digits.Length != 8 && digits.Length != 9) || !digits.All(char.IsDigit))
+                {
+                    error = $"{FriendlyName(key)}: must be 8 or 9 digits (e.g. 123-456-789), or blank";
+                    return false;
+                }
+                normalized = digits.Length == 9
+                    ? $"{digits.Substring(0, 3)}-{digits.Substring(3, 3)}-{digits.Substring(6)}"
+                    : $"{digits.Substring(0, 2)}-{digits.Substring(2, 3)}-{digits.Substring(5)}";
+                return true;
+            }
 
             if (IsWholeNumberKey(key))
             {
@@ -540,6 +580,20 @@ namespace WindowsFormsApplication3.Forms
 
             MessageBox.Show(sb.ToString(), "Auto-Backups",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        private void RefreshBackupStatusLabel(Label lbl)
+        {
+            if (_dataDirectory == null)
+            {
+                lbl.Text = "Backup status unavailable";
+                return;
+            }
+
+            var status = DatabaseBackupService.GetBackupStatus(_dataDirectory, DateTime.Today);
+            lbl.Text      = status.Describe(DateTime.Today);
+            lbl.ForeColor = status.IsStale ? Color.FromArgb(255, 110, 110) : ClrTextPrimary;
+            new ToolTip().SetToolTip(lbl, "Backups folder: " + status.Folder);
         }
 
         private void RefreshDbSizeLabel(Label lbl)

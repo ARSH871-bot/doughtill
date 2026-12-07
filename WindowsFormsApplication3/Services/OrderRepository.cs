@@ -64,12 +64,14 @@ namespace WindowsFormsApplication3.Services
                         (Id, OrderDate, CustomerName, Address, City, Region,
                          PostalCode, PaymentMethod, PaymentReference,
                          Subtotal, Tax, Total, Status,
-                         Discount, DiscountDescription)
+                         Discount, DiscountDescription,
+                         StatusReason, StatusChangedAt)
                     VALUES
                         (@Id, @OrderDate, @CustomerName, @Address, @City, @Region,
                          @PostalCode, @PaymentMethod, @PaymentReference,
                          @Subtotal, @Tax, @Total, @Status,
-                         @Discount, @DiscountDescription)",
+                         @Discount, @DiscountDescription,
+                         @StatusReason, @StatusChangedAt)",
                     record,
                     tx);
 
@@ -122,7 +124,7 @@ namespace WindowsFormsApplication3.Services
         }
 
         /// <inheritdoc/>
-        public List<OrderRecord> Search(string text, DateTime? from, DateTime? to)
+        public List<OrderRecord> Search(string text, DateTime? from, DateTime? to, bool includeRemoved = false)
         {
             bool hasText = !string.IsNullOrWhiteSpace(text);
             bool hasFrom = from.HasValue;
@@ -138,6 +140,7 @@ namespace WindowsFormsApplication3.Services
             }
             if (hasFrom) conditions.Add("OrderDate >= @From");
             if (hasTo) conditions.Add("OrderDate <= @To");
+            if (!includeRemoved) conditions.Add("(Status IS NULL OR Status <> 'Removed')");
 
             string where = conditions.Count > 0
                 ? "WHERE " + string.Join(" AND ", conditions)
@@ -201,15 +204,29 @@ namespace WindowsFormsApplication3.Services
         }
 
         /// <inheritdoc/>
-        public void VoidOrder(string id)
+        public void VoidOrder(string id, string reason = null)
+            => SetStatus(id, OrderStatuses.Voided, reason);
+
+        /// <inheritdoc/>
+        public void RemoveOrder(string id, string reason)
+            => SetStatus(id, OrderStatuses.Removed, reason);
+
+        // Status changes keep every row and record why and when.
+        private void SetStatus(string id, string status, string reason)
         {
             if (string.IsNullOrEmpty(id)) return;
 
             using (var conn = OpenConnection())
             {
                 conn.Execute(
-                    "UPDATE Orders SET Status = 'Voided' WHERE Id = @Id",
-                    new { Id = id });
+                    "UPDATE Orders SET Status = @Status, StatusReason = @Reason, StatusChangedAt = @At WHERE Id = @Id",
+                    new
+                    {
+                        Id     = id,
+                        Status = status,
+                        Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
+                        At     = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
+                    });
             }
         }
 

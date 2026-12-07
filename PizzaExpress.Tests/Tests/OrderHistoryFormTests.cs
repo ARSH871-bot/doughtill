@@ -437,6 +437,95 @@ namespace PizzaExpress.Tests.Tests
 
         // ── Helpers ───────────────────────────────────────────────────────────
 
+        // ── v2.80: reasoned void, Remove instead of Delete ────────────────────
+
+        [TestMethod]
+        public void VoidSelectedOrder_ReasonCancelled_LeavesOrderActive()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDir();
+                try
+                {
+                    var repo = new OrderRepository(tempDir);
+                    repo.Save(MakeOrder("Ivy Jones", "Auckland"));
+                    using (var form = new OrderHistoryForm(repo))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+                        var listView = WinFormsTestHelper.EnumerateControls<ListView>(form).Single(lv => lv.Columns.Count > 1);
+                        listView.Items[0].Selected = true;
+                        form.ReasonPrompt = (title, action) => null;   // operator pressed Cancel
+
+                        WinFormsTestHelper.FindByTextPrefix<Button>(form, "Void Order").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+                    }
+
+                    Assert.AreEqual("Active", repo.LoadAll().Single().Status, "Cancelling the reason must change nothing.");
+                }
+                finally { DeleteTempDir(tempDir); }
+            });
+        }
+
+        [TestMethod]
+        public void ShowRemoved_ListsRemovedOrders()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDir();
+                try
+                {
+                    var repo = new OrderRepository(tempDir);
+                    var order = MakeOrder("Jack King", "Wellington");
+                    repo.Save(order);
+                    repo.RemoveOrder(order.Id, "Test order");
+                    using (var form = new OrderHistoryForm(repo))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+                        var listView = WinFormsTestHelper.EnumerateControls<ListView>(form).Single(lv => lv.Columns.Count > 1);
+                        Assert.IsNull(listView.Items[0].Tag, "Hidden by default.");
+
+                        WinFormsTestHelper.FindByTextPrefix<CheckBox>(form, "Show removed").Checked = true;
+                        WinFormsTestHelper.PumpEvents();
+
+                        var shown = listView.Items[0].Tag as OrderRecord;
+                        Assert.IsNotNull(shown);
+                        Assert.AreEqual("Removed", shown.Status);
+                    }
+                }
+                finally { DeleteTempDir(tempDir); }
+            });
+        }
+
+        [TestMethod]
+        public void ReprintButton_OpensReprintOptions()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDir();
+                try
+                {
+                    var repo = new OrderRepository(tempDir);
+                    repo.Save(MakeOrder("Kim Lee", "Auckland"));
+                    using (var form = new OrderHistoryForm(repo))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+                        var listView = WinFormsTestHelper.EnumerateControls<ListView>(form).Single(lv => lv.Columns.Count > 1);
+                        listView.Items[0].Selected = true;
+
+                        using (var closer = new WinFormsTestHelper.DialogAutoCloser("Reprint Receipt"))
+                            WinFormsTestHelper.FindByTextPrefix<Button>(form, "Reprint Receipt").PerformClick();
+                        WinFormsTestHelper.PumpEvents();
+
+                        Assert.IsTrue(form.Visible, "The history window survives the reprint dialog.");
+                    }
+                }
+                finally { DeleteTempDir(tempDir); }
+            });
+        }
+
         private static OrderRecord MakeOrder(string customerName, string region)
         {
             var record = new OrderRecord

@@ -1,13 +1,13 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Printing;
 using System.IO;
 using System.Globalization;
 using System.Text;
 using System.Windows.Forms;
 using WindowsFormsApplication3.Config;
 using WindowsFormsApplication3.Forms;
+using WindowsFormsApplication3.Infrastructure;
 using WindowsFormsApplication3.Models;
 using WindowsFormsApplication3.Services;
 
@@ -18,7 +18,6 @@ namespace WindowsFormsApplication3
         // ── Services ─────────────────────────────────────────────────────────
         private readonly ILogger                  _logger;
         private readonly IOrderValidator          _validator;
-        private readonly IReceiptWriter           _receiptWriter;
         private readonly ICheckoutWorkflowService _checkout;
         private readonly IOrderRepository         _repo;
         private readonly ICartService             _cart;
@@ -44,11 +43,11 @@ namespace WindowsFormsApplication3
         /// <see cref="Program"/>'s composition root.
         /// </summary>
         public Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings)
-            : this(repo, cart, settings, true)
+            : this(repo, cart, settings, true, dataDirectory: Program.DefaultDataDirectory())
         {
         }
 
-        internal Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings, bool showReceiptDialogs, IOrderConfirmationService confirmationService = null, ILiveTotalService liveTotalService = null, ICartStateService cartState = null)
+        internal Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings, bool showReceiptDialogs, IOrderConfirmationService confirmationService = null, ILiveTotalService liveTotalService = null, ICartStateService cartState = null, string dataDirectory = null)
         {
             _repo               = repo     ?? throw new ArgumentNullException("repo");
             _cart               = cart     ?? throw new ArgumentNullException("cart");
@@ -56,11 +55,11 @@ namespace WindowsFormsApplication3
             _showReceiptDialogs = showReceiptDialogs;
             _logger        = new FileLogger();
             _validator     = new OrderValidator();
-            _receiptWriter = new ReceiptWriter();
             _checkout      = new CheckoutWorkflowService(new PromoEngine(), _validator);
             _confirmationService = confirmationService ?? new OrderConfirmationService(_validator);
             _liveTotalService    = liveTotalService    ?? new LiveTotalService();
             _cartState           = cartState           ?? new CartStateService();
+            _dataDirectory       = dataDirectory;   // null in tests: no backup check against real AppData
             _pizzaBuilder        = new PizzaGroupBuilder(_cart);
             InitializeComponent();
         }
@@ -104,6 +103,8 @@ namespace WindowsFormsApplication3
         // UI components added programmatically
         private ToolStripStatusLabel _statusLabel;
         private ToolStripStatusLabel _liveTotalLabel;
+        private ToolStripStatusLabel _backupWarningLabel;   // shown only when backups are missing or stale
+        private readonly string      _dataDirectory;
         private ContextMenuStrip     _lvContextMenu;
         private ToolTip              _toolTip;
 
@@ -260,6 +261,24 @@ namespace WindowsFormsApplication3
             statusStrip.Items.Add(_statusLabel);
             statusStrip.Items.Add(new ToolStripSeparator());
             statusStrip.Items.Add(_liveTotalLabel);
+
+            // Owner trust: say so on the main screen when automatic backups are missing or stale.
+            if (_dataDirectory != null)
+            {
+                var backup = DatabaseBackupService.GetBackupStatus(_dataDirectory, DateTime.Today);
+                if (backup.IsStale)
+                {
+                    _backupWarningLabel = new ToolStripStatusLabel
+                    {
+                        Text      = backup.Describe(DateTime.Today),
+                        ForeColor = Color.DarkRed,
+                        Font      = new Font("Segoe UI", 9f, System.Drawing.FontStyle.Bold),
+                        ToolTipText = "Backups folder: " + backup.Folder,
+                    };
+                    statusStrip.Items.Add(new ToolStripSeparator());
+                    statusStrip.Items.Add(_backupWarningLabel);
+                }
+            }
             this.Controls.Add(statusStrip);
 
             // ── Pending pizza: any pizza-control change means "this pizza is wanted" ──
@@ -642,7 +661,7 @@ namespace WindowsFormsApplication3
                     new[] { "Alt+R",    "Open Sales Report (period)"            },
                     new[] { "Alt+E",    "Open End-of-Day Z-Report"              },
                     new[] { "Alt+W",    "Open Settings (admin prices)"          },
-                    new[] { "Del",      "Delete selected order (History)"       },
+                    new[] { "Del",      "Remove selected order (History)"       },
                     new[] { "Enter",    "View order details (History)"          },
                     new[] { "V",        "Void selected order (History)"         },
                     new[] { "F1",       "Show this help"                        },
@@ -961,7 +980,8 @@ namespace WindowsFormsApplication3
                 return;
             }
 
-            var receiptText  = _receiptWriter.Build(order);
+            // Shop details are read at submit time so Settings changes apply to the next receipt.
+            var receiptText  = new ReceiptWriter(ShopDetails.FromSettings(_settings)).Build(order);
             _lastReceiptText = receiptText;
 
             if (!_showReceiptDialogs)
@@ -994,111 +1014,16 @@ namespace WindowsFormsApplication3
         // Receipt save/copy/print happen after the order is saved; a locked file, busy
         // clipboard or printer error must warn the operator, never crash the POS.
         internal static bool RunReceiptAction(IWin32Window owner, Action action, string what)
-        {
-            try
-            {
-                action();
-                return true;
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(owner,
-                    $"Could not {what}.\n\nReason: {ex.Message}\n\nThe order itself is saved in Order History.",
-                    "Receipt Problem", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return false;
-            }
-        }
+            => ReceiptPrinter.RunGuarded(owner, action, what);
 
         private void SaveReceiptText(string text, DateTime orderDate)
-        {
-            using (var sfd = new SaveFileDialog())
-            {
-                sfd.Filter   = "Text Files (*.txt)|*.txt";
-                sfd.FileName = $"Receipt_{orderDate:yyyyMMdd_HHmmss}.txt";
-                if (sfd.ShowDialog() == DialogResult.OK)
-                {
-                    File.WriteAllText(sfd.FileName, text);
-                    MessageBox.Show("Receipt saved.", "Saved");
-                }
-            }
-        }
+            => ReceiptPrinter.SaveToFile(this, text, $"Receipt_{orderDate:yyyyMMdd_HHmmss}.txt");
 
         private void CopyReceiptText(string text)
-        {
-            Clipboard.SetText(text);
-            MessageBox.Show("Receipt copied to clipboard.", "Copied");
-        }
+            => ReceiptPrinter.CopyToClipboard(this, text);
 
         private void PrintReceipt(Order order)
-        {
-            // Split the receipt text into lines once; the print handler walks them
-            // across as many pages as needed.
-            string[] receiptLines  = _lastReceiptText.Split('\n');
-            int      nextLineIndex = 0;
-
-            var pd = new PrintDocument();
-            pd.DocumentName = $"Receipt_{order.OrderDate:yyyyMMdd_HHmmss}";
-            pd.PrintPage += (s, ev) =>
-            {
-                using (var font = new Font("Courier New", 9f))
-                {
-                    float lineH   = font.GetHeight(ev.Graphics) + 1f;
-                    float x       = ev.MarginBounds.Left;
-                    float y       = ev.MarginBounds.Top;
-                    float pageBottom = ev.MarginBounds.Bottom;
-
-                    while (nextLineIndex < receiptLines.Length)
-                    {
-                        string text = receiptLines[nextLineIndex].TrimEnd('\r');
-
-                        // Word-wrap: measure and break if the line is too wide
-                        float maxW = ev.MarginBounds.Width;
-                        SizeF measured = ev.Graphics.MeasureString(text, font);
-                        if (measured.Width > maxW)
-                        {
-                            // Simple char-level truncation for monospaced receipt text
-                            int charsPerLine = (int)(maxW / (measured.Width / Math.Max(text.Length, 1)));
-                            while (text.Length > 0)
-                            {
-                                int take = Math.Min(charsPerLine, text.Length);
-                                ev.Graphics.DrawString(text.Substring(0, take), font, Brushes.Black, x, y);
-                                text = text.Substring(take);
-                                y += lineH;
-                                if (y + lineH > pageBottom && text.Length > 0)
-                                {
-                                    ev.HasMorePages = true;
-                                    return;
-                                }
-                            }
-                        }
-                        else
-                        {
-                            ev.Graphics.DrawString(text, font, Brushes.Black, x, y);
-                            y += lineH;
-                        }
-
-                        nextLineIndex++;
-                        if (y + lineH > pageBottom && nextLineIndex < receiptLines.Length)
-                        {
-                            ev.HasMorePages = true;
-                            return;
-                        }
-                    }
-                }
-                ev.HasMorePages = false;
-            };
-
-            using (var preview = new PrintPreviewDialog
-            {
-                Document = pd,
-                Width    = 700,
-                Height   = 900,
-                Text     = "Print Preview — Order Receipt",
-            })
-            {
-                preview.ShowDialog(this);
-            }
-        }
+            => ReceiptPrinter.ShowPreview(this, _lastReceiptText, $"Receipt_{order.OrderDate:yyyyMMdd_HHmmss}");
 
         private void cboPaymentMethod_SelectedIndexChanged(object sender, EventArgs e)
         {

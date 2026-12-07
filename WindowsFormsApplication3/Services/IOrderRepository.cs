@@ -23,7 +23,7 @@ namespace WindowsFormsApplication3.Services
         /// and/or a date range.  Pass <c>null</c> / empty text and <c>null</c> dates to return all orders.
         /// Results are ordered oldest-first.
         /// </summary>
-        List<OrderRecord> Search(string text, DateTime? from, DateTime? to);
+        List<OrderRecord> Search(string text, DateTime? from, DateTime? to, bool includeRemoved = false);
 
         /// <summary>Returns aggregate statistics across all saved orders.</summary>
         OrderSummary GetSummary();
@@ -34,8 +34,17 @@ namespace WindowsFormsApplication3.Services
         /// </summary>
         void Delete(string id);
 
-        /// <summary>Marks an order as "Voided" without removing it from the database.</summary>
-        void VoidOrder(string id);
+        /// <summary>
+        /// Marks an order as "Voided" without removing it from the database, recording
+        /// <paramref name="reason"/> and the time of the change.
+        /// </summary>
+        void VoidOrder(string id, string reason = null);
+
+        /// <summary>
+        /// Hides an order from the default history list and all reports (status "Removed")
+        /// while keeping every row, with the reason and time recorded. Replaces hard delete in the UI.
+        /// </summary>
+        void RemoveOrder(string id, string reason);
 
         /// <summary>
         /// Returns aggregate statistics for orders in the given date range.

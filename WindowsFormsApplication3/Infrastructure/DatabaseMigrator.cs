@@ -63,7 +63,10 @@ namespace WindowsFormsApplication3.Infrastructure
                     Total               REAL NOT NULL DEFAULT 0,
                     Status              TEXT NOT NULL DEFAULT 'Active',
                     Discount            REAL NOT NULL DEFAULT 0,
-                    DiscountDescription TEXT
+                    DiscountDescription TEXT,
+                    PaymentReference    TEXT,
+                    StatusReason        TEXT,
+                    StatusChangedAt     TEXT
                 );
                 CREATE TABLE IF NOT EXISTS OrderLines (
                     RowId    INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -162,6 +165,27 @@ namespace WindowsFormsApplication3.Infrastructure
                         "OrderLines",
                         "Notes",
                         "ALTER TABLE OrderLines ADD COLUMN Notes TEXT;");
+                }),
+                new Migration("0006_AddOrderStatusAuditAndShopDetails", conn =>
+                {
+                    // Why/when an order was voided or removed (null for active and legacy orders).
+                    EnsureColumnExists(
+                        conn,
+                        "Orders",
+                        "StatusReason",
+                        "ALTER TABLE Orders ADD COLUMN StatusReason TEXT;");
+                    EnsureColumnExists(
+                        conn,
+                        "Orders",
+                        "StatusChangedAt",
+                        "ALTER TABLE Orders ADD COLUMN StatusChangedAt TEXT;");
+
+                    // Shop details printed at the top of every receipt (editable in Settings).
+                    conn.Execute(@"
+                        INSERT OR IGNORE INTO Settings (Key, Value) VALUES ('ShopName',    'Pizza Express New Zealand');
+                        INSERT OR IGNORE INTO Settings (Key, Value) VALUES ('ShopAddress', '');
+                        INSERT OR IGNORE INTO Settings (Key, Value) VALUES ('ShopPhone',   '');
+                        INSERT OR IGNORE INTO Settings (Key, Value) VALUES ('GstNumber',   '');");
                 }),
             };
 
