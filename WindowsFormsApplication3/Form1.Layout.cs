@@ -33,6 +33,8 @@ namespace WindowsFormsApplication3
             Controls.SetChildIndex(tabControl1, 0);
 
             BuildPlaceOrderTab();
+            BuildConfirmOrderTab();
+            BuildPaymentTab();
 
             ResumeLayout(true);
         }
@@ -91,6 +93,181 @@ namespace WindowsFormsApplication3
             tabPage1.Controls.Add(BuildTabPageLayout("tlpPlaceOrder", cards, actionBar));
 
             tabPage1.ResumeLayout(true);
+        }
+
+        /// <summary>
+        /// Confirm Your Order: the list takes all the room that is left, so a long order shows
+        /// more rows. The totals sit beside it, under a picture that shrinks to fit.
+        /// </summary>
+        private void BuildConfirmOrderTab()
+        {
+            tabPage2.SuspendLayout();
+
+            int gap = ScaleToDpi(8);
+
+            var totals = new TableLayoutPanel
+            {
+                Name         = "tlpOrderTotals",
+                AutoSize     = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount  = 2,
+                RowCount     = 3,
+                Anchor       = AnchorStyles.Right,
+                Margin       = Padding.Empty,
+                TabIndex     = 2,
+            };
+            var rows = new (Label Caption, TextBox Value)[]
+            {
+                (label3, txtSubtotal), (label4, txtTax), (label5, txtTotalDue),
+            };
+            for (int row = 0; row < rows.Length; row++)
+            {
+                rows[row].Caption.Anchor = AnchorStyles.Right;
+                rows[row].Value.Anchor   = AnchorStyles.Left;
+                rows[row].Value.Margin   = new Padding(gap, ScaleToDpi(3), 0, ScaleToDpi(3));
+                totals.Controls.Add(rows[row].Caption, 0, row);
+                totals.Controls.Add(rows[row].Value,   1, row);
+            }
+
+            // Stretched to its cell by the anchors. The small own size keeps the picture from
+            // deciding how wide or tall anything is.
+            pictureBox2.Size   = new Size(ScaleToDpi(200), ScaleToDpi(10));
+            pictureBox2.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+            pictureBox2.Margin = new Padding(0, 0, 0, gap);
+
+            label2.Margin    = Padding.Empty;
+            lvOrder.Dock     = DockStyle.Fill;
+            lvOrder.Margin   = new Padding(0, 0, gap * 2, 0);
+            lvOrder.TabIndex = 1;
+
+            var review = new TableLayoutPanel
+            {
+                Name        = "tlpOrderReview",
+                Dock        = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount    = 3,
+                Margin      = Padding.Empty,
+                Padding     = new Padding(gap),
+            };
+            review.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            review.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            review.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            review.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            review.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            review.Controls.Add(label2,      0, 0);
+            review.Controls.Add(lvOrder,     0, 1);
+            review.Controls.Add(pictureBox2, 1, 1);
+            review.Controls.Add(totals,      1, 2);
+            review.SetRowSpan(lvOrder, 2);
+
+            lvOrder.SizeChanged += (s, ev) => FitOrderColumns();
+            FitOrderColumns();
+
+            Control actionBar = BuildActionBar("pnlReviewActions",
+                left:   new Control[] { btnOrderAgain, btnClearOrder },
+                middle: null,
+                right:  new Control[] { btnCheckOut });
+
+            tabPage2.Padding = Padding.Empty;
+            tabPage2.Controls.Add(BuildTabPageLayout("tlpConfirmOrder", review, actionBar));
+
+            tabPage2.ResumeLayout(true);
+        }
+
+        /// <summary>
+        /// Gives the item column whatever Quantity and Price leave over. Room for a vertical
+        /// scrollbar is always kept free, so a long order never adds a horizontal one.
+        /// </summary>
+        private void FitOrderColumns()
+        {
+            colQuantity.Width = ScaleToDpi(120);
+            colPrice.Width    = ScaleToDpi(150);
+
+            int free = lvOrder.Width - SystemInformation.VerticalScrollBarWidth
+                       - 2 * SystemInformation.Border3DSize.Width - colQuantity.Width - colPrice.Width;
+            colItem.Width = Math.Max(ScaleToDpi(200), free);
+        }
+
+        /// <summary>
+        /// Make Payment: the customer and payment cards sit side by side when there is room
+        /// (1280 wide and above) and wrap into a scrolling column when there is not.
+        /// </summary>
+        private void BuildPaymentTab()
+        {
+            tabPage3.SuspendLayout();
+
+            int gap = ScaleToDpi(8);
+
+            // Each card is only as wide as its fields. The payment card also grows downwards
+            // with the promo panel, which Form1_Load adds (see AddPromoPanel).
+            grpCustomer.Width       = txtAddress.Right + gap * 2;
+            grpPayment.Padding      = new Padding(ScaleToDpi(3), ScaleToDpi(3), gap * 2, gap);
+            grpPayment.AutoSize     = true;
+            grpPayment.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+
+            var cards = new FlowLayoutPanel
+            {
+                Name          = "flpPaymentCards",
+                Dock          = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents  = true,
+                AutoScroll    = true,
+                Margin        = Padding.Empty,
+                Padding       = new Padding(gap, gap, 0, 0),
+            };
+            cards.Controls.AddRange(new Control[] { grpCustomer, grpPayment });
+
+            var cardMargin = new Padding(0, 0, gap, gap);
+            foreach (Control card in cards.Controls)
+                card.Margin = cardMargin;
+
+            Control actionBar = BuildActionBar("pnlPaymentActions",
+                left:   new Control[] { btnGoBack },
+                middle: null,
+                right:  new Control[] { btnPay, btnSubmitOrder });
+
+            tabPage3.Padding = Padding.Empty;
+            tabPage3.Controls.Add(BuildTabPageLayout("tlpPayment", cards, actionBar));
+
+            tabPage3.ResumeLayout(true);
+        }
+
+        /// <summary>
+        /// Puts the promo controls under the payment fields: code and Apply on one line, the
+        /// result message wrapping below them.
+        /// </summary>
+        private void AddPromoPanel(Label caption)
+        {
+            var promo = new FlowLayoutPanel
+            {
+                Name         = "flpPromo",
+                AutoSize     = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = true,
+                Margin       = Padding.Empty,
+            };
+
+            // Anchored left only, each one is centred vertically on its line.
+            caption.Anchor       = AnchorStyles.Left;
+            txtPromoCode.Anchor  = AnchorStyles.Left;
+            btnApplyPromo.Anchor = AnchorStyles.Left;
+
+            txtPromoCode.Width          = ScaleToDpi(160);
+            btnApplyPromo.AutoSize      = true;
+            btnApplyPromo.AutoSizeMode  = AutoSizeMode.GrowAndShrink;
+            btnApplyPromo.MinimumSize   = new Size(ScaleToDpi(80), ScaleToDpi(30));
+            lblPromoStatus.AutoSize     = true;
+
+            promo.Controls.AddRange(new Control[] { caption, txtPromoCode, btnApplyPromo, lblPromoStatus });
+            promo.SetFlowBreak(btnApplyPromo, true);
+            grpPayment.Controls.Add(promo);   // added last, so it follows the payment fields in tab order
+
+            // The code box lines up with the fields above it. The caption is measured after
+            // joining the card, because it takes the card's font.
+            int captionWidth = caption.PreferredWidth + caption.Margin.Horizontal + txtPromoCode.Margin.Left;
+            promo.Location = new Point(Math.Max(ScaleToDpi(8), txtChange.Left - captionWidth),
+                                       txtChange.Bottom + ScaleToDpi(8));
+            lblPromoStatus.MaximumSize = new Size(txtCardOrPromo.Right - promo.Left, 0);
         }
 
         /// <summary>

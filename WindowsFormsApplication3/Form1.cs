@@ -242,14 +242,14 @@ namespace WindowsFormsApplication3
             };
 
             // ── Promo code: a discount applied before payment (v2.81) ─────────
-            var lblPromo = new Label { Text = "Promo code:", Location = new Point(420, 122), AutoSize = true };
+            var lblPromo = new Label { Text = "Promo code:", AutoSize = true };
             txtPromoCode = new TextBox
             {
-                Name = "txtPromoCode", Location = new Point(420, 145), Width = 120, MaxLength = 20,
+                Name = "txtPromoCode", MaxLength = 20,
                 CharacterCasing = CharacterCasing.Upper, AccessibleName = "Promo code, optional",
             };
-            btnApplyPromo = new Button { Name = "btnApplyPromo", Text = "Apply", Location = new Point(548, 143), Width = 80, Height = 30 };
-            lblPromoStatus = new Label { Name = "lblPromoStatus", Location = new Point(420, 180), Size = new Size(215, 70) };
+            btnApplyPromo = new Button { Name = "btnApplyPromo", Text = "Apply" };
+            lblPromoStatus = new Label { Name = "lblPromoStatus" };
             btnApplyPromo.Click += (s, ev) => ApplyPromoCode();
             txtPromoCode.TextChanged += (s, ev) =>
             {
@@ -262,7 +262,7 @@ namespace WindowsFormsApplication3
             {
                 if (ev.KeyCode == Keys.Enter) { ApplyPromoCode(); ev.Handled = true; ev.SuppressKeyPress = true; }
             };
-            grpPayment.Controls.AddRange(new Control[] { lblPromo, txtPromoCode, btnApplyPromo, lblPromoStatus });
+            AddPromoPanel(lblPromo);
 
             // ── Status bar ─────────────────────────────────────────────────────
             var statusStrip = new StatusStrip { SizingGrip = false };
@@ -497,7 +497,7 @@ namespace WindowsFormsApplication3
 
             StyleButton(btnPay, clrPay, clrWhite, btnFont);
 
-            // Tab-1 action button sizes come from the action bar (Form1.Layout.cs): they size
+            // Action button sizes come from the action bars (Form1.Layout.cs): they size
             // to their text with a common minimum, so the text is never clipped.
         }
 

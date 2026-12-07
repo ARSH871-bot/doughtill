@@ -367,6 +367,50 @@ namespace PizzaExpress.Tests.Tests
 
         // ── Screenshots for manual review (opt-in) ────────────────────────────
 
+        // ── Criterion: the order list uses its width, even for a long order ───
+
+        [DataTestMethod]
+        [DataRow(1024, 689)]
+        [DataRow(1536, 881)]
+        public void Tab2_OrderColumnsUseTheListWidth(int width, int height)
+        {
+            WithForm(new Size(width, height), 2, form =>
+            {
+                var list = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
+                for (int i = 0; i < 60; i++)
+                    list.Items.Add(new ListViewItem(new[] { "Item " + i, "1", "1.00" }));
+                WinFormsTestHelper.PumpEvents();
+
+                int columns = list.Columns.Cast<ColumnHeader>().Sum(c => c.Width);
+                Assert.IsFalse(HasScrollbar(list, WsHScroll),
+                    $"Columns {columns} wide give a horizontal scrollbar in a list {list.ClientSize.Width} wide.");
+                Assert.IsTrue(columns >= list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth,
+                    $"Columns use only {columns} of the list's {list.ClientSize.Width} pixels.");
+            });
+        }
+
+        // ── Criterion: a long promo message is shown without scrolling ────────
+
+        [TestMethod]
+        public void Tab3_LongPromoMessageStaysVisibleAt1280x641()
+        {
+            WithForm(new Size(1280, 641), 3, form =>
+            {
+                var status = WinFormsTestHelper.FindByName<Label>(form, "lblPromoStatus");
+                status.Text = "MANAGER50 needs the staff PIN before it can be applied. " +
+                              "Ask the shift manager to enter it, then press Apply again.";
+                form.PerformLayout();
+                WinFormsTestHelper.PumpEvents();
+
+                Assert.AreEqual(RectInForm(form, status), VisibleRect(form, status),
+                    "The promo message is cut off.");
+                Assert.IsTrue(status.Parent.ClientRectangle.Contains(status.Bounds),
+                    $"{Describe(status)} {status.Bounds} is clipped by {Describe(status.Parent)}.");
+                foreach (Control c in VisibleControls(form))
+                    Assert.IsFalse(HasScrollbar(c, WsVScroll), $"{Describe(c)} shows a vertical scrollbar.");
+            });
+        }
+
         [TestMethod]
         public void Screenshots_AreWrittenWhenDirectoryIsSet()
         {
