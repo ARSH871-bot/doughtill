@@ -145,6 +145,64 @@ namespace PizzaExpress.Tests.Tests
                 "A refused restore must not create a safety copy.");
         }
 
+        // ── v2.80: backup status the owner can see ───────────────────────────
+
+        private static readonly DateTime Today = new DateTime(2026, 12, 7);
+
+        private void MakeAutoBackup(DateTime day)
+        {
+            string dir = Path.Combine(_tempDir, "Backups");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, $"orders_auto_{day:yyyyMMdd}.db"), "x");
+        }
+
+        [TestMethod]
+        public void GetBackupStatus_NoBackups_IsStaleAndSaysSo()
+        {
+            var status = DatabaseBackupService.GetBackupStatus(_tempDir, Today);
+
+            Assert.IsNull(status.LastBackupDate);
+            Assert.AreEqual(0, status.Count);
+            Assert.IsTrue(status.IsStale);
+            StringAssert.Contains(status.Describe(Today), "no backups yet");
+            Assert.AreEqual(Path.Combine(_tempDir, "Backups"), status.Folder);
+        }
+
+        [TestMethod]
+        public void GetBackupStatus_TodaysBackup_IsFresh()
+        {
+            MakeAutoBackup(Today.AddDays(-2));
+            MakeAutoBackup(Today);
+
+            var status = DatabaseBackupService.GetBackupStatus(_tempDir, Today);
+
+            Assert.AreEqual(Today, status.LastBackupDate);
+            Assert.IsFalse(status.IsStale);
+            Assert.AreEqual("Last backup: today - 2 kept", status.Describe(Today));
+        }
+
+        [TestMethod]
+        public void GetBackupStatus_YesterdaysBackup_IsFresh()
+        {
+            MakeAutoBackup(Today.AddDays(-1));
+
+            var status = DatabaseBackupService.GetBackupStatus(_tempDir, Today);
+
+            Assert.IsFalse(status.IsStale);
+            StringAssert.Contains(status.Describe(Today), "yesterday");
+        }
+
+        [TestMethod]
+        public void GetBackupStatus_ThreeDaysOld_IsStale()
+        {
+            MakeAutoBackup(Today.AddDays(-3));
+
+            var status = DatabaseBackupService.GetBackupStatus(_tempDir, Today);
+
+            Assert.IsTrue(status.IsStale);
+            Assert.AreEqual("WARNING: last backup 3 days ago - 1 kept", status.Describe(Today));
+        }
+
         [TestMethod]
         public void IsSqliteDatabase_RealDb_True()
         {

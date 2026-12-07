@@ -66,12 +66,27 @@ namespace PizzaExpress.Tests.Tests
             {
                 Id = "AB12CD34", OrderDate = new DateTime(2026, 5, 1), CustomerName = "A",
                 Region = "Auckland", PaymentMethod = "Cash", Total = 10m, Status = "Voided",
+                StatusReason = "Customer cancelled",
             };
             string[] lines = OrderHistoryForm.BuildHistoryCsv(new[] { record })
                 .Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0).ToArray();
 
-            Assert.AreEqual("Date/Time,Customer,Region,Payment,Total NZD,Status,Order ID", lines[0]);
-            StringAssert.EndsWith(lines[1], ",10.00,\"Voided\",\"AB12CD34\"");
+            Assert.AreEqual("Date/Time,Customer,Region,Payment,Total NZD,Status,Order ID,Reason", lines[0]);
+            StringAssert.EndsWith(lines[1], ",10.00,\"Voided\",\"AB12CD34\",\"Customer cancelled\"");
+        }
+
+        [TestMethod]
+        public void BuildOrderDetailText_ShowsReasonAndTime()
+        {
+            var record = new OrderRecord
+            {
+                Id = "AB12CD34", OrderDate = new DateTime(2026, 5, 1), CustomerName = "A", Total = 10m,
+                Status = "Voided", StatusReason = "Wrong order", StatusChangedAt = "2026-05-01 12:30:00",
+            };
+            string text = OrderHistoryForm.BuildOrderDetailText(record);
+
+            StringAssert.Contains(text, "Reason      : Wrong order");
+            StringAssert.Contains(text, "Changed     : 2026-05-01 12:30:00");
         }
 
         [TestMethod]

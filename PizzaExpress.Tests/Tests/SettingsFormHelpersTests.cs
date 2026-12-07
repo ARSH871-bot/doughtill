@@ -148,6 +148,46 @@ namespace PizzaExpress.Tests.Tests
         public void TryNormalizeValue_NegativePrice_Rejected()
             => Assert.IsFalse(SettingsForm.TryNormalizeValue("ToppingPrice", "-1", out _, out _));
 
+        // ── v2.80: GST number and shop details ─────────────────────────────────
+
+        [TestMethod]
+        public void TryNormalizeValue_GstNumber_NineDigits_Formatted()
+        {
+            Assert.IsTrue(SettingsForm.TryNormalizeValue("GstNumber", "123456789", out string normalized, out _));
+            Assert.AreEqual("123-456-789", normalized);
+        }
+
+        [TestMethod]
+        public void TryNormalizeValue_GstNumber_EightDigitsWithSpaces_Formatted()
+        {
+            Assert.IsTrue(SettingsForm.TryNormalizeValue("GstNumber", " 12 345 678 ", out string normalized, out _));
+            Assert.AreEqual("12-345-678", normalized);
+        }
+
+        [TestMethod]
+        public void TryNormalizeValue_GstNumber_Blank_Allowed()
+        {
+            Assert.IsTrue(SettingsForm.TryNormalizeValue("GstNumber", "", out string normalized, out _));
+            Assert.AreEqual(string.Empty, normalized);
+        }
+
+        [TestMethod]
+        public void TryNormalizeValue_GstNumber_WrongLengthOrLetters_Rejected()
+        {
+            Assert.IsFalse(SettingsForm.TryNormalizeValue("GstNumber", "12345", out _, out string error));
+            StringAssert.Contains(error, "8 or 9 digits");
+            Assert.IsFalse(SettingsForm.TryNormalizeValue("GstNumber", "12A456789", out _, out _));
+        }
+
+        [TestMethod]
+        public void FriendlyName_ShopKeys_AreReadable()
+        {
+            StringAssert.Contains(SettingsForm.FriendlyName("GstNumber"), "GST Number");
+            StringAssert.Contains(SettingsForm.FriendlyName("ShopName"), "Shop Name");
+            StringAssert.Contains(SettingsForm.FriendlyName("ShopAddress"), "Shop Address");
+            StringAssert.Contains(SettingsForm.FriendlyName("ShopPhone"), "Shop Phone");
+        }
+
         [TestMethod]
         public void IsWholeNumberKey_OnlyDeliveryMinutes()
         {

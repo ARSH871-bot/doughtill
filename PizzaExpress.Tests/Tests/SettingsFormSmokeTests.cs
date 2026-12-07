@@ -48,6 +48,31 @@ namespace PizzaExpress.Tests.Tests
             });
         }
 
+        // ── v2.80: backup status line ─────────────────────────────────────────
+
+        [TestMethod]
+        public void SettingsForm_ShowsBackupStatus()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDir();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var settings = new SettingsRepository(tempDir);
+                    using (var form = new SettingsForm(settings, tempDir))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+
+                        var status = WinFormsTestHelper.FindByName<Label>(form, "lblBackupStatus");
+                        StringAssert.Contains(status.Text, "no backups yet", "No auto-backup exists in a fresh folder.");
+                    }
+                }
+                finally { DeleteTempDir(tempDir); }
+            });
+        }
+
         // ── Cancel button closes form ─────────────────────────────────────────
 
         [TestMethod]

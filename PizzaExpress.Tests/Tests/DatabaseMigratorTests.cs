@@ -28,6 +28,71 @@ namespace PizzaExpress.Tests.Tests
         }
 
         [TestMethod]
+        public void Run_FreshDatabase_HasStatusAuditColumnsAndShopSettings()
+        {
+            DatabaseMigrator.Run(_tempDir);
+
+            Assert.IsTrue(OrdersHasColumn("StatusReason"));
+            Assert.IsTrue(OrdersHasColumn("StatusChangedAt"));
+            var settings = new SettingsRepository(_tempDir);
+            Assert.AreEqual("Pizza Express New Zealand", settings.Get("ShopName"));
+            Assert.AreEqual(string.Empty, settings.Get("GstNumber"));
+            Assert.AreEqual(string.Empty, settings.Get("ShopAddress"));
+            Assert.AreEqual(string.Empty, settings.Get("ShopPhone"));
+        }
+
+        [TestMethod]
+        public void Run_Pre0006Database_AddsStatusAuditColumnsAndShopSettings()
+        {
+            string cs = $"Data Source={Path.Combine(_tempDir, "orders.db")};Version=3;DateTimeFormat=ISO8601;";
+            using (var conn = new SQLiteConnection(cs))
+            {
+                conn.Open();
+                using (var cmd = conn.CreateCommand())
+                {
+                    // A v2.79-shaped Orders table (no StatusReason/StatusChangedAt) with a legacy voided order.
+                    cmd.CommandText =
+                        "CREATE TABLE Orders (Id TEXT PRIMARY KEY NOT NULL, OrderDate TEXT NOT NULL, CustomerName TEXT, " +
+                        "Address TEXT, City TEXT, Region TEXT, PostalCode TEXT, PaymentMethod TEXT, " +
+                        "Subtotal REAL NOT NULL DEFAULT 0, Tax REAL NOT NULL DEFAULT 0, Total REAL NOT NULL DEFAULT 0, " +
+                        "Status TEXT NOT NULL DEFAULT 'Active', Discount REAL NOT NULL DEFAULT 0, DiscountDescription TEXT, " +
+                        "PaymentReference TEXT);" +
+                        "INSERT INTO Orders (Id, OrderDate, CustomerName, Status) VALUES ('OLDVOID1', '2026-01-01T10:00:00', 'Legacy', 'Voided');";
+                    cmd.ExecuteNonQuery();
+                }
+            }
+
+            DatabaseMigrator.Run(_tempDir);
+            DatabaseMigrator.Run(_tempDir);   // idempotent
+
+            Assert.IsTrue(OrdersHasColumn("StatusReason"));
+            Assert.IsTrue(OrdersHasColumn("StatusChangedAt"));
+            var legacy = new OrderRepository(_tempDir).LoadAll();
+            Assert.AreEqual(1, legacy.Count);
+            Assert.AreEqual("Voided", legacy[0].Status);
+            Assert.IsNull(legacy[0].StatusReason, "Old voids have no recorded reason.");
+            Assert.AreEqual("Pizza Express New Zealand", new SettingsRepository(_tempDir).Get("ShopName"));
+        }
+
+        private bool OrdersHasColumn(string column)
+        {
+            string cs = $"Data Source={Path.Combine(_tempDir, "orders.db")};Version=3;";
+            using (var conn = new SQLiteConnection(cs))
+            {
+                conn.Open();
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "PRAGMA table_info(Orders)";
+                    using (var reader = cmd.ExecuteReader())
+                        while (reader.Read())
+                            if (string.Equals(reader["name"] as string, column, StringComparison.OrdinalIgnoreCase))
+                                return true;
+                }
+            }
+            return false;
+        }
+
+        [TestMethod]
         public void Run_FreshDirectory_CreatesDatabaseAndSeedsSettings()
         {
             DatabaseMigrator.Run(_tempDir);

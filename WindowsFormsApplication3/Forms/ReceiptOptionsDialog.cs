@@ -20,7 +20,8 @@ namespace WindowsFormsApplication3.Forms
             string         receiptText,
             Action<string> saveReceipt,
             Action<string> copyReceipt,
-            Action         printReceipt)
+            Action         printReceipt,
+            string         title = null)
         {
             if (receiptText  == null) throw new ArgumentNullException("receiptText");
             if (saveReceipt  == null) throw new ArgumentNullException("saveReceipt");
@@ -32,7 +33,7 @@ namespace WindowsFormsApplication3.Forms
             _copyReceipt  = copyReceipt;
             _printReceipt = printReceipt;
 
-            Text            = "Order Confirmed — Receipt Options";
+            Text            = title ?? "Order Confirmed — Receipt Options";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox     = false;
             MinimizeBox     = false;
@@ -63,10 +64,11 @@ namespace WindowsFormsApplication3.Forms
             string         receiptText,
             Action<string> saveReceipt,
             Action<string> copyReceipt,
-            Action         printReceipt)
+            Action         printReceipt,
+            string         title = null)
         {
             using (var dlg = new ReceiptOptionsDialog(
-                receiptText, saveReceipt, copyReceipt, printReceipt))
+                receiptText, saveReceipt, copyReceipt, printReceipt, title))
             {
                 dlg.ShowDialog(owner);
             }

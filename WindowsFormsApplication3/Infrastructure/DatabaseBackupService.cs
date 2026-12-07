@@ -148,6 +148,28 @@ namespace WindowsFormsApplication3.Infrastructure
                 .ToArray();
         }
 
+        /// <summary>
+        /// What the owner needs to know about automatic backups: the newest backup's date
+        /// (from its orders_auto_yyyyMMdd.db name), how many are kept, where they are, and
+        /// whether they are stale (none, or the newest is older than yesterday).
+        /// </summary>
+        public static BackupStatus GetBackupStatus(string dataDirectory, DateTime today)
+        {
+            string[] backups = GetAutoBackups(dataDirectory);
+            DateTime? newest = null;
+            foreach (string path in backups)
+            {
+                string stamp = Path.GetFileNameWithoutExtension(path).Replace("orders_auto_", string.Empty);
+                DateTime day;
+                if (DateTime.TryParseExact(stamp, "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture,
+                                           System.Globalization.DateTimeStyles.None, out day)
+                    && (!newest.HasValue || day > newest.Value))
+                    newest = day;
+            }
+
+            return new BackupStatus(newest, backups.Length, Path.Combine(dataDirectory, BackupFolder), today.Date);
+        }
+
         // ── Private helpers ───────────────────────────────────────────────────
 
         private static string EnsureBackupDir(string dataDirectory)

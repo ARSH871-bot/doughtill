@@ -1,5 +1,6 @@
 using System;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using NSubstitute;
 using WindowsFormsApplication3.Models;
 using WindowsFormsApplication3.Services;
 
@@ -254,6 +255,98 @@ namespace PizzaExpress.Tests
 
             Assert.IsFalse(receipt.Contains("5.80"),
                 "Subtotal should be $2.90 (unit $1.45 × qty 2), not $5.80 (line-total double-counted).");
+        }
+
+        // ── v2.80: shop details in the header, reprint from a saved order ─────
+
+        private static readonly ShopDetails Luigis = new ShopDetails
+        {
+            Name = "Luigi's Pizza", Address = "12 Queen St, Auckland", Phone = "0800 123 456", GstNumber = "123-456-789",
+        };
+
+        private static OrderRecord SavedRecord(string status = "Active", string reason = null)
+        {
+            var record = new OrderRecord
+            {
+                Id = "AB12CD34", OrderDate = new DateTime(2026, 5, 1, 18, 30, 0), CustomerName = "Jane Doe",
+                Address = "1 Queen St", City = "Auckland", Region = "Auckland", PostalCode = "1010",
+                PaymentMethod = "Credit Card", PaymentReference = "****1234",
+                Subtotal = 20.00m, Discount = 2.00m, DiscountDescription = "PIZZA10", Tax = 2.70m, Total = 20.70m,
+                Status = status, StatusReason = reason,
+            };
+            record.Lines.Add(new OrderLineRecord { Item = "Normal Crust Large Pizza", Quantity = 2, Price = 20.00m, Notes = "Well done" });
+            return record;
+        }
+
+        [TestMethod]
+        public void Build_PrintsShopNameAddressPhoneAndGst()
+        {
+            string receipt = new ReceiptWriter(Luigis).Build(BuildSampleOrder());
+
+            StringAssert.Contains(receipt, "LUIGI'S PIZZA");
+            StringAssert.Contains(receipt, "12 Queen St, Auckland");
+            StringAssert.Contains(receipt, "0800 123 456");
+            StringAssert.Contains(receipt, "GST No: 123-456-789");
+        }
+
+        [TestMethod]
+        public void Build_DefaultShop_KeepsLegacyHeaderWithoutGstLine()
+        {
+            string receipt = new ReceiptWriter().Build(BuildSampleOrder());
+
+            StringAssert.Contains(receipt, "PIZZA EXPRESS NEW ZEALAND");
+            Assert.IsFalse(receipt.Contains("GST No:"), "No GST line until the owner enters a GST number.");
+        }
+
+        [TestMethod]
+        public void BuildReprint_MarksReprintAndOrderId()
+        {
+            string reprint = new ReceiptWriter(Luigis).BuildReprint(SavedRecord());
+
+            StringAssert.Contains(reprint, "*** REPRINT ***");
+            StringAssert.Contains(reprint, "Order ID:    AB12CD34");
+            StringAssert.Contains(reprint, "Normal Crust Large Pizza");
+            StringAssert.Contains(reprint, "    - Well done");
+            StringAssert.Contains(reprint, "Reference:   ****1234");
+            StringAssert.Contains(reprint, "GST No: 123-456-789");
+        }
+
+        [TestMethod]
+        public void BuildReprint_VoidedOrder_MarksVoidedWithReason()
+        {
+            string reprint = new ReceiptWriter(Luigis).BuildReprint(SavedRecord("Voided", "Customer cancelled"));
+
+            StringAssert.Contains(reprint, "*** VOIDED - NOT A VALID RECEIPT ***");
+            StringAssert.Contains(reprint, "Reason: Customer cancelled");
+            Assert.IsFalse(reprint.Contains("*** REPRINT ***"));
+        }
+
+        [TestMethod]
+        public void BuildReprint_WithDiscount_ShowsCanonicalMoneyLines()
+        {
+            string reprint = new ReceiptWriter().BuildReprint(SavedRecord());
+
+            StringAssert.Contains(reprint, "Subtotal:");
+            StringAssert.Contains(reprint, "Discount (PIZZA10):");
+            StringAssert.Contains(reprint, "-" + 2.00m.ToString("C2"));
+            StringAssert.Contains(reprint, "Net:");
+            StringAssert.Contains(reprint, 18.00m.ToString("C2"));
+            StringAssert.Contains(reprint, 2.70m.ToString("C2"));
+            StringAssert.Contains(reprint, 20.70m.ToString("C2"));
+        }
+
+        [TestMethod]
+        public void ShopDetails_FromSettings_BlankNameFallsBackToDefault()
+        {
+            var settings = NSubstitute.Substitute.For<ISettingsRepository>();
+            settings.Get("ShopName", Arg.Any<string>()).Returns("  ");
+            settings.Get("GstNumber", Arg.Any<string>()).Returns("12-345-678");
+
+            var shop = ShopDetails.FromSettings(settings);
+
+            Assert.AreEqual(ShopDetails.DefaultName, shop.Name);
+            Assert.AreEqual("12-345-678", shop.GstNumber);
+            Assert.AreEqual(ShopDetails.DefaultName, ShopDetails.FromSettings(null).Name);
         }
 
         [TestMethod]

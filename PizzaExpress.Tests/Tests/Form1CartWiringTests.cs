@@ -999,6 +999,46 @@ namespace PizzaExpress.Tests.Tests
             });
         }
 
+        // ── v2.80: stale-backup warning in the main status bar ───────────────────
+
+        private static ToolStripStatusLabel BackupWarning(Form1 form)
+            => (ToolStripStatusLabel)typeof(Form1)
+                .GetField("_backupWarningLabel", BindingFlags.NonPublic | BindingFlags.Instance)
+                .GetValue(form);
+
+        [TestMethod]
+        public void StatusBar_WarnsWhenBackupsAreMissing_AndStaysQuietWhenFresh()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                string tempDir = CreateTempDataDirectory();
+                try
+                {
+                    DatabaseMigrator.Run(tempDir);
+                    var settings = new SettingsRepository(tempDir);
+                    using (var form = new Form1(new OrderRepository(tempDir), new CartService(settings), settings,
+                                                showReceiptDialogs: false, dataDirectory: tempDir))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+                        var warning = BackupWarning(form);
+                        Assert.IsNotNull(warning, "No backup exists yet, so the owner must see a warning.");
+                        StringAssert.Contains(warning.Text, "no backups yet");
+                    }
+
+                    DatabaseBackupService.RunAutoBackup(tempDir);   // today's backup now exists
+                    using (var form = new Form1(new OrderRepository(tempDir), new CartService(settings), settings,
+                                                showReceiptDialogs: false, dataDirectory: tempDir))
+                    {
+                        form.Show();
+                        WinFormsTestHelper.PumpEvents();
+                        Assert.IsNull(BackupWarning(form), "Fresh backups: no warning.");
+                    }
+                }
+                finally { DeleteTempDataDirectory(tempDir); }
+            });
+        }
+
         // ── v2.79: the cart is the source of truth; Confirm appends ──────────────
 
         private static void StageLargePizza(Form1 form)

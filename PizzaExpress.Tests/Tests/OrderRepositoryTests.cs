@@ -855,6 +855,56 @@ namespace PizzaExpress.Tests.Tests
             Assert.IsFalse(repo.Exists(null));
         }
 
+        // ── v2.80: reasoned void and soft "Remove" ──────────────────────────────
+
+        [TestMethod]
+        public void VoidOrder_WithReason_StoresReasonAndTime()
+        {
+            var repo = MakeRepo();
+            var record = MakeRecord("Void Me");
+            repo.Save(record);
+
+            repo.VoidOrder(record.Id, "Customer cancelled");
+
+            var loaded = repo.LoadAll().Single();
+            Assert.AreEqual(OrderStatuses.Voided, loaded.Status);
+            Assert.AreEqual("Customer cancelled", loaded.StatusReason);
+            DateTime when;
+            Assert.IsTrue(DateTime.TryParse(loaded.StatusChangedAt, out when), "Change time must be recorded.");
+        }
+
+        [TestMethod]
+        public void RemoveOrder_ExcludedFromSearchAndReports()
+        {
+            var repo = MakeRepo();
+            var keep = MakeRecord("Keep"); keep.Total = 11.50m; keep.Tax = 1.50m;
+            var gone = MakeRecord("Gone"); gone.Total = 23.00m; gone.Tax = 3.00m;
+            repo.Save(keep); repo.Save(gone);
+
+            repo.RemoveOrder(gone.Id, "Test order");
+
+            Assert.AreEqual(1, repo.Search(null, null, null).Count, "Removed orders are hidden by default.");
+            Assert.AreEqual(2, repo.Search(null, null, null, includeRemoved: true).Count);
+            var summary = repo.GetSummaryForPeriod(DateTime.Today, DateTime.Today.AddDays(1).AddTicks(-1));
+            Assert.AreEqual(1, summary.TotalOrders);
+            Assert.AreEqual(11.50m, summary.TotalRevenue);
+        }
+
+        [TestMethod]
+        public void RemoveOrder_KeepsTheRow()
+        {
+            var repo = MakeRepo();
+            var record = MakeRecord("Still Here");
+            repo.Save(record);
+
+            repo.RemoveOrder(record.Id, "Other: duplicate entry");
+
+            var loaded = repo.LoadAll().Single();
+            Assert.AreEqual(OrderStatuses.Removed, loaded.Status, "Remove must never erase the order.");
+            Assert.AreEqual("Other: duplicate entry", loaded.StatusReason);
+            Assert.AreEqual(record.Lines.Count, loaded.Lines.Count, "Lines are kept.");
+        }
+
         // ── v2.77: GST totals come from stored Tax; search finds Order IDs ──────
 
         [TestMethod]
