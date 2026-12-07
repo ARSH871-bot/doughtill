@@ -5,6 +5,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.81.0] - 2026-12-08
+
+End-of-day cash-up you can trust. One idempotent migration (`0007_AddCashUps`); legacy databases load.
+
+### Fixed
+- **Promo codes are a discount, not a payment.** "Promo Card" was a payment method, so a PIZZA10 order was
+  recorded as paid by "Promo Card" even when the customer paid the rest in cash or by card, and the till could
+  never be reconciled. Checkout now has a separate "Promo code" box with Apply; the customer then pays by Cash /
+  Credit Card / Debit Card and the order records that method. "Promo Card" is no longer offered (old orders
+  still load and report).
+
+### Added
+- **Big discounts need the PIN.** A promo of 50% or more (FREESHIP) re-asks the staff PIN when one is set.
+- **Cash-up on End of Day:** opening float (default from the new Settings entry "Opening Cash Float"), cash
+  sales today (active Cash orders only), expected in drawer, counted, over/short and a note. "Save cash-up"
+  keeps it (date, time, values, note) and the day's latest cash-up reloads when the screen opens.
+- **Voids & discounts summary** on End of Day: voided orders (count, value), removed orders, and discounts given
+  per promo code. The printed and exported Z-report include these and the cash-up.
+
+### Changed
+- An applied promo stays applied when the order or payment method changes (the amount due re-totals);
+  editing the code removes it until Apply is pressed again. A $0.00 amount due needs no amount paid.
+
+---
+
 ## [v2.80.0] - 2026-12-07
 
 Owner trust: explained voids, no hard delete, shop details on receipts with reprint, visible backup

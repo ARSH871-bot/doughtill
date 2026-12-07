@@ -1,9 +1,9 @@
 # Pizza Express - New Zealand
 
 [![Build and Test](https://github.com/ARSH871-bot/pizza-ordering-system/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/ARSH871-bot/pizza-ordering-system/actions/workflows/build-and-test.yml)
-![Version](https://img.shields.io/badge/version-2.80.0-brightgreen)
-![Tests](https://img.shields.io/badge/tests-726%20passing-success)
-![Coverage](https://img.shields.io/badge/coverage-96.3%25%20line%20(75%25%20gate)-brightgreen)
+![Version](https://img.shields.io/badge/version-2.81.0-brightgreen)
+![Tests](https://img.shields.io/badge/tests-747%20passing-success)
+![Coverage](https://img.shields.io/badge/coverage-96.5%25%20line%20(75%25%20gate)-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows-lightgrey)
 ![Framework](https://img.shields.io/badge/.NET-4.8-purple)
@@ -44,8 +44,8 @@ For maintainers or AI coding agents resuming from lost context, start with [`PRO
 ### Checkout
 - GST at 15%
 - NZ postal code, phone, and email validation
-- Cash, Credit Card, Debit Card, and Promo Card payment methods
-- Promo codes: `PIZZA10`, `PIZZA20`, `FREESHIP`
+- Cash, Credit Card and Debit Card payment methods
+- Promo codes (`PIZZA10`, `PIZZA20`, `FREESHIP`) are applied as a discount before payment; 50%+ discounts need the staff PIN when one is set
 - Payment references persisted end to end for non-cash orders
 - Receipts show the saved Order ID; export to `.txt`, clipboard copy, and print preview
 - Checkout money always comes from the cart; editing the order after payment validation requires re-validation
@@ -55,6 +55,7 @@ For maintainers or AI coding agents resuming from lost context, start with [`PRO
 - Voids and removals need a reason and keep the order (no hard delete); reasons show in details and CSV
 - Receipts carry the shop name, address, phone and GST number from Settings
 - Backup status in Settings and a main-screen warning when backups are missing or stale
+- End-of-day cash-up (float, cash sales, expected, counted, over/short) with voids and discounts summary
 - Sales reporting by date range
 - End-of-day report with payment split and top items
 - Daily rolling auto-backup plus manual backup / restore
@@ -201,9 +202,8 @@ scripts/
 
 ## Roadmap
 
-- Manual GUI check of the v2.74 notes, v2.77 checkout fixes and v2.78 edit-pizza flows.
-- End-of-day cash-up (counted vs expected cash, void/discount summary) and rules for the 100%-off promo.
-- Recover an unfinished order after a crash; first-time setup screen.
+- Manual GUI check of the v2.74-v2.81 flows (notes, checkout fixes, edit pizza, owner trust, cash-up).
+- Recover an unfinished order after a crash; first-time setup screen; keyboard-only/accessibility pass.
 - Run a simulated operator day before any early-MVP claim.
 - Improve install experience beyond the portable ZIP when distribution becomes the priority.
 
@@ -211,6 +211,7 @@ scripts/
 
 | Version | Highlights |
 |---|---|
+| `v2.81.0` | End-of-day cash-up with over/short and saved history; voids and discounts summary on End of Day and the Z-report; promo codes become a discount (no more "Promo Card" payment); 50%+ promos need the PIN |
 | `v2.80.0` | Owner trust: voids and removals need a reason and keep the order (no hard delete); shop details and GST number on receipts; reprint from history; backup status with stale warning |
 | `v2.79.0` | The order list is the single record: no uninvited default pizza after "Add Pizza to Cart"; Review-tab changes survive going back and confirming again; repeat drinks/sides merge |
 | `v2.78.0` | Phase 3B-2b: edit a pizza already in the order (size, crust, toppings, quantity) with live Was/Now/Difference and safe Save/Cancel; pizzas carry their own recipe (`PizzaGroupBuilder`, `ReplaceGroup`) |

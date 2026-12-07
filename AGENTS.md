@@ -131,10 +131,12 @@ strategy. Trust fresh git/test/CI evidence over any summary here.
   `CartStateService.ReplaceGroup`; pizzas carry their own recipe (`PizzaChoice`).
 - Published `v2.79.0` (owner-approved; PR #53, master build `46402229457`, Release `46402248329`
   green): the cart is the only record of the order; Confirm appends new selections.
-- Working version `v2.80.0` (owner trust) on branch `feat/v2.80-owner-trust`, validated locally
-  (726/726 tests; coverage 96.3%): void needs a reason; "Remove Order" replaces
-  hard delete (status `Removed`, kept, hidden, excluded from reports); shop details/GST on receipts;
-  reprint from history; backup status + stale warning. Migration 0006. Commit/push/tag are owner-gated.
+- Published `v2.80.0` (owner trust; PR #54, master build `47806489710`, Release `47806506352` green):
+  reasoned void, "Remove Order" instead of hard delete, shop details/GST on receipts, reprint, backup status.
+- Working version `v2.81.0` (cash-up) on branch `feat/v2.81-cash-up`, validated locally
+  (747/747 tests; coverage 96.5%): promo codes are a discount (no "Promo Card"
+  payment); 50%+ promos need the PIN; End of Day cash-up with saved history (migration 0007) and
+  voids/discounts summary. Commit/push/tag are owner-gated.
 - v2.77.0 fixed checkout money (cart is the only money source; Review-tab edits invalidate a
   validated payment), made save failures visible, made order IDs collision-safe and printed on
   receipts, fixed the DeliveryMinutes setting, report GST, CSV safety, and restore/startup/

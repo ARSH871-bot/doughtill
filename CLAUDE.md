@@ -55,12 +55,13 @@ Claude Code handoff for this repository.
 - Published: `v2.78.0` Phase 3B-2b edit pizza (owner-approved; PR #51 CI `46353287189`, master `f291d22` build `46354022268`, Release `46354031271` all green; 683/683 tests, coverage 96.5% vs 75% gate; assets published 2026-11-30). Previous: `v2.77.0` stability pass (PR #45, Release `46345682502`). Future commit/push/tag stay owner-gated. Design: `docs/superpowers/specs/2026-11-30-phase-3b-2b-edit-pizza-design.md`; plan: `docs/superpowers/plans/2026-11-30-v2.78-edit-pizza.md`.
 - v2.78.0: "Edit pizza..." (right-click or double-click a pizza row) opens `EditPizzaDialog`; `Form1.ApplyPizzaEdit` builds lines with `PizzaGroupBuilder` and calls `CartStateService.ReplaceGroup` then `OnReviewCartEdited`. Pizza base lines carry `Size`/`Crust`/`Toppings` (`PizzaChoice`); topping names come from `AppConfig.Toppings`.
 - Published: `v2.79.0` "cart is the source of truth" (owner-approved; PR #53 CI `46401302937`, master `f5cfa05` build `46402229457`, Release `46402248329` all green; 697/697, 96.6%; assets published 2026-11-30).
-- Working version: `v2.80.0` owner trust on branch `feat/v2.80-owner-trust`, validated locally (726/726 Debug + Release, coverage 96.3% vs 75% gate, portable package smoke passed); commit/push/tag owner-gated. Design: `docs/superpowers/specs/2026-11-30-owner-trust-design.md`.
+- Published: `v2.80.0` owner trust (owner-approved; PR #54 CI `47804757602`, master `587743b` build `47806489710`, Release `47806506352` all green; 726/726, 96.3%; assets published 2026-12-07).
+- Working version: `v2.81.0` cash-up on branch `feat/v2.81-cash-up`, validated locally (747/747 Debug + Release, coverage 96.5% vs 75% gate, portable package smoke passed); commit/push/tag owner-gated. Promo codes are a discount (`txtPromoCode`/`btnApplyPromo`/`lblPromoStatus` on the checkout tab, `_appliedPromoCode` survives cart edits); "Promo Card" is no longer a payment method; promos >= `AppConfig.ManagerApprovalDiscountRate` (0.50) re-ask the PIN; `EndOfDayForm(repo, day, settings, cashUps)` cash-up panel + `CashUpRepository` (migration 0007, Settings `CashFloat`); `IOrderRepository.GetStatusSummary`/`GetDiscountBreakdown` feed the voids/discounts summary and Z-report. Design: `docs/superpowers/specs/2026-12-07-cash-up-design.md`.
 - v2.79.0 detail: `_stagedPizzas` is gone: "Add Pizza to Cart" adds straight to `_cartState`; Confirm validates cart + new selections, then appends (`AddLine` for pizzas, `AddOrMergeLine` for drinks/sides) and calls `ResetOrderTabSelections()` + `OnReviewCartEdited()`. `_pizzaPending` (true on a brand-new order or any pizza-control change; false after add/Confirm) decides whether the on-screen pizza is added. Design: `docs/superpowers/specs/2026-11-30-cart-is-truth-design.md`.
 - Local toolchain on this PC: no Visual Studio; per-user .NET SDK 9.0.321 at `%LOCALAPPDATA%\Microsoft\dotnet` (set `DOTNET_ROOT` + prepend to `PATH`); vstest from the Microsoft.TestPlatform package at `%LOCALAPPDATA%\PizzaExpressDevTools\testplatform` via `Run-Tests.ps1 -VsTestPath` or `VSTEST_CONSOLE_PATH`.
 - `v2.44.0` failed because clipboard-dependent receipt-dialog smoke coverage timed out in headless CI. Do not reintroduce clipboard-dependent smoke tests.
 - Coverage plateau reached: remaining uncovered code is Main() entry point, SaveFileDialog/OpenFileDialog blocks, print preview code, and auto-generated Settings class - all legitimately untestable in headless CI.
-- Next task: owner decision on shipping v2.80.0; then end-of-day cash-up + FREESHIP governance.
+- Next task: owner decision on shipping v2.81.0; then draft/crash recovery or first-time setup, and the owner's simulated shop day.
 - Lesson: never call `form.Show()` + `PerformClick()` on buttons in `OrderHistoryForm` in a test that doesn't need the window visible - use reflection to invoke private methods directly.
 - Lesson: after restoring a file with `Copy-Item`, touch it before rebuilding; MSBuild skips compiling a file whose timestamp is older than the last build output.
 
@@ -74,7 +75,7 @@ dotnet build WindowsFormsApplication3.sln --configuration Debug
 .\scripts\Run-Tests.ps1 -Configuration Debug
 ```
 
-Expected: 726 tests passing. Coverage gate: 75% line-rate on WindowsFormsApplication3 (currently 96.3%).
+Expected: 747 tests passing. Coverage gate: 75% line-rate on WindowsFormsApplication3 (currently 96.5%).
 
 Coverage validation:
 
@@ -97,9 +98,8 @@ dotnet build WindowsFormsApplication3.sln --configuration Release --no-restore -
 
 Meaningful next areas (see `PROJECT_HANDOFF.md` Next Best Work):
 
-- Owner decision on shipping v2.80.0 (commit, PR, merge, tag `v2.80.0`).
-- Owner's manual GUI check of the v2.74-v2.80 flows (see `PROJECT_HANDOFF.md` Next Best Work item 2).
-- End-of-day cash-up (counted vs expected cash, void/discount summary) and FREESHIP governance.
+- Owner decision on shipping v2.81.0 (commit, PR, merge, tag `v2.81.0`).
+- Owner's manual GUI check of the v2.74-v2.81 flows (see `PROJECT_HANDOFF.md` Next Best Work item 2).
 - Draft/crash recovery, first-time setup, keyboard-only/accessibility pass.
 - Simulated operator day (strategy doc section 14.3) before any early-MVP claim.
 

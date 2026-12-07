@@ -47,8 +47,9 @@ Confirmed true in the code at v2.74.0:
   `Order`, `ReceiptWriter`, `OrderConfirmationService`, `LiveTotalService`, and
   `CheckoutWorkflowService` route through it.
 - **Promos are hardcoded** in `AppConfig.PromoCodes`: `PIZZA10` (10%), `PIZZA20` (20%),
-  `FREESHIP` (**100%** - zeroes the order). No expiry, no usage cap, no audit, no
-  manager gate.
+  `FREESHIP` (**100%** - zeroes the order). Since v2.81.0 a promo is a discount applied
+  before payment (not a "Promo Card" payment method), and promos at or above 50%
+  re-ask the staff PIN. Still no expiry, usage cap or per-staff audit.
 - **A pizza is a group with an explicit recipe (since v2.78.0).** `PizzaGroupBuilder`
   emits a base `pizza` `CartLine` plus `Kind="topping"` sibling lines sharing an in-memory
   `GroupId`; the base line carries `Size`, `Crust` and `Toppings` (`PizzaChoice`), so
@@ -706,7 +707,7 @@ Reprioritized 2026-06-06 (money-correctness before more UI). The PizzaGroup serv
 | DONE | Void audit (v2.80.0) | Reason + timestamp on void/remove; no hard delete in the UI. Staff identity still future. |
 | DONE | Receipt reprint (v2.80.0) | Reprint from history with shop name/address/phone/GST number. |
 | DONE | Backup-health panel (v2.80.0) | Last backup, count, folder tooltip, stale warning in Settings and the main status bar. |
-| 5 | EOD/cash close | Cash expected vs counted, void/discount summary, owner close report. |
+| DONE | EOD/cash close (v2.81.0) | Float + cash sales vs counted, over/short, saved cash-ups; void/discount summary on End of Day and the Z-report. |
 | 6 | First-run setup | Owner-friendly setup: pricing, shop details, backup folder, PIN. |
 
 ## 8.4 90-day plan
@@ -985,7 +986,7 @@ creates avoidable migration and rework risk.
 |----|------|--------|------------|------------|
 | R-001 | Implicit pizza grouping causes edit/duplicate/report bugs. | High | High | Introduce explicit PizzaGroup service seam before edit UI. |
 | R-002 | Draft recovery serializes wrong cart model. | High | Medium | Build drafts only after grouping. |
-| R-003 | Ungated 100% promo (FREESHIP) undermines owner trust. | Medium | Medium | Manager-gate or remove/expire FREESHIP before real use. |
+| R-003 | Ungated 100% promo (FREESHIP) undermines owner trust. | Medium | Low (mitigated v2.81.0) | Done: promos >= 50% re-ask the staff PIN; discounts listed per code on the Z-report. |
 | R-004 | Delete destroys audit evidence. | High | Low (mitigated v2.80.0) | Done: "Remove Order" keeps the row with reason/time; no UI path erases orders. |
 | R-005 | Form1 grows and business logic leaks back in. | Medium | High | Service-first rule + code-review checklist. |
 | R-006 | Tests pass but UI is confusing under pressure. | High | Medium | Manual operator QA + simulated day. |

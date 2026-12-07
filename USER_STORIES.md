@@ -483,10 +483,10 @@ As a customer, I want to select my province from a dropdown list, so that I can 
 As a customer, I want to choose my payment method, so that I can pay using whichever method I prefer.
 
 **Acceptance Criteria**
-- [x]Four payment methods are available: Cash, Credit Card, Debit Card, Promo Card
+- [x]Three payment methods are available: Cash, Credit Card, Debit Card (promo codes are a separate discount since v2.81.0 - see US-36)
 - [x]Payment method selection is required before processing payment
 - [x]If no payment method is selected, the validation message is shown
-- [x]Selecting "Cash" disables the card number field (textBox18) automatically
+- [x]Selecting "Cash" disables the payment reference field automatically
 
 ---
 
@@ -818,6 +818,52 @@ As a shop owner, I want to see when the last automatic backup ran and be warned 
 
 ---
 
+### US-36 — Promo Code Is a Discount, Paid By a Real Method
+
+| Field | Detail |
+|---|---|
+| **ID** | US-36 |
+| **Priority** | High |
+| **Status** | Implemented |
+| **Story Points** | 3 |
+
+**User Story**
+As a shop owner, I want promo codes applied as a discount while the customer pays the rest by cash or card, so that every order records how it was really paid.
+
+**Acceptance Criteria**
+- [x] Checkout has a "Promo code" box and Apply button; the payment list is Cash, Credit Card, Debit Card
+- [x] The amount due shows the discounted total; editing the code removes the discount until Apply
+- [x] A promo of 50% or more (e.g. FREESHIP) asks for the staff PIN when one is set
+- [x] The saved order records the real payment method plus the discount and code
+
+**Notes**
+- Orders saved as "Promo Card" before v2.81.0 still load and report.
+
+---
+
+### US-37 — End-of-Day Cash-Up
+
+| Field | Detail |
+|---|---|
+| **ID** | US-37 |
+| **Priority** | High |
+| **Status** | Implemented |
+| **Story Points** | 3 |
+
+**User Story**
+As a shop owner, I want to count the drawer at close and see whether it is over or short, with voids and discounts listed, so that I can trust the day's money.
+
+**Acceptance Criteria**
+- [x] End of Day shows opening float, cash sales today, expected in drawer, counted, over/short and a note
+- [x] Save cash-up keeps it with the time; reopening End of Day for that day reloads it
+- [x] Saving is refused until the counted cash is entered
+- [x] End of Day and the Z-report list voided orders, removed orders and discounts per code
+
+**Notes**
+- Opening float default comes from Settings "Opening Cash Float" (v2.81.0).
+
+---
+
 ## Summary Table
 
 | ID | Title | Priority | Status | Points |
@@ -857,7 +903,9 @@ As a shop owner, I want to see when the last automatic backup ran and be warned 
 | US-33 | Void or Remove an Order With a Reason | High | Implemented | 3 |
 | US-34 | Shop Details on Receipts and Reprint From History | High | Implemented | 3 |
 | US-35 | See Whether Backups Are Working | High | Implemented | 2 |
+| US-36 | Promo Code Is a Discount, Paid By a Real Method | High | Implemented | 3 |
+| US-37 | End-of-Day Cash-Up | High | Implemented | 3 |
 
-**Total Story Points: 68**
-**Total User Stories: 35**
+**Total Story Points: 74**
+**Total User Stories: 37**
 **All stories: Implemented**
