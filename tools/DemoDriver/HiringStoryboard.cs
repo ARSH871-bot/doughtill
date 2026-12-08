@@ -213,7 +213,7 @@ namespace DemoDriver
             el.Col = int.Parse(m.Groups[1].Value);
             el.Row = int.Parse(m.Groups[2].Value);
             if (m.Groups[3].Success) el.Span = int.Parse(m.Groups[3].Value);
-            if (el.Col < 1 || el.Row < 1 || el.Row > GridRows || el.Span < 1 || el.Col + el.Span - 1 > GridColumns)
+            if (!DiagramRenderer.CellInGrid(el.Col, el.Row, el.Span))
                 errors.Add(where + ": cell " + r[4] + " is outside the " + GridColumns + " x " + GridRows + " grid (columns and rows start at 1)");
             return el;
         }

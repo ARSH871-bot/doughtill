@@ -51,6 +51,23 @@ namespace DemoDriver
             add("Fill_ReplacesPlaceholders", Fill_ReplacesPlaceholders);
             add("Fill_UnknownPlaceholder_Fails", Fill_UnknownPlaceholder_Fails);
             add("Fill_FactNotInFactsTable_Fails", Fill_FactNotInFactsTable_Fails);
+
+            // ---- DiagramRenderer
+            add("Diagram_CellRect_GridMath", Diagram_CellRect_GridMath);
+            add("Diagram_StepsAccumulate", Diagram_StepsAccumulate);
+            add("Diagram_ArrowUnknownId_Fails", Diagram_ArrowUnknownId_Fails);
+            add("Diagram_CellOutsideGrid_Fails", Diagram_CellOutsideGrid_Fails);
+            add("Diagram_BoxesOverlap_Fails", Diagram_BoxesOverlap_Fails);
+            add("Diagram_TextTooLong_Fails", Diagram_TextTooLong_Fails);
+            add("Diagram_Png_Is1920x960", Diagram_Png_Is1920x960);
+            add("Diagram_SameRowBoxes_ShareTopAndHeight", Diagram_SameRowBoxes_ShareTopAndHeight);
+            add("Diagram_FontUniformPerKind", Diagram_FontUniformPerKind);
+            add("Diagram_Arrow_StraightAtEdgeMidpoints", Diagram_Arrow_StraightAtEdgeMidpoints);
+            add("Diagram_Arrow_ElbowIsRightAngle", Diagram_Arrow_ElbowIsRightAngle);
+            add("Diagram_Arrow_CrossingBox_Fails", Diagram_Arrow_CrossingBox_Fails);
+            add("Diagram_Arrow_NoRoom_Fails", Diagram_Arrow_NoRoom_Fails);
+            add("Diagram_ThreeLines_Fails", Diagram_ThreeLines_Fails);
+            add("Diagram_ContentCentred", Diagram_ContentCentred);
             return cases;
         }
 
@@ -222,6 +239,269 @@ namespace DemoDriver
             // a claim is not measured, so it can not be filled in
             var claim = new Dictionary<string, string>(GoodFacts) { { "upgrades", "5" } };
             ExpectUsage(() => sb.Fill(claim), "upgrades");
+        }
+
+        // ---------------------------------------------------------------- diagram renderer cases
+
+        private static readonly Dictionary<string, string> DiagramLook = new Dictionary<string, string>
+        {
+            { "brand", "#C04000" },
+            { "band", "#1A1A1A" },
+            { "font", "Segoe UI" },
+        };
+
+        private static DiagramElement Box(int step, string id, int col, int row, int span, string text)
+        {
+            return new DiagramElement { Step = step, Kind = "box", Id = id, Col = col, Row = row, Span = span, Text = text };
+        }
+
+        private static DiagramElement Arrow(int step, string from, string to)
+        {
+            return new DiagramElement { Step = step, Kind = "arrow", Id = from, Target = to, Span = 1 };
+        }
+
+        private static void ExpectFailure(Action action, string fragment)
+        {
+            try
+            {
+                action();
+            }
+            catch (DriverFailure ex)
+            {
+                Check(ex.Message.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0,
+                    "DriverFailure did not mention '" + fragment + "': " + ex.Message);
+                return;
+            }
+
+            throw new Exception("expected a DriverFailure mentioning '" + fragment + "', but nothing was thrown");
+        }
+
+        /// <summary>Renders into a fresh temp folder, runs the check on the result, and always deletes the folder.</summary>
+        private static void WithRender(string name, IList<DiagramElement> elements, Action<List<string>> check)
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hiring-selftest-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                check(DiagramRenderer.Render(name, elements, DiagramLook, dir));
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true);
+            }
+        }
+
+        private static void Diagram_CellRect_GridMath()
+        {
+            System.Drawing.Rectangle first = DiagramRenderer.CellRect(1, 1, 1);
+            Check(first.X == 80 && first.Y == 80, "cell 1,1 starts at " + first.X + "," + first.Y + ", expected 80,80");
+            System.Drawing.Rectangle wide = DiagramRenderer.CellRect(1, 1, 6);
+            Check(wide.Right == 1840, "cell 1,1,6 right edge is " + wide.Right + ", expected 1840");
+            System.Drawing.Rectangle last = DiagramRenderer.CellRect(6, 4, 1);
+            Check(last.Right == 1840 && last.Bottom == 880, "cell 6,4 ends at " + last.Right + "," + last.Bottom + ", expected 1840,880");
+            System.Drawing.Rectangle second = DiagramRenderer.CellRect(2, 2, 1);
+            Check(second.X - first.Right == 24, "column gutter is " + (second.X - first.Right) + ", expected 24");
+            Check(second.Y - first.Bottom == 24, "row gutter is " + (second.Y - first.Bottom) + ", expected 24");
+        }
+
+        private static void Diagram_StepsAccumulate()
+        {
+            var els = new List<DiagramElement> { Box(1, "a", 1, 2, 2, "First"), Box(2, "b", 4, 2, 2, "Second") };
+            WithRender("steps", els, paths =>
+            {
+                Check(paths.Count == 2, "expected 2 PNGs, got " + paths.Count);
+                Check(paths[0].EndsWith("steps-1.png", StringComparison.Ordinal) && paths[1].EndsWith("steps-2.png", StringComparison.Ordinal),
+                    "unexpected names " + string.Join(", ", paths));
+                System.Drawing.Rectangle second = DiagramRenderer.CellRect(4, 2, 2);
+                int dx = DiagramRenderer.ContentOffset(els);
+                int cx = second.X + second.Width / 2 + dx, cy = second.Y + second.Height / 2;
+                System.Drawing.Color one, two, firstBoxInOne;
+                System.Drawing.Rectangle firstRect = DiagramRenderer.CellRect(1, 2, 2);
+                using (var b1 = new System.Drawing.Bitmap(paths[0]))
+                using (var b2 = new System.Drawing.Bitmap(paths[1]))
+                {
+                    one = b1.GetPixel(cx, cy);
+                    two = b2.GetPixel(cx, cy);
+                    firstBoxInOne = b1.GetPixel(firstRect.X + dx + 40, firstRect.Y + 40);
+                    Check(b2.GetPixel(firstRect.X + dx + 40, firstRect.Y + 40) == firstBoxInOne, "step 1 box is missing from the step 2 image");
+                }
+
+                Check(one != two, "the step 2 box centre is the same colour (" + one + ") in both images");
+                Check(firstBoxInOne.ToArgb() == System.Drawing.Color.White.ToArgb(), "a box is not white inside, got " + firstBoxInOne);
+            });
+        }
+
+        private static void Diagram_ArrowUnknownId_Fails()
+        {
+            var els = new List<DiagramElement> { Box(1, "a", 1, 2, 2, "First"), Arrow(1, "a", "nosuchbox") };
+            ExpectFailure(() => WithRender("bad", els, p => { }), "nosuchbox");
+            var els2 = new List<DiagramElement> { Box(1, "a", 1, 2, 2, "First"), Arrow(1, "ghost", "a") };
+            ExpectFailure(() => WithRender("bad", els2, p => { }), "ghost");
+        }
+
+        private static void Diagram_CellOutsideGrid_Fails()
+        {
+            ExpectFailure(() => WithRender("bad", new List<DiagramElement> { Box(1, "a", 1, 5, 1, "Low") }, p => { }), "grid");
+            ExpectFailure(() => WithRender("bad", new List<DiagramElement> { Box(1, "a", 5, 1, 3, "Wide") }, p => { }), "grid");
+            ExpectFailure(() => WithRender("bad", new List<DiagramElement> { Box(1, "a", 0, 1, 1, "Zero") }, p => { }), "grid");
+        }
+
+        private static void Diagram_BoxesOverlap_Fails()
+        {
+            var els = new List<DiagramElement> { Box(1, "a", 1, 2, 3, "First"), Box(2, "b", 3, 2, 2, "Second") };
+            ExpectFailure(() => WithRender("bad", els, p => { }), "overlap");
+        }
+
+        private static void Diagram_TextTooLong_Fails()
+        {
+            var els = new List<DiagramElement> { Box(1, "a", 1, 2, 1, new string('x', 300)) };
+            ExpectFailure(() => WithRender("bad", els, p => { }), "too long");
+            var words = new List<DiagramElement> { Box(1, "a", 1, 2, 1, string.Join(" ", System.Linq.Enumerable.Repeat("word", 60))) };
+            ExpectFailure(() => WithRender("bad", words, p => { }), "too long");
+        }
+
+        private static void Diagram_Png_Is1920x960()
+        {
+            var els = new List<DiagramElement>
+            {
+                new DiagramElement { Step = 1, Kind = "heading", Id = "h", Col = 1, Row = 1, Span = 6, Text = "The layers" },
+                Box(1, "a", 2, 2, 4, "Top layer"),
+                Box(1, "b", 2, 4, 4, "Bottom layer"),
+                new DiagramElement { Step = 1, Kind = "chip", Id = "c", Col = 1, Row = 3, Span = 1, Text = "A label" },
+                Arrow(1, "a", "b"),
+            };
+            WithRender("size", els, paths =>
+            {
+                Check(paths.Count == 1, "expected 1 PNG, got " + paths.Count);
+                using (var bmp = new System.Drawing.Bitmap(paths[0]))
+                {
+                    Check(bmp.Width == 1920 && bmp.Height == 960, "PNG is " + bmp.Width + "x" + bmp.Height + ", expected 1920x960");
+                    System.Drawing.Color corner = bmp.GetPixel(5, 5);
+                    Check(corner.ToArgb() == System.Drawing.ColorTranslator.FromHtml("#C04000").ToArgb(), "background is " + corner + ", expected the brand colour");
+                }
+            });
+        }
+
+        private static void Diagram_SameRowBoxes_ShareTopAndHeight()
+        {
+            var a = Box(1, "a", 1, 2, 1, "A");
+            var b = Box(1, "b", 3, 2, 2, "B");
+            var c = Box(1, "c", 6, 2, 1, "C");
+            var below = Box(1, "d", 1, 4, 1, "D");
+            System.Drawing.Rectangle ra = DiagramRenderer.ShapeRect(a), rb = DiagramRenderer.ShapeRect(b), rc = DiagramRenderer.ShapeRect(c);
+            Check(ra.Y == rb.Y && rb.Y == rc.Y, "same-row boxes start at " + ra.Y + ", " + rb.Y + ", " + rc.Y);
+            Check(ra.Height == rb.Height && rb.Height == rc.Height, "same-row boxes are " + ra.Height + ", " + rb.Height + ", " + rc.Height + " high");
+            System.Drawing.Rectangle rd = DiagramRenderer.ShapeRect(below);
+            Check(rd.X == ra.X && rd.Width == ra.Width, "same-column boxes differ: " + ra + " and " + rd);
+            Check(Math.Abs(rb.X - ra.Right - (2 * 24 + ra.Width)) <= 1, "column gap between a and b is " + (rb.X - ra.Right) + ", expected an empty column plus two gutters");
+        }
+
+        private static void Diagram_FontUniformPerKind()
+        {
+            var els = new List<DiagramElement>
+            {
+                Box(1, "short", 1, 2, 1, "Short"),
+                Box(1, "long", 3, 2, 1, "A box with a good deal more words in it"),
+                Box(1, "other", 5, 2, 1, "Other"),
+                new DiagramElement { Step = 1, Kind = "chip", Id = "c1", Col = 1, Row = 4, Span = 1, Text = "One" },
+                new DiagramElement { Step = 1, Kind = "chip", Id = "c2", Col = 3, Row = 4, Span = 1, Text = "A longer label" },
+            };
+            Dictionary<DiagramElement, float> fonts = DiagramRenderer.PlanFonts("fonts", els, "Segoe UI");
+            Check(fonts[els[0]] == fonts[els[1]] && fonts[els[1]] == fonts[els[2]], "box font sizes differ: " + fonts[els[0]] + ", " + fonts[els[1]] + ", " + fonts[els[2]]);
+            Check(fonts[els[0]] < DiagramRenderer.StartFontPx, "the long box did not shrink the others (size " + fonts[els[0]] + ")");
+            Check(fonts[els[3]] == fonts[els[4]], "chip font sizes differ: " + fonts[els[3]] + ", " + fonts[els[4]]);
+            Check(fonts[els[0]] >= DiagramRenderer.MinFontPx && fonts[els[3]] >= DiagramRenderer.MinFontPx, "font below the floor");
+        }
+
+        private static void Diagram_Arrow_StraightAtEdgeMidpoints()
+        {
+            var obstacles = new List<System.Drawing.Rectangle>();
+            // horizontal: boxes in one row with a free column between them
+            System.Drawing.Rectangle left = DiagramRenderer.CellRect(1, 2, 1), right = DiagramRenderer.CellRect(3, 2, 1);
+            List<System.Drawing.Point> h = DiagramRenderer.PlanArrow("h", left, right, obstacles);
+            Check(h.Count == 2, "a straight arrow has " + h.Count + " points");
+            Check(h[0].X == left.Right + 12 && h[1].X == right.Left - 12, "horizontal gaps are " + (h[0].X - left.Right) + " and " + (right.Left - h[1].X) + ", expected 12 and 12");
+            int midY = left.Y + left.Height / 2;
+            Check(h[0].Y == midY && h[1].Y == midY, "horizontal arrow is at y " + h[0].Y + "/" + h[1].Y + ", expected " + midY);
+            // vertical: boxes in one column with a free row between them
+            System.Drawing.Rectangle top = DiagramRenderer.CellRect(2, 1, 2), bottom = DiagramRenderer.CellRect(2, 3, 2);
+            List<System.Drawing.Point> v = DiagramRenderer.PlanArrow("v", top, bottom, obstacles);
+            Check(v[0].Y == top.Bottom + 12 && v[1].Y == bottom.Top - 12, "vertical gaps are " + (v[0].Y - top.Bottom) + " and " + (bottom.Top - v[1].Y) + ", expected 12 and 12");
+            int midX = top.X + top.Width / 2;
+            Check(Math.Abs(v[0].X - midX) <= 1 && v[0].X == v[1].X, "vertical arrow is at x " + v[0].X + "/" + v[1].X + ", expected " + midX);
+            // upwards and leftwards work the same way
+            List<System.Drawing.Point> up = DiagramRenderer.PlanArrow("up", bottom, top, obstacles);
+            Check(up[0].Y == bottom.Top - 12 && up[1].Y == top.Bottom + 12, "upward arrow gaps are wrong: " + up[0] + " " + up[1]);
+        }
+
+        private static void Diagram_Arrow_ElbowIsRightAngle()
+        {
+            System.Drawing.Rectangle from = DiagramRenderer.CellRect(1, 2, 1), to = DiagramRenderer.CellRect(3, 4, 1);
+            var obstacles = new List<System.Drawing.Rectangle> { from, to };
+            List<System.Drawing.Point> p = DiagramRenderer.PlanArrow("elbow", from, to, obstacles);
+            Check(p.Count == 3, "an elbow arrow has " + p.Count + " points, expected 3");
+            Check((p[0].Y == p[1].Y && p[1].X == p[2].X) || (p[0].X == p[1].X && p[1].Y == p[2].Y), "the elbow is not made of one horizontal and one vertical leg: " + string.Join(" ", p));
+            Check(p[0].X == from.Right + 12 && p[0].Y == from.Y + from.Height / 2, "the elbow does not leave the middle of the source edge 12 px out: " + p[0]);
+            Check(Math.Abs(p[2].X - (to.X + to.Width / 2)) <= 1 && p[2].Y == to.Top - 12, "the elbow does not arrive at the middle of the target edge 12 px short: " + p[2]);
+        }
+
+        private static void Diagram_Arrow_CrossingBox_Fails()
+        {
+            // a and c share a row with b between them: the straight arrow would run through b
+            var els = new List<DiagramElement>
+            {
+                Box(1, "a", 1, 2, 1, "A"), Box(1, "b", 3, 2, 1, "B"), Box(1, "c", 5, 2, 1, "C"), Arrow(1, "a", "c"),
+            };
+            ExpectFailure(() => WithRender("cross", els, p => { }), "cross");
+        }
+
+        private static void Diagram_Arrow_NoRoom_Fails()
+        {
+            // neighbouring cells are only a 24 px gutter apart: not enough for two 12 px gaps and a visible arrow
+            var els = new List<DiagramElement> { Box(1, "a", 1, 2, 2, "A"), Box(1, "b", 1, 3, 2, "B"), Arrow(1, "a", "b") };
+            ExpectFailure(() => WithRender("room", els, p => { }), "no room");
+            var side = new List<DiagramElement> { Box(1, "a", 1, 2, 1, "A"), Box(1, "b", 2, 2, 1, "B"), Arrow(1, "a", "b") };
+            ExpectFailure(() => WithRender("room", side, p => { }), "no room");
+        }
+
+        private static void Diagram_ThreeLines_Fails()
+        {
+            // about 70 characters: a third line at every size down to the floor in a one-column box
+            var els = new List<DiagramElement> { Box(1, "a", 1, 2, 1, "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi") };
+            ExpectFailure(() => WithRender("lines", els, p => { }), "too long");
+        }
+
+        private static void Diagram_ContentCentred()
+        {
+            // content only in the left three columns: the renderer must move it to the middle of the canvas
+            // (a full-width heading is already centred and is left out, so only the rows below it are scanned)
+            var els = new List<DiagramElement>
+            {
+                new DiagramElement { Step = 1, Kind = "heading", Id = "h", Col = 1, Row = 1, Span = 6, Text = "A heading" },
+                Box(1, "a", 1, 2, 2, "Left box"),
+                Box(1, "b", 3, 3, 1, "Corner"),
+            };
+            WithRender("centre", els, paths =>
+            {
+                using (var bmp = new System.Drawing.Bitmap(paths[0]))
+                {
+                    System.Drawing.Color brand = System.Drawing.ColorTranslator.FromHtml("#C04000");
+                    int minX = int.MaxValue, maxX = -1;
+                    for (int y = 270; y < bmp.Height; y += 2)
+                        for (int x = 0; x < bmp.Width; x++)
+                        {
+                            System.Drawing.Color c = bmp.GetPixel(x, y);
+                            if (Math.Abs(c.R - brand.R) + Math.Abs(c.G - brand.G) + Math.Abs(c.B - brand.B) > 60)
+                            {
+                                if (x < minX) minX = x;
+                                if (x > maxX) maxX = x;
+                            }
+                        }
+
+                    Check(maxX > minX, "nothing was drawn");
+                    double centre = (minX + maxX + 1) / 2.0;
+                    Check(Math.Abs(centre - 960) <= 1.0, "content spans " + minX + ".." + maxX + ", centre " + centre + ", expected 960 within 1 px");
+                }
+            });
         }
     }
 }
