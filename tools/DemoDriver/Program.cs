@@ -45,7 +45,7 @@ namespace DemoDriver
         {
             _opts = opts;
             _log = log;
-            _dbGuard = new RealDbGuard(log);
+            _dbGuard = new RealDbGuard(log, opts.Mode == RunMode.GuardTest && opts.TestRealDb != null ? opts.TestRealDb : DemoPaths.RealDbPath);
             _reporter = new FailureReporter(opts.OutDir, log);
         }
 
@@ -104,7 +104,7 @@ namespace DemoDriver
         {
             if (_opts.Mode == RunMode.GuardTest)
             {
-                GuardSelfTest.Run(_log);
+                GuardSelfTest.Run(_log, _opts.TestRealDb);
                 return ExitCodes.Ok;
             }
 

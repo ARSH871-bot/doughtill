@@ -26,12 +26,14 @@ namespace DemoDriver
         public int? Rate;
         public string RecordPath;
         public string FfmpegPath;
+        public string TestRealDb; // --test-realdb <scratch file>: guard self-test mode only
 
         public const string Usage =
             "DemoDriver --exe <app.exe> [--data <dir>] [--storyboard <file>] [--out <dir>]\r\n" +
             "           [--mode seed|record|all] [--dry-run] [--no-voice] [--voice <name>] [--rate <n>]\r\n" +
             "           [--record <rawVideoPath>] [--ffmpeg <ffmpeg.exe>]\r\n" +
             "  --dry-run   fast pacing and no voice (still moves the real mouse and types)\r\n" +
+            "  --test-realdb <file>  guard self-test only (--mode guardtest): watch a scratch file and modify it, expect exit 9\r\n" +
             "  --record / --ffmpeg are accepted now and used by the recorded pass (Task 5)";
 
         public static Options Parse(string[] args)
@@ -48,6 +50,7 @@ namespace DemoDriver
                     case "--out": o.OutDir = Next(args, ref i, a); break;
                     case "--voice": o.Voice = Next(args, ref i, a); break;
                     case "--record": o.RecordPath = Next(args, ref i, a); break;
+                    case "--test-realdb": o.TestRealDb = Next(args, ref i, a); break;
                     case "--ffmpeg": o.FfmpegPath = Next(args, ref i, a); break;
                     case "--rate":
                         int rate;
@@ -76,6 +79,10 @@ namespace DemoDriver
             }
 
             string repo = FindRepoRoot();
+            if (o.TestRealDb != null && o.Mode != RunMode.GuardTest)
+                throw new UsageException("--test-realdb is only allowed with --mode guardtest.");
+            if (o.TestRealDb != null) o.TestRealDb = Path.GetFullPath(o.TestRealDb);
+
             if (string.IsNullOrEmpty(o.ExePath) && repo != null)
                 o.ExePath = Path.Combine(repo, "WindowsFormsApplication3", "bin", "Release", "net48", "WindowsFormsApplication3.exe");
             if (string.IsNullOrEmpty(o.StoryboardPath) && repo != null)

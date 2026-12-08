@@ -28,8 +28,41 @@ namespace DemoDriver
             _log = log;
         }
 
-        /// <summary>Throws <see cref="GuardAbortException"/> when the cursor moved or the app lost the foreground.</summary>
+        /// <summary>Titles of the app's open dialogs besides the main window (set by <see cref="Ui"/>).</summary>
+        public Func<List<string>> AppWindowTitles;
+
+        private readonly List<string> _expected = new List<string>();
+
+        /// <summary>
+        /// Declares dialogs (by title prefix) that the current step expects. Any other app dialog aborts the run.
+        /// Dispose the returned scope when the step is over.
+        /// </summary>
+        public IDisposable Expect(params string[] titles)
+        {
+            lock (_expected) { _expected.AddRange(titles); }
+            return new Scope(() => { lock (_expected) { foreach (string t in titles) _expected.Remove(t); } });
+        }
+
+        private sealed class Scope : IDisposable
+        {
+            private readonly Action _onDispose;
+            public Scope(Action onDispose) { _onDispose = onDispose; }
+            public void Dispose() { _onDispose(); }
+        }
+
+        /// <summary>
+        /// Full check before an action: cursor still where the driver left it (+-3 px), foreground is the app, and no
+        /// dialog is open that the current step did not declare. Throws <see cref="GuardAbortException"/> (input) or
+        /// <see cref="DriverFailure"/> (unexpected dialog).
+        /// </summary>
         public void Check(string what)
+        {
+            CheckQuick(what);
+            CheckDialogs(what);
+        }
+
+        /// <summary>Cursor and foreground only (cheap; used inside typing bursts).</summary>
+        public void CheckQuick(string what)
         {
             CheckCursor(what);
             if (AppPid == 0) return;
@@ -50,6 +83,29 @@ namespace DemoDriver
             }
         }
 
+        /// <summary>Aborts when an app dialog is open that the current step did not declare (short grace for a closing dialog).</summary>
+        public void CheckDialogs(string what)
+        {
+            Func<List<string>> lister = AppWindowTitles;
+            if (lister == null) return;
+
+            var sw = Stopwatch.StartNew();
+            while (true)
+            {
+                string offender = null;
+                foreach (string title in lister())
+                {
+                    bool ok;
+                    lock (_expected) { ok = _expected.Any(e => title.StartsWith(e, StringComparison.Ordinal)); }
+                    if (!ok) { offender = title; break; }
+                }
+                if (offender == null) return;
+                if (sw.Elapsed.TotalSeconds >= 0.6)
+                    throw new DriverFailure("Unexpected dialog '" + offender + "' is open before: " + what);
+                Thread.Sleep(60);
+            }
+        }
+
         public void CheckCursor(string what)
         {
             if (LastDriverPosition == null) return;
@@ -67,6 +123,8 @@ namespace DemoDriver
         private readonly Pacing _pacing;
         private readonly InputGuard _guard;
         private readonly DriverLog _log;
+
+        public InputGuard Guard { get { return _guard; } }
 
         /// <summary>Raised for every input action so the timeline can track "motion" for dead-air accounting.</summary>
         public event Action<string> Acted;
@@ -124,6 +182,7 @@ namespace DemoDriver
         {
             MoveTo(target, what);
             Hover();
+            _guard.Check("press click on " + what);
             _log.Action("click " + what + " @" + target.X + "," + target.Y);
             ButtonPress(Native.MOUSEEVENTF_LEFTDOWN, Native.MOUSEEVENTF_LEFTUP);
             Settle();
@@ -133,6 +192,7 @@ namespace DemoDriver
         {
             MoveTo(target, what);
             Hover();
+            _guard.Check("press right-click on " + what);
             _log.Action("right-click " + what + " @" + target.X + "," + target.Y);
             ButtonPress(Native.MOUSEEVENTF_RIGHTDOWN, Native.MOUSEEVENTF_RIGHTUP);
             Settle();
@@ -142,9 +202,11 @@ namespace DemoDriver
         {
             MoveTo(target, what);
             Hover();
+            _guard.Check("press double-click (1st) on " + what);
             _log.Action("double-click " + what + " @" + target.X + "," + target.Y);
             ButtonPress(Native.MOUSEEVENTF_LEFTDOWN, Native.MOUSEEVENTF_LEFTUP);
             Thread.Sleep((int)_pacing.DoubleClickGapMs);
+            _guard.CheckQuick("press double-click (2nd) on " + what);
             ButtonPress(Native.MOUSEEVENTF_LEFTDOWN, Native.MOUSEEVENTF_LEFTUP);
             Settle();
         }
@@ -153,6 +215,7 @@ namespace DemoDriver
         public void Wheel(Point at, int notches, string what)
         {
             MoveTo(at, what);
+            _guard.Check("wheel over " + what);
             _log.Action("wheel " + notches + " over " + what);
             var inp = new Native.INPUT { type = Native.INPUT_MOUSE };
             inp.u.mi.dwFlags = Native.MOUSEEVENTF_WHEEL;
@@ -190,7 +253,7 @@ namespace DemoDriver
             int n = 0;
             foreach (char c in text)
             {
-                if (++n % 6 == 0) _guard.Check("typing into " + what);
+                if (++n % 6 == 0) _guard.CheckQuick("typing into " + what);
                 Send(UnicodeKey(c, false), UnicodeKey(c, true));
                 Thread.Sleep((int)_pacing.TypeMsPerChar);
             }

@@ -26,6 +26,32 @@ namespace DemoDriver
             _pacing = pacing;
             _input = input;
             _log = log;
+            input.Guard.AppWindowTitles = OpenDialogTitles;
+        }
+
+        /// <summary>Declares dialogs (title prefixes) the current step expects; dispose when the step ends.</summary>
+        public IDisposable Expect(params string[] titles)
+        {
+            return _input.Guard.Expect(titles);
+        }
+
+        /// <summary>Titles of the app's visible windows other than the main window (menus, list popups and shadows are not windows).</summary>
+        private List<string> OpenDialogTitles()
+        {
+            var titles = new List<string>();
+            foreach (AutomationElement w in TopWindows())
+            {
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = w.Current;
+                    if (c.ControlType != ControlType.Window) continue;
+                    if (c.Name.StartsWith("Pizza Express New Zealand", StringComparison.Ordinal)) continue;
+                    if (c.IsOffscreen) continue;
+                    titles.Add(string.IsNullOrEmpty(c.Name) ? "(untitled window)" : c.Name);
+                }
+                catch (ElementNotAvailableException) { /* closed while enumerating */ }
+            }
+            return titles;
         }
 
         public int Pid { get { return _app.Id; } }
@@ -510,10 +536,13 @@ namespace DemoDriver
         /// <summary>Waits for a message box (any top-level window with the exact title) and clicks one of its buttons.</summary>
         public void DismissMessageBox(string title, string buttonText, double timeoutSeconds = -1)
         {
-            AutomationElement w = Window(title, timeoutSeconds < 0 ? DefaultTimeout : timeoutSeconds);
-            Thread.Sleep((int)(_pacing.PostActionSettleSeconds * 1000));
-            AutomationElement b = FindButton(w, buttonText, false, 5);
-            Click(b, "'" + buttonText + "' of '" + title + "'");
+            using (Expect(title))
+            {
+                AutomationElement w = Window(title, timeoutSeconds < 0 ? DefaultTimeout : timeoutSeconds);
+                Thread.Sleep((int)(_pacing.PostActionSettleSeconds * 1000));
+                AutomationElement b = FindButton(w, buttonText, false, 5);
+                Click(b, "'" + buttonText + "' of '" + title + "'");
+            }
             if (!WindowGone(title, 5)) throw new DriverFailure("Message box '" + title + "' did not close after clicking '" + buttonText + "'.");
         }
 

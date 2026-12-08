@@ -83,6 +83,12 @@ namespace DemoDriver
         private void ApplySettings()
         {
             _log.Info("-- settings");
+            using (_ui.Expect("Pizza Express - Settings", "Saved"))
+                ApplySettingsInWindow();
+        }
+
+        private void ApplySettingsInWindow()
+        {
             _ui.Click(_ui.FindButton(_main, "Settings", true, _ui.DefaultTimeout), "toolbar Settings");
             AutomationElement win = _ui.Window("Pizza Express - Settings", _ui.DefaultTimeout);
 
@@ -154,8 +160,11 @@ namespace DemoDriver
                 ConfigurePizza(o.Pizzas[i]);
                 if (i < o.Pizzas.Count - 1)
                 {
-                    _ui.ClickId(_main, "btnAddPizzaToCart");
-                    _ui.DismissMessageBox("Pizza Added", "OK");
+                    using (_ui.Expect("Pizza Added"))
+                    {
+                        _ui.ClickId(_main, "btnAddPizzaToCart");
+                        _ui.DismissMessageBox("Pizza Added", "OK");
+                    }
                 }
             }
 
@@ -176,11 +185,14 @@ namespace DemoDriver
             if (o.Promo != null) ApplyPromo(o.Promo);
             Pay(o);
 
-            _ui.ClickId(_main, "btnSubmitOrder");
-            AutomationElement receipt = _ui.Window("Order Confirmed", _ui.DefaultTimeout);
-            Thread.Sleep((int)(_pacing.PostActionSettleSeconds * 1000));
-            _ui.ClickButton(receipt, "Skip");
-            _ui.DismissMessageBox("Order Complete", "Yes");
+            using (_ui.Expect("Order Confirmed", "Order Complete"))
+            {
+                _ui.ClickId(_main, "btnSubmitOrder");
+                AutomationElement receipt = _ui.Window("Order Confirmed", _ui.DefaultTimeout);
+                Thread.Sleep((int)(_pacing.PostActionSettleSeconds * 1000));
+                _ui.ClickButton(receipt, "Skip");
+                _ui.DismissMessageBox("Order Complete", "Yes");
+            }
             _ui.WaitUntil(() => { AutomationElement b = _ui.TryFindId(_main, "btnConfirmOrder"); return b != null && !Ui.IsOffscreen(b); }, 10, "a fresh Order tab");
             _log.Info("seed order " + o.Number + " placed in " + sw.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s");
         }
@@ -253,8 +265,11 @@ namespace DemoDriver
         {
             _log.Info("-- exit");
             SelectTab("Place Your Order");
-            _ui.ClickId(_main, "btnExit");
-            _ui.DismissMessageBox("Exit", "Yes");
+            using (_ui.Expect("Exit"))
+            {
+                _ui.ClickId(_main, "btnExit");
+                _ui.DismissMessageBox("Exit", "Yes");
+            }
             if (!_app.Process.WaitForExit(15000)) throw new DriverFailure("The app did not exit after Exit/Yes.");
             _log.Info("app exited with code " + _app.Process.ExitCode);
         }

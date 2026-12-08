@@ -14,16 +14,9 @@ namespace DemoDriver
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PizzaExpress"); }
         }
 
-        /// <summary>Test hook only: DEMODRIVER_TEST_REALDB points the guard at a scratch file so the "changed" path can be proven safely.</summary>
-        public const string TestRealDbEnvVar = "DEMODRIVER_TEST_REALDB";
-
         public static string RealDbPath
         {
-            get
-            {
-                string hook = Environment.GetEnvironmentVariable(TestRealDbEnvVar);
-                return string.IsNullOrWhiteSpace(hook) ? Path.Combine(RealDataDir, "orders.db") : hook;
-            }
+            get { return Path.Combine(RealDataDir, "orders.db"); }
         }
 
         /// <summary>C:\PizzaExpressDemo\data if creatable without admin rights, else %LOCALAPPDATA%\PizzaExpressDemo\data.</summary>
@@ -126,24 +119,31 @@ namespace DemoDriver
         private readonly DriverLog _log;
         private string _baseline;
 
-        public RealDbGuard(DriverLog log)
+        private readonly string _path;
+
+        /// <param name="path">The database to watch: always the real one, except in --mode guardtest with --test-realdb.</param>
+        public RealDbGuard(DriverLog log, string path)
         {
             _log = log;
+            _path = path;
         }
 
-        private static string Snapshot()
+        private string Snapshot()
         {
-            var fi = new FileInfo(DemoPaths.RealDbPath);
+            var fi = new FileInfo(_path);
             if (!fi.Exists) return "missing";
             return fi.Length + " bytes, last-write " + fi.LastWriteTime.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture);
         }
 
         public void Begin()
         {
-            if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(DemoPaths.TestRealDbEnvVar)))
-                _log.Warn("TEST HOOK: the real-DB guard watches '" + DemoPaths.RealDbPath + "' instead of the real database.");
+            if (!string.Equals(Path.GetFullPath(_path), Path.GetFullPath(DemoPaths.RealDbPath), StringComparison.OrdinalIgnoreCase))
+            {
+                _log.Warn("GUARD SELF-TEST: the real-DB guard watches the scratch file '" + _path + "', not the real database.");
+                Console.Error.WriteLine("*** GUARD SELF-TEST: watching a scratch file instead of the real database ***");
+            }
             _baseline = Snapshot();
-            _log.Info("REAL DB baseline (" + DemoPaths.RealDbPath + "): " + _baseline);
+            _log.Info("REAL DB baseline (" + _path + "): " + _baseline);
         }
 
         /// <summary>Returns true when the real database is unchanged.</summary>
