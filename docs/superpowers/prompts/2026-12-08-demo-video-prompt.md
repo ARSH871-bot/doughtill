@@ -8,13 +8,21 @@ validation. The owner made the decisions below; do not re-ask them. Stop only wh
 
 ## 0. Gate: only record a stable product
 
+State when this prompt was written (2026-12-08): v2.82.0 screen fit is finished on branch
+`feat/v2.82-screen-fit`, commit `0cec200` (last code change `3d34bf9`). `scripts/Validate-Release.ps1`
+passed on it: Debug and Release builds clean with `-warnaserror`, 867/867 tests in both, coverage 96.6%
+(75% gate), portable package smoke test passed; summary in `TestResults/validate-v2.82/summary.txt`.
+v2.81.0 and v2.82.0 were still local and unpushed. Shipping them is the owner's call and does not block
+recording.
+
 1. `git status --short`, `git branch --show-current`, `git log --oneline -5`.
-2. Read `docs/superpowers/plans/2026-12-08-v2.82-screen-fit.md`. Every task must be ticked and its final
-   validation recorded (Debug + Release builds clean, full suite green, coverage >= 75%, package smoke).
-   If not: STOP. Tell the owner to finish v2.82 first with
-   `Read docs/superpowers/prompts/2026-12-08-v2.82-resume-prompt.md and execute it.` Record nothing.
-3. Record from the latest validated commit (tagged or not). Read the version from the assembly; the video
-   shows that version.
+2. Confirm every task in `docs/superpowers/plans/2026-12-08-v2.82-screen-fit.md` is ticked.
+3. If any production or test code changed since `3d34bf9`, or `summary.txt` is missing or not all PASS,
+   run `.\scripts\Validate-Release.ps1` once in the background (about 20 minutes; logs per step) and
+   continue only if every step passes. If it fails: STOP, report the failing step and its log tail, and
+   record nothing.
+4. Record from that validated commit (tagged or not). Read the version from the assembly; the video
+   shows that version and uses the measured test and coverage numbers.
 
 ## 1. Context budget rules (sessions in this repo have died from "Prompt is too long")
 
@@ -74,6 +82,7 @@ validation. The owner made the decisions below; do not re-ask them. Stop only wh
   addresses like `12 Example Street, Auckland`, GST number `000-000-000`, shop address with "DEMO" in it).
   No screen in the video may show a file path (it contains the Windows username): avoid them or choose the
   demo folder so it has none. Show no printing, clipboard or file dialogs; receipt print preview is fine.
+  The About box shows the data folder, so leave it out. Click Exit only to end the recording.
   Numbers in the video (tests, coverage) must be measured in this session. Show only features that exist.
 
 ## 3. Storyboard (verify each feature against README, CHANGELOG, USER_STORIES and the UI before scripting)
@@ -88,13 +97,13 @@ Recorded pass (target times; narration as Arsh, first person, friendly, plain En
 |---|---|---|
 | 0 | Title card (5 s) | "Pizza Express NZ POS", "Presented by Arsh", version, "Demo data" |
 | 1 | Start (20 s) | launch, PIN login, maximized window that fits the screen, crisp text |
-| 2 | Build an order (60 s) | size, crust, toppings, quantity; Add Pizza to Cart; a second, different pizza; drinks; a side; live total in the status bar |
+| 2 | Build an order (60 s) | size, crust, toppings, quantity; Add Pizza to Cart; a second, different pizza; drinks; a side; status bar ("Cart is empty - current pizza $X", then cart lines) and live total |
 | 3 | Review the cart (60 s) | Confirm Order; right-click quantity up/down, duplicate, line notes (chip + free text), Edit pizza... changes the size; totals update |
 | 4 | Checkout (60 s) | customer "Arsh", delivery with fee, promo code discount, cash payment with change, Submit; receipt preview with shop header and Order ID |
 | 5 | Order history (45 s) | search "Arsh", reprint receipt, void a seed order with a reason (PIN asked again), status shown |
 | 6 | Reports (45 s) | Sales Report with GST; End of Day cash-up (float, counted cash, over/short), Z-report preview |
 | 7 | Settings (30 s) | shop details that head every receipt, prices, backup status (no paths) |
-| 8 | Fits every screen (30 s) | restore and resize the window: cards wrap, action bar stays pinned; maximize again |
+| 8 | Fits every screen (30 s) | restore and resize the window down to its minimum size (1000x640 logical): cards wrap and scroll, action bar and header toolbar stay visible; maximize again |
 | 9 | Built to be trusted (15 s card) | measured test count and coverage, CI on every change, data stays on the shop PC, PINs hashed, zero-cost stack |
 | 10 | Closing card (5 s) | "Thank you - Arsh", version |
 
@@ -153,6 +162,9 @@ explicit OK.
 - Read CLAUDE.md (auto-loaded) and the guardrail sections of AGENTS.md. Do not rewrite the stack; keep
   business logic out of UI code; no money/cart/checkout/persistence/receipt behaviour changes.
 - Toolchain: `$env:DOTNET_ROOT="$env:LOCALAPPDATA\Microsoft\dotnet"; $env:PATH="$env:DOTNET_ROOT;$env:PATH"`;
-  tests: `.\scripts\Run-Tests.ps1 -Configuration Debug -VsTestPath "$env:LOCALAPPDATA\PizzaExpressDevTools\testplatform\tools\net462\Common7\IDE\Extensions\TestPlatform\vstest.console.exe"`.
+  tests: `.\scripts\Run-Tests.ps1 -Configuration Debug -VsTestPath "$env:LOCALAPPDATA\PizzaExpressDevTools\testplatform\tools\net462\Common7\IDE\Extensions\TestPlatform\vstest.console.exe"`;
+  full validation: `.\scripts\Validate-Release.ps1` (finds the toolchain itself; writes per-step logs and a summary).
+- Find controls by their designer Names; the main window's layout is built in `Form1.Layout.cs`. In the
+  Make Payment tab, Enter in the promo box applies the code (it does not press Pay).
 - No non-ASCII characters in .ps1/.yml files. No Co-Authored-By trailer in commit messages.
 - Local commits only; push, PR, merge, tag and any upload need the owner's explicit OK.
