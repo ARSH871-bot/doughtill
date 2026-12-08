@@ -340,7 +340,7 @@ namespace DemoDriver
 
         // ---------------------------------------------------------------- timeline.json
 
-        private static string Q(string s)
+        internal static string Q(string s)
         {
             var sb = new StringBuilder("\"");
             foreach (char c in s ?? string.Empty)
@@ -361,7 +361,7 @@ namespace DemoDriver
             return sb.Append('"').ToString();
         }
 
-        private static string N(double v)
+        internal static string N(double v)
         {
             return v.ToString("0.000", CultureInfo.InvariantCulture);
         }

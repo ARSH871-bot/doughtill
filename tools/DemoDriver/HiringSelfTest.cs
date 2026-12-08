@@ -74,6 +74,16 @@ namespace DemoDriver
             add("Diagram_Grid_ColumnsAndRowsEqual", Diagram_Grid_ColumnsAndRowsEqual);
             add("Diagram_Content_CentredVertically", Diagram_Content_CentredVertically);
             add("Diagram_LongWord_NeverBreaksMidWord", Diagram_LongWord_NeverBreaksMidWord);
+
+            // ---- HiringPlan: computed timeline and segments
+            add("Plan_LineTiming", Plan_LineTiming);
+            add("Plan_SegmentsMergeSameVisual", Plan_SegmentsMergeSameVisual);
+            add("Plan_ClipShorterThanNarration_HoldsLastFrame", Plan_ClipShorterThanNarration_HoldsLastFrame);
+            add("Plan_ClipLonger_IsCut", Plan_ClipLonger_IsCut);
+            add("Plan_ClipAnchorMissing_Fails", Plan_ClipAnchorMissing_Fails);
+            add("Plan_ClipNegativeLength_Fails", Plan_ClipNegativeLength_Fails);
+            add("Plan_SceneStarts", Plan_SceneStarts);
+            add("Timeline_RoundTrips", Timeline_RoundTrips);
             return cases;
         }
 
@@ -666,6 +676,197 @@ namespace DemoDriver
                         Check(checkedPixels > 1000, "scanned too few pixels");
                     }
             });
+        }
+
+        // ---------------------------------------------------------------- plan cases
+
+        /// <summary>A demo run's timeline with the given lines (id, start, end).</summary>
+        private static DemoTimeline DemoWith(params object[] idStartEnd)
+        {
+            var sb = new StringBuilder("{\"aborted\": false, \"lines\": [");
+            for (int i = 0; i < idStartEnd.Length; i += 3)
+            {
+                if (i > 0) sb.Append(", ");
+                sb.Append("{\"id\": \"" + idStartEnd[i] + "\", \"scene\": 1, \"text\": \"x\", \"start\": " +
+                          Convert.ToString(idStartEnd[i + 1], System.Globalization.CultureInfo.InvariantCulture) + ", \"audioEnd\": 0, \"end\": " +
+                          Convert.ToString(idStartEnd[i + 2], System.Globalization.CultureInfo.InvariantCulture) + ", \"duration\": 0}");
+            }
+
+            return DemoTimeline.Parse(sb.Append("]}").ToString());
+        }
+
+        /// <summary>A storyboard built in code: line i is in scene i and shows visuals[i] (card:x, diagram:x#n or clip:x).</summary>
+        private static HiringStoryboard Mini(string from, string to, params string[] visuals)
+        {
+            var sb = new HiringStoryboard();
+            sb.Clips["demo"] = new ClipSpec { Name = "demo", From = from, To = to };
+            for (int i = 0; i < visuals.Length; i++)
+            {
+                sb.Scenes.Add(new SceneInfo { Scene = i, Title = "Scene " + i, Seconds = 10 });
+                string kind = visuals[i].Substring(0, visuals[i].IndexOf(':'));
+                string rest = visuals[i].Substring(visuals[i].IndexOf(':') + 1);
+                sb.Lines.Add(new HiringLine { Id = "h" + i + "-01", Scene = i, Visual = visuals[i], Text = "Line " + i, VisualKind = kind, VisualName = rest, DiagramStep = 0 });
+            }
+
+            return sb;
+        }
+
+        private static Dictionary<string, double> Secs(HiringStoryboard sb, double all, params object[] overrides)
+        {
+            var d = new Dictionary<string, double>();
+            foreach (HiringLine l in sb.Lines) d[l.Id] = all;
+            for (int i = 0; i < overrides.Length; i += 2) d[(string)overrides[i]] = Convert.ToDouble(overrides[i + 1]);
+            return d;
+        }
+
+        private static void Near(double actual, double expected, string what)
+        {
+            Check(Math.Abs(actual - expected) < 0.0005, what + " is " + actual.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) +
+                                                         ", expected " + expected.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        private static void Plan_LineTiming()
+        {
+            HiringStoryboard sb = Mini("s1-01.start", "s1-01.end", "card:title", "card:work");
+            HiringPlan plan = HiringPlan.Build(sb, new Dictionary<string, double> { { "h0-01", 2.0 }, { "h1-01", 3.0 } }, DemoWith("s1-01", 1, 2));
+            Check(plan.Lines.Count == 2, "plan has " + plan.Lines.Count + " lines");
+            Near(plan.Lines[0].Start, 0.6, "line 1 start");
+            Near(plan.Lines[0].AudioEnd, 2.6, "line 1 audioEnd");
+            Near(plan.Lines[0].End, 2.6, "line 1 end (== audioEnd)");
+            Near(plan.Lines[1].Start, 3.1, "line 2 start");
+            Near(plan.Lines[1].AudioEnd, 6.1, "line 2 audioEnd");
+            Near(plan.Lines[1].Duration, 3.0, "line 2 duration");
+            Near(plan.Total, 7.6, "Total");
+        }
+
+        private static void Plan_SegmentsMergeSameVisual()
+        {
+            HiringStoryboard sb = HiringStoryboard.Parse(ValidText());
+            HiringPlan plan = HiringPlan.Build(sb, Secs(sb, 2.0), DemoWith("s1-01", 10, 11, "s2-03", 12, 14));
+            // title (h0), work (h1), layers#1, layers#2, clip, then h4..h9 all show the title card: one segment
+            Check(plan.Segments.Count == 6, "expected 6 segments, got " + plan.Segments.Count + ": " + string.Join(", ", plan.Segments.ConvertAll(s => s.Kind + ":" + s.Name + "#" + s.Step)));
+            PlanSegment last = plan.Segments[5];
+            Check(last.Kind == "card" && last.Name == "title", "last segment is " + last.Kind + ":" + last.Name);
+            Near(last.Start, plan.Lines.First(l => l.Id == "h4-01").Start, "merged segment start");
+            Near(last.End, plan.Total, "merged segment end");
+            Near(plan.Segments[0].Start, 0, "first segment start");
+            for (int i = 1; i < plan.Segments.Count; i++)
+                Near(plan.Segments[i].Start, plan.Segments[i - 1].End, "segment " + i + " start (contiguous)");
+            Check(plan.Segments[2].Kind == "diagram" && plan.Segments[2].Step == 1 && plan.Segments[3].Step == 2, "diagram steps not in order");
+        }
+
+        private static void Plan_ClipShorterThanNarration_HoldsLastFrame()
+        {
+            // the segment is audio + 0.5 s gap: 4.5 + 0.5 = 5.0 s; the source is 2.0 s long
+            HiringStoryboard sb = Mini("s1-01.start", "s1-01.end", "card:title", "clip:demo", "card:title");
+            HiringPlan plan = HiringPlan.Build(sb, Secs(sb, 2.0, "h1-01", 4.5), DemoWith("s1-01", 100, 102));
+            PlanSegment clip = plan.Segments.First(s => s.Kind == "clip");
+            Near(clip.End - clip.Start, 5.0, "segment length");
+            Near(clip.SrcStart, 100, "srcStart");
+            Near(clip.Play, 2.0, "play");
+            Near(clip.Hold, 3.0, "hold");
+        }
+
+        private static void Plan_ClipLonger_IsCut()
+        {
+            HiringStoryboard sb = Mini("s1-01.start", "s1-01.end", "card:title", "clip:demo", "card:title");
+            HiringPlan plan = HiringPlan.Build(sb, Secs(sb, 2.0, "h1-01", 3.5), DemoWith("s1-01", 100, 109));
+            PlanSegment clip = plan.Segments.First(s => s.Kind == "clip");
+            Near(clip.End - clip.Start, 4.0, "segment length");
+            Near(clip.Play, 4.0, "play (cut, not sped up)");
+            Near(clip.Hold, 0, "hold");
+        }
+
+        private static void Plan_ClipAnchorMissing_Fails()
+        {
+            HiringStoryboard sb = Mini("s1-01.start", "s9-99.end", "card:title", "clip:demo");
+            ExpectUsage(() => HiringPlan.Build(sb, Secs(sb, 2.0), DemoWith("s1-01", 100, 102)), "s9-99.end");
+        }
+
+        private static void Plan_ClipNegativeLength_Fails()
+        {
+            HiringStoryboard sb = Mini("s1-01.start", "s1-01.start", "card:title", "clip:demo");
+            ExpectUsage(() => HiringPlan.Build(sb, Secs(sb, 2.0), DemoWith("s1-01", 100, 102)), "not after");
+            HiringStoryboard back = Mini("s1-01.end", "s1-01.start", "card:title", "clip:demo");
+            ExpectUsage(() => HiringPlan.Build(back, Secs(back, 2.0), DemoWith("s1-01", 100, 102)), "not after");
+        }
+
+        private static void Plan_SceneStarts()
+        {
+            HiringStoryboard sb = Mini("s1-01.start", "s1-01.end", "card:title", "card:work", "card:title");
+            HiringPlan plan = HiringPlan.Build(sb, Secs(sb, 2.0), DemoWith("s1-01", 1, 2));
+            Check(plan.Scenes.Count == 3, "plan has " + plan.Scenes.Count + " scenes");
+            Near(plan.Scenes[0].Start, 0, "scene 0 start");
+            Near(plan.Scenes[1].Start, plan.Lines[1].Start, "scene 1 start (its first line)");
+            Near(plan.Scenes[0].End, plan.Scenes[1].Start, "scene 0 end (next scene start)");
+            Near(plan.Scenes[2].Start, plan.Lines[2].Start, "scene 2 start");
+            Near(plan.Scenes[2].End, plan.Total, "last scene end (Total)");
+            Near(plan.Scenes[1].Target, 10, "scene 1 target");
+        }
+
+        private static void Timeline_RoundTrips()
+        {
+            HiringStoryboard sb = HiringStoryboard.Parse(ValidText());
+            var wavs = new Dictionary<string, string>();
+            foreach (HiringLine l in sb.Lines) wavs[l.Id] = "narration\\" + l.Id + ".wav";
+            var pngs = new Dictionary<string, IList<string>> { { "layers", new List<string> { "diagrams\\layers-1.png", "diagrams\\layers-2.png" } } };
+            HiringPlan plan = HiringPlan.Build(sb, Secs(sb, 2.5), DemoWith("s1-01", 10, 11, "s2-03", 12, 14), wavs, pngs);
+            string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hiring-selftest-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(dir);
+            try
+            {
+                string tl = System.IO.Path.Combine(dir, "timeline.json");
+                string sg = System.IO.Path.Combine(dir, "segments.json");
+                plan.WriteTimeline(tl, "Microsoft David Desktop", -1);
+                plan.WriteSegments(sg);
+                var ser = new System.Web.Script.Serialization.JavaScriptSerializer();
+                var root = (Dictionary<string, object>)ser.DeserializeObject(System.IO.File.ReadAllText(tl));
+                Check((bool)root["aborted"] == false && (bool)root["recorded"] == false, "aborted/recorded flags wrong");
+                Check((string)root["voice"] == "Microsoft David Desktop" && Convert.ToInt32(root["rate"]) == -1, "voice or rate wrong");
+                var scenes = (object[])root["scenes"];
+                var lines = (object[])root["lines"];
+                Check(scenes.Length == plan.Scenes.Count && scenes.Length == 10, "scene count " + scenes.Length);
+                Check(lines.Length == plan.Lines.Count && lines.Length == 11, "line count " + lines.Length);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    var l = (Dictionary<string, object>)lines[i];
+                    Check((string)l["id"] == plan.Lines[i].Id, "line " + i + " id");
+                    Near(Convert.ToDouble(l["start"]), plan.Lines[i].Start, "line " + i + " start");
+                    Near(Convert.ToDouble(l["audioEnd"]), plan.Lines[i].AudioEnd, "line " + i + " audioEnd");
+                    Near(Convert.ToDouble(l["end"]), plan.Lines[i].End, "line " + i + " end");
+                    Near(Convert.ToDouble(l["duration"]), 2.5, "line " + i + " duration");
+                    Check((string)l["wav"] == wavs[plan.Lines[i].Id], "line " + i + " wav");
+                    Check((string)l["text"] == plan.Lines[i].Text, "line " + i + " text");
+                }
+
+                for (int i = 0; i < scenes.Length; i++)
+                {
+                    var s = (Dictionary<string, object>)scenes[i];
+                    Near(Convert.ToDouble(s["start"]), plan.Scenes[i].Start, "scene " + i + " start");
+                    Near(Convert.ToDouble(s["end"]), plan.Scenes[i].End, "scene " + i + " end");
+                    Check((bool)s["done"], "scene " + i + " done");
+                }
+
+                var segs = (object[])ser.DeserializeObject(System.IO.File.ReadAllText(sg));
+                Check(segs.Length == plan.Segments.Count && segs.Length == 6, "segment count " + segs.Length);
+                for (int i = 0; i < segs.Length; i++)
+                {
+                    var s = (Dictionary<string, object>)segs[i];
+                    Check((string)s["kind"] == plan.Segments[i].Kind && (string)s["name"] == plan.Segments[i].Name, "segment " + i + " kind/name");
+                    Near(Convert.ToDouble(s["start"]), plan.Segments[i].Start, "segment " + i + " start");
+                    Near(Convert.ToDouble(s["end"]), plan.Segments[i].End, "segment " + i + " end");
+                }
+
+                var d1 = (Dictionary<string, object>)segs[2];
+                Check((string)d1["png"] == "diagrams\\layers-1.png" && Convert.ToInt32(d1["step"]) == 1, "diagram segment png/step");
+                var clip = (Dictionary<string, object>)segs[4];
+                Near(Convert.ToDouble(clip["srcStart"]), 10, "clip srcStart");
+                Near(Convert.ToDouble(clip["play"]) + Convert.ToDouble(clip["hold"]), Convert.ToDouble(clip["end"]) - Convert.ToDouble(clip["start"]), "clip play + hold == segment length");
+            }
+            finally
+            {
+                System.IO.Directory.Delete(dir, true);
+            }
         }
     }
 }

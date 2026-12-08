@@ -35,6 +35,16 @@ namespace DemoDriver
                 }
             }
 
+            if (opts.Mode == RunMode.Hiring)
+            {
+                // Plan only: no real-DB guard, no stage, no app, no recorder, no input.
+                using (var hiringLog = new DriverLog(Path.Combine(opts.OutDir, "driver.log")))
+                {
+                    hiringLog.Info("DemoDriver hiring plan");
+                    return HiringMode.Run(opts, hiringLog);
+                }
+            }
+
             using (var log = new DriverLog(Path.Combine(opts.OutDir, "driver.log")))
             {
                 return new Runner(opts, log).Run();

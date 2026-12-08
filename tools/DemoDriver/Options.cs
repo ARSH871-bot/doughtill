@@ -12,6 +12,7 @@ namespace DemoDriver
         Dump, // diagnostic: launch, dump the UI Automation tree of the main window, close the app we started
         RecorderTest, // diagnostic: capture the stage for a few seconds with ffmpeg and stop it with q
         SelfTest, // diagnostic: the hiring-video data checks (parser, fill ...); no app, no stage, no recorder, no input
+        Hiring,   // hiring video: fill the storyboard, render narration WAVs and diagrams, write timeline.json + segments.json; no app, no stage, no recorder, no input
     }
 
     /// <summary>Command line of the driver.</summary>
@@ -21,6 +22,8 @@ namespace DemoDriver
         public string DataDir;
         public string StoryboardPath;
         public string OutDir;
+        public string FactsPath;        // --facts <json>: hiring mode, the measured facts
+        public string DemoTimelinePath; // --demo-timeline <path>: hiring mode, the demo run's timeline.json (clip anchors)
         public RunMode Mode = RunMode.Seed;
         public bool DryRun;
         public bool NoVoice;
@@ -38,9 +41,10 @@ namespace DemoDriver
 
         public const string Usage =
             "DemoDriver --exe <app.exe> [--data <dir>] [--storyboard <file>] [--out <dir>]\r\n" +
-            "           [--mode seed|record|all|selftest] [--dry-run] [--no-voice] [--voice <name>] [--rate <n>]\r\n" +
+            "           [--mode seed|record|all|selftest|hiring] [--dry-run] [--no-voice] [--voice <name>] [--rate <n>]\r\n" +
             "           [--record <rawVideoPath>] [--ffmpeg <ffmpeg.exe>]\r\n" +
             "  --mode selftest  data checks of the hiring-video code only (no app, stage, recorder or input; --out is optional)\r\n" +
+            "  --mode hiring  --storyboard <f> --out <dir> --facts <json> --demo-timeline <demo timeline.json>: plan of the hiring video (no app, stage, recorder or input)\r\n" +
             "  --dry-run   fast pacing and no voice (still moves the real mouse and types)\r\n" +
             "  --test-realdb <file>  guard self-test only (--mode guardtest): watch a scratch file and modify it, expect exit 9\r\n" +
             "  --record <raw.mkv>  capture the screen with ffmpeg during the recorded pass; --ffmpeg <ffmpeg.exe> overrides the search\r\n" +
@@ -59,6 +63,8 @@ namespace DemoDriver
                     case "--data": o.DataDir = Next(args, ref i, a); break;
                     case "--storyboard": o.StoryboardPath = Next(args, ref i, a); break;
                     case "--out": o.OutDir = Next(args, ref i, a); break;
+                    case "--facts": o.FactsPath = Next(args, ref i, a); break;
+                    case "--demo-timeline": o.DemoTimelinePath = Next(args, ref i, a); break;
                     case "--voice": o.Voice = Next(args, ref i, a); break;
                     case "--record": o.RecordPath = Next(args, ref i, a); break;
                     case "--test-realdb": o.TestRealDb = Next(args, ref i, a); break;
@@ -78,7 +84,8 @@ namespace DemoDriver
                         else if (m == "guardtest") o.Mode = RunMode.GuardTest;
                         else if (m == "recorder") o.Mode = RunMode.RecorderTest;
                         else if (m == "selftest") o.Mode = RunMode.SelfTest;
-                        else throw new UsageException("--mode must be seed, record, all or selftest (got '" + m + "')");
+                        else if (m == "hiring") o.Mode = RunMode.Hiring;
+                        else throw new UsageException("--mode must be seed, record, all, selftest or hiring (got '" + m + "')");
                         break;
                     case "--dry-run": o.DryRun = true; break;
                     case "--play-audio": o.PlayAudio = true; break;
@@ -117,6 +124,18 @@ namespace DemoDriver
                 throw new UsageException("--keep-data, --start-scene and --stop-after are only allowed with --mode record.");
             if (o.StartScene > 1 && !o.KeepData)
                 throw new UsageException("--start-scene > 1 needs --keep-data (the data folder must hold the earlier scenes' orders).");
+            if (o.Mode == RunMode.Hiring)
+            {
+                if (string.IsNullOrEmpty(o.StoryboardPath)) throw new UsageException("--mode hiring needs --storyboard <hiring storyboard>.");
+                if (string.IsNullOrEmpty(o.OutDir)) throw new UsageException("--mode hiring needs --out <dir>.");
+                if (string.IsNullOrEmpty(o.FactsPath)) throw new UsageException("--mode hiring needs --facts <json>.");
+                if (string.IsNullOrEmpty(o.DemoTimelinePath)) throw new UsageException("--mode hiring needs --demo-timeline <the demo run's timeline.json>.");
+                if (o.DryRun || o.PlayAudio || !string.IsNullOrEmpty(o.RecordPath)) throw new UsageException("--mode hiring never records or plays audio: --dry-run, --play-audio and --record are not allowed.");
+                o.FactsPath = Path.GetFullPath(o.FactsPath);
+                o.DemoTimelinePath = Path.GetFullPath(o.DemoTimelinePath);
+            }
+            else if (o.FactsPath != null || o.DemoTimelinePath != null)
+                throw new UsageException("--facts and --demo-timeline are only allowed with --mode hiring.");
             string repo = FindRepoRoot();
             if (o.TestRealDb != null && o.Mode != RunMode.GuardTest)
                 throw new UsageException("--test-realdb is only allowed with --mode guardtest.");
@@ -135,7 +154,9 @@ namespace DemoDriver
             }
 
             if (string.IsNullOrEmpty(o.OutDir)) throw new UsageException("--out is required (repo root not found).");
-            if (o.Mode != RunMode.SelfTest)
+            if (o.Mode == RunMode.Hiring)
+                o.StoryboardPath = Path.GetFullPath(o.StoryboardPath);
+            else if (o.Mode != RunMode.SelfTest)
             {
                 if (string.IsNullOrEmpty(o.ExePath)) throw new UsageException("--exe is required (repo root not found).");
                 if (string.IsNullOrEmpty(o.StoryboardPath)) throw new UsageException("--storyboard is required (repo root not found).");
