@@ -51,7 +51,7 @@ without a percent sign (for example 96.6), `{gate}` by the coverage gate without
 | trust | 1 | Built to be trusted |
 | trust | 2 | {tests} automated tests passing |
 | trust | 3 | {coverage}% code coverage (gate: {gate}%) |
-| trust | 4 | Built and tested by CI on every change |
+| trust | 4 | Release check: build, tests, coverage, package |
 | trust | 5 | Your data stays on the shop PC |
 | trust | 6 | Staff PINs are stored hashed |
 | trust | 7 | Zero-cost stack: C#, SQLite, free tools |
@@ -118,7 +118,7 @@ without a percent sign (for example 96.6), `{gate}` by the coverage gate without
 | s8-02 | 8 | The cards wrap and scroll, but the action buttons and the toolbar stay in view. |
 | s8-03 | 8 | Even at this size I can still reach every button without losing my place in the order. |
 | s8-04 | 8 | Now I maximize the window again. |
-| s9-01 | 9 | Behind the screens, every change is built and tested automatically, and the numbers are on screen. |
+| s9-01 | 9 | Before every release, one command builds and tests everything, and the numbers are on screen. |
 | s9-02 | 9 | Your data stays on the shop PC, PINs are stored scrambled, and the whole stack costs nothing. |
 | s10-01 | 10 | Thank you for watching. I'm Arsh. |
 
