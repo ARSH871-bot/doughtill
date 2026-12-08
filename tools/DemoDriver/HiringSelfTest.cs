@@ -70,6 +70,10 @@ namespace DemoDriver
             add("Diagram_Arrow_DifferentWidths_StaysOnBoth", Diagram_Arrow_DifferentWidths_StaysOnBoth);
             add("Diagram_ThreeLines_Fails", Diagram_ThreeLines_Fails);
             add("Diagram_ContentCentred", Diagram_ContentCentred);
+            add("Diagram_Text_IsGreyscale", Diagram_Text_IsGreyscale);
+            add("Diagram_Grid_ColumnsAndRowsEqual", Diagram_Grid_ColumnsAndRowsEqual);
+            add("Diagram_Content_CentredVertically", Diagram_Content_CentredVertically);
+            add("Diagram_LongWord_NeverBreaksMidWord", Diagram_LongWord_NeverBreaksMidWord);
             return cases;
         }
 
@@ -295,11 +299,11 @@ namespace DemoDriver
         private static void Diagram_CellRect_GridMath()
         {
             System.Drawing.Rectangle first = DiagramRenderer.CellRect(1, 1, 1);
-            Check(first.X == 80 && first.Y == 80, "cell 1,1 starts at " + first.X + "," + first.Y + ", expected 80,80");
+            Check(first.X == 81 && first.Y == 80, "cell 1,1 starts at " + first.X + "," + first.Y + ", expected 81,80 (80 margin plus half of the 2 px left over by equal 233 px columns)");
             System.Drawing.Rectangle wide = DiagramRenderer.CellRect(1, 1, 6);
-            Check(wide.Right == 1840, "cell 1,1,6 right edge is " + wide.Right + ", expected 1840");
+            Check(wide.Right == 1839 && 1920 - wide.Right == wide.X, "cell 1,1,6 spans " + wide.X + ".." + wide.Right + ", expected 81..1839 (symmetric margins)");
             System.Drawing.Rectangle last = DiagramRenderer.CellRect(6, 4, 1);
-            Check(last.Right == 1840 && last.Bottom == 880, "cell 6,4 ends at " + last.Right + "," + last.Bottom + ", expected 1840,880");
+            Check(last.Right == 1839 && last.Bottom == 880, "cell 6,4 ends at " + last.Right + "," + last.Bottom + ", expected 1839,880");
             System.Drawing.Rectangle second = DiagramRenderer.CellRect(2, 2, 1);
             Check(second.X - first.Right == 72, "column gutter is " + (second.X - first.Right) + ", expected 72");
             Check(second.Y - first.Bottom == 72, "row gutter is " + (second.Y - first.Bottom) + ", expected 72");
@@ -314,8 +318,9 @@ namespace DemoDriver
                 Check(paths[0].EndsWith("steps-1.png", StringComparison.Ordinal) && paths[1].EndsWith("steps-2.png", StringComparison.Ordinal),
                     "unexpected names " + string.Join(", ", paths));
                 System.Drawing.Rectangle second = DiagramRenderer.CellRect(4, 2, 2);
-                int dx = DiagramRenderer.ContentOffset(els);
-                int cx = second.X + second.Width / 2 + dx, cy = second.Y + second.Height / 2;
+                System.Drawing.Point shift = DiagramRenderer.ContentShift(els);
+                int dx = shift.X, dy = shift.Y;
+                int cx = second.X + second.Width / 2 + dx, cy = second.Y + second.Height / 2 + dy;
                 System.Drawing.Color one, two, firstBoxInOne;
                 System.Drawing.Rectangle firstRect = DiagramRenderer.CellRect(1, 2, 2);
                 using (var b1 = new System.Drawing.Bitmap(paths[0]))
@@ -323,8 +328,8 @@ namespace DemoDriver
                 {
                     one = b1.GetPixel(cx, cy);
                     two = b2.GetPixel(cx, cy);
-                    firstBoxInOne = b1.GetPixel(firstRect.X + dx + 40, firstRect.Y + 40);
-                    Check(b2.GetPixel(firstRect.X + dx + 40, firstRect.Y + 40) == firstBoxInOne, "step 1 box is missing from the step 2 image");
+                    firstBoxInOne = b1.GetPixel(firstRect.X + dx + 40, firstRect.Y + dy + 40);
+                    Check(b2.GetPixel(firstRect.X + dx + 40, firstRect.Y + dy + 40) == firstBoxInOne, "step 1 box is missing from the step 2 image");
                 }
 
                 Check(one != two, "the step 2 box centre is the same colour (" + one + ") in both images");
@@ -481,12 +486,13 @@ namespace DemoDriver
             WithRender("stack4", els, paths =>
             {
                 Check(paths.Count == 1, "expected 1 PNG, got " + paths.Count);
-                int dx = DiagramRenderer.ContentOffset(els);
+                System.Drawing.Point shift = DiagramRenderer.ContentShift(els);
+                int dx = shift.X, dy = shift.Y;
                 using (var bmp = new System.Drawing.Bitmap(paths[0]))
                     for (int row = 1; row <= 3; row++)
                     {
                         System.Drawing.Rectangle upper = DiagramRenderer.CellRect(2, row, 4), lower = DiagramRenderer.CellRect(2, row + 1, 4);
-                        int x = upper.X + upper.Width / 2 + dx, y = (upper.Bottom + lower.Top) / 2;
+                        int x = upper.X + upper.Width / 2 + dx, y = (upper.Bottom + lower.Top) / 2 + dy;
                         System.Drawing.Color c = bmp.GetPixel(x, y);
                         Check(c.ToArgb() == System.Drawing.Color.White.ToArgb(), "no white arrow between layer " + row + " and " + (row + 1) + " (pixel " + x + "," + y + " is " + c + ")");
                     }
@@ -519,7 +525,7 @@ namespace DemoDriver
         private static void Diagram_ContentCentred()
         {
             // content only in the left three columns: the renderer must move it to the middle of the canvas
-            // (a full-width heading is already centred and is left out, so only the rows below it are scanned)
+            // (a full-width heading is already centred and is left out, so only the rows below it are scanned, after the vertical shift)
             var els = new List<DiagramElement>
             {
                 new DiagramElement { Step = 1, Kind = "heading", Id = "h", Col = 1, Row = 1, Span = 6, Text = "A heading" },
@@ -532,7 +538,7 @@ namespace DemoDriver
                 {
                     System.Drawing.Color brand = System.Drawing.ColorTranslator.FromHtml("#C04000");
                     int minX = int.MaxValue, maxX = -1;
-                    for (int y = 270; y < bmp.Height; y += 2)
+                    for (int y = 360; y < bmp.Height; y += 2)
                         for (int x = 0; x < bmp.Width; x++)
                         {
                             System.Drawing.Color c = bmp.GetPixel(x, y);
@@ -547,6 +553,118 @@ namespace DemoDriver
                     double centre = (minX + maxX + 1) / 2.0;
                     Check(Math.Abs(centre - 960) <= 1.0, "content spans " + minX + ".." + maxX + ", centre " + centre + ", expected 960 within 1 px");
                 }
+            });
+        }
+
+        private static void Diagram_Grid_ColumnsAndRowsEqual()
+        {
+            int cw = DiagramRenderer.CellRect(1, 1, 1).Width, ch = DiagramRenderer.CellRect(1, 1, 1).Height;
+            for (int c = 1; c <= 6; c++)
+                Check(DiagramRenderer.CellRect(c, 1, 1).Width == cw, "column " + c + " is " + DiagramRenderer.CellRect(c, 1, 1).Width + " px wide, column 1 is " + cw);
+            for (int r = 1; r <= 4; r++)
+                Check(DiagramRenderer.CellRect(1, r, 1).Height == ch, "row " + r + " is " + DiagramRenderer.CellRect(1, r, 1).Height + " px high, row 1 is " + ch);
+            for (int c = 1; c < 6; c++)
+                Check(DiagramRenderer.CellRect(c + 1, 1, 1).X - DiagramRenderer.CellRect(c, 1, 1).Right == 72, "column gutter after column " + c + " is not 72");
+            for (int r = 1; r < 4; r++)
+                Check(DiagramRenderer.CellRect(1, r + 1, 1).Y - DiagramRenderer.CellRect(1, r, 1).Bottom == 72, "row gutter after row " + r + " is not 72");
+            System.Drawing.Rectangle all = DiagramRenderer.CellRect(1, 1, 6);
+            Check(Math.Abs(all.X - (1920 - all.Right)) <= 1, "left and right margins are " + all.X + " and " + (1920 - all.Right));
+            Check(Math.Abs(DiagramRenderer.CellRect(1, 1, 1).Y - (960 - DiagramRenderer.CellRect(1, 4, 1).Bottom)) <= 1, "top and bottom margins differ");
+            Check(DiagramRenderer.CellRect(1, 1, 2).Width == 2 * cw + 72, "a 2-column span is not two columns plus one gutter");
+        }
+
+        private static void Diagram_Content_CentredVertically()
+        {
+            var els = new List<DiagramElement> { Box(1, "a", 2, 1, 4, "Top row"), Box(1, "b", 2, 2, 4, "Second row") };
+            WithRender("vcentre", els, paths =>
+            {
+                using (var bmp = new System.Drawing.Bitmap(paths[0]))
+                {
+                    System.Drawing.Color brand = System.Drawing.ColorTranslator.FromHtml("#C04000");
+                    int minY = int.MaxValue, maxY = -1;
+                    for (int y = 0; y < bmp.Height; y++)
+                    {
+                        System.Drawing.Color c = bmp.GetPixel(960, y);
+                        if (Math.Abs(c.R - brand.R) + Math.Abs(c.G - brand.G) + Math.Abs(c.B - brand.B) > 60)
+                        {
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y;
+                        }
+                    }
+
+                    Check(maxY > minY, "nothing was drawn");
+                    int top = minY, bottom = bmp.Height - (maxY + 1);
+                    Check(Math.Abs(top - bottom) <= 1, "space above is " + top + " px, below is " + bottom + " px");
+                    Check(top > 150, "the content still sits high on the canvas (top space " + top + " px)");
+                }
+            });
+        }
+
+        private static void Diagram_LongWord_NeverBreaksMidWord()
+        {
+            foreach (string word in new[] { "Infrastructure", "Configuration", "Authentication", "Internationalization" })
+            {
+                var els = new List<DiagramElement> { Box(1, "a", 3, 2, 1, word) };
+                try
+                {
+                    WithRender("longword", els, paths =>
+                    {
+                        // One line of text means one band of dark rows inside the box; a mid-word break would make two.
+                        System.Drawing.Point shift = DiagramRenderer.ContentShift(els);
+                        System.Drawing.Rectangle box = DiagramRenderer.CellRect(3, 2, 1);
+                        using (var bmp = new System.Drawing.Bitmap(paths[0]))
+                        {
+                            int bands = 0;
+                            bool inBand = false;
+                            for (int y = box.Top + 30 + shift.Y; y < box.Bottom - 30 + shift.Y; y++)
+                            {
+                                bool dark = false;
+                                for (int x = box.Left + 6 + shift.X; x < box.Right - 6 + shift.X && !dark; x++)
+                                    dark = bmp.GetPixel(x, y).R < 128;
+                                if (dark && !inBand) bands++;
+                                inBand = dark;
+                            }
+
+                            Check(bands == 1, "'" + word + "' was drawn in " + bands + " text lines instead of one");
+                        }
+
+                        Dictionary<DiagramElement, float> fonts = DiagramRenderer.PlanFonts("longword", els, "Segoe UI");
+                        Check(fonts[els[0]] >= DiagramRenderer.MinFontPx, "'" + word + "' got font size " + fonts[els[0]]);
+                    });
+                }
+                catch (DriverFailure ex)
+                {
+                    Check(ex.Message.IndexOf("too long", StringComparison.OrdinalIgnoreCase) >= 0, "'" + word + "' failed for another reason: " + ex.Message);
+                }
+            }
+        }
+
+        private static void Diagram_Text_IsGreyscale()
+        {
+            // ClearType would put coloured fringes on the edges of the letters; greyscale anti-aliasing never does.
+            var els = new List<DiagramElement>
+            {
+                Box(1, "a", 2, 1, 2, "Greyscale text"),
+                new DiagramElement { Step = 1, Kind = "chip", Id = "c", Col = 4, Row = 1, Span = 2, Text = "A chip" },
+            };
+            WithRender("grey", els, paths =>
+            {
+                System.Drawing.Point shift = DiagramRenderer.ContentShift(els);
+                using (var bmp = new System.Drawing.Bitmap(paths[0]))
+                    foreach (System.Drawing.Rectangle cell in new[] { DiagramRenderer.CellRect(2, 1, 2), DiagramRenderer.CellRect(4, 1, 2) })
+                    {
+                        int checkedPixels = 0;
+                        for (int y = cell.Top + 40 + shift.Y; y < cell.Bottom - 40 + shift.Y; y++)
+                            for (int x = cell.Left + 30 + shift.X; x < cell.Right - 30 + shift.X; x++)
+                            {
+                                System.Drawing.Color c = bmp.GetPixel(x, y);
+                                int spread = Math.Max(c.R, Math.Max(c.G, c.B)) - Math.Min(c.R, Math.Min(c.G, c.B));
+                                Check(spread <= 2, "coloured text pixel " + c + " at " + x + "," + y);
+                                checkedPixels++;
+                            }
+
+                        Check(checkedPixels > 1000, "scanned too few pixels");
+                    }
             });
         }
     }

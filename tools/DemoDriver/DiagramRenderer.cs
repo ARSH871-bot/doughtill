@@ -20,7 +20,8 @@ namespace DemoDriver
     ///    two lines per box (one per chip), centred with at least 24 px of padding, else the render fails;
     ///  - arrows are straight between edge midpoints when two shapes share a row or column, otherwise one right-angle
     ///    elbow (never diagonal), 12 px clear of each shape, one head size, and never across another shape;
-    ///  - the columns in use are centred on the canvas.
+    ///  - the columns and rows in use are centred on the canvas; all text is greyscale anti-aliased (no ClearType
+    ///    colour fringes to smear in the H.264 video).
     /// </summary>
     internal static class DiagramRenderer
     {
@@ -52,18 +53,22 @@ namespace DemoDriver
                 && col + span - 1 <= HiringStoryboard.GridColumns;
         }
 
-        /// <summary>Pixel rectangle of a cell: 80 px margin, 72 px gutters; <paramref name="span"/> columns wide.</summary>
+        /// <summary>Pixel rectangle of a cell: about 80 px margin, 72 px gutters, equal integer column widths and row heights; <paramref name="span"/> columns wide.</summary>
         public static Rectangle CellRect(int col, int row, int span)
         {
             if (!CellInGrid(col, row, span))
                 throw new DriverFailure("Cell " + col + "," + row + "," + span + " is outside the " + HiringStoryboard.GridColumns + " x " + HiringStoryboard.GridRows + " grid (columns and rows start at 1).");
 
-            double cw = (CanvasWidth - 2.0 * Margin - (HiringStoryboard.GridColumns - 1) * Gutter) / HiringStoryboard.GridColumns;
-            double ch = (CanvasHeight - 2.0 * Margin - (HiringStoryboard.GridRows - 1) * Gutter) / HiringStoryboard.GridRows;
-            int left = (int)Math.Round(Margin + (col - 1) * (cw + Gutter));
-            int right = (int)Math.Round(Margin + (col - 1 + span) * (cw + Gutter) - Gutter);
-            int top = (int)Math.Round(Margin + (row - 1) * (ch + Gutter));
-            int bottom = (int)Math.Round(Margin + row * (ch + Gutter) - Gutter);
+            // Every column is exactly the same integer width and every row the same integer height; the few pixels
+            // left over go into the outer margins, half on each side.
+            int cw = (CanvasWidth - 2 * Margin - (HiringStoryboard.GridColumns - 1) * Gutter) / HiringStoryboard.GridColumns;
+            int ch = (CanvasHeight - 2 * Margin - (HiringStoryboard.GridRows - 1) * Gutter) / HiringStoryboard.GridRows;
+            int marginX = (CanvasWidth - (HiringStoryboard.GridColumns * cw + (HiringStoryboard.GridColumns - 1) * Gutter)) / 2;
+            int marginY = (CanvasHeight - (HiringStoryboard.GridRows * ch + (HiringStoryboard.GridRows - 1) * Gutter)) / 2;
+            int left = marginX + (col - 1) * (cw + Gutter);
+            int right = left + span * cw + (span - 1) * Gutter;
+            int top = marginY + (row - 1) * (ch + Gutter);
+            int bottom = top + ch;
             return Rectangle.FromLTRB(left, top, right, bottom);
         }
 
@@ -76,23 +81,35 @@ namespace DemoDriver
             return new Rectangle(cell.X, cell.Y + (cell.Height - h) / 2, cell.Width, h);
         }
 
-        /// <summary>A heading across all six columns is already centred on the canvas, so it is never shifted.</summary>
+        /// <summary>A heading across all six columns is already centred on the canvas, so it is never shifted sideways.</summary>
         public static bool IsFullWidthHeading(DiagramElement e)
         {
             return e.Kind == "heading" && e.Span >= HiringStoryboard.GridColumns;
         }
 
         /// <summary>
-        /// Horizontal shift that centres the used columns (the bounding box of every box, chip and narrower heading) on
-        /// the canvas. A full-width heading is left out of that box and stays where it is.
+        /// The shift that centres the used columns and rows on the canvas: the bounding box of every box, chip and
+        /// heading cell, horizontally and vertically. A full-width heading is already centred horizontally, so it is
+        /// left out of the horizontal box and never shifted sideways (it moves vertically with the content block).
         /// </summary>
-        public static int ContentOffset(IEnumerable<DiagramElement> elements)
+        public static Point ContentShift(IEnumerable<DiagramElement> elements)
         {
-            List<DiagramElement> cells = elements.Where(e => e.Kind != "arrow" && !IsFullWidthHeading(e)).ToList();
-            if (cells.Count == 0) return 0;
-            int left = cells.Min(e => CellRect(e.Col, e.Row, e.Span).Left);
-            int right = cells.Max(e => CellRect(e.Col, e.Row, e.Span).Right);
-            return (CanvasWidth - (left + right)) / 2;
+            List<DiagramElement> all = elements.Where(e => e.Kind != "arrow").ToList();
+            if (all.Count == 0) return Point.Empty;
+            int top = all.Min(e => CellRect(e.Col, e.Row, e.Span).Top);
+            int bottom = all.Max(e => CellRect(e.Col, e.Row, e.Span).Bottom);
+            int dy = (CanvasHeight - (top + bottom)) / 2;
+
+            List<DiagramElement> body = all.Where(e => !IsFullWidthHeading(e)).ToList();
+            int dx = 0;
+            if (body.Count > 0)
+            {
+                int left = body.Min(e => CellRect(e.Col, e.Row, e.Span).Left);
+                int right = body.Max(e => CellRect(e.Col, e.Row, e.Span).Right);
+                dx = (CanvasWidth - (left + right)) / 2;
+            }
+
+            return new Point(dx, dy);
         }
 
         // ---------------------------------------------------------------- validation
@@ -166,7 +183,7 @@ namespace DemoDriver
             // Everything is planned before any file is written, so a failure never leaves a half-built diagram.
             Dictionary<DiagramElement, float> fonts = PlanFonts(name, elements, family);
             Dictionary<DiagramElement, List<Point>> arrows = PlanArrows(name, elements);
-            int dx = ContentOffset(elements);
+            Point shift = ContentShift(elements);
 
             string dir = Path.Combine(outDir, "diagrams");
             Directory.CreateDirectory(dir);
@@ -181,9 +198,9 @@ namespace DemoDriver
                     {
                         g.SmoothingMode = SmoothingMode.AntiAlias;
                         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+                        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                         g.Clear(brand);
-                        DrawStep(g, elements.Where(e => e.Step <= step).ToList(), fonts, arrows, family, band, dx);
+                        DrawStep(g, elements.Where(e => e.Step <= step).ToList(), fonts, arrows, family, band, shift);
                     }
 
                     bmp.Save(path, ImageFormat.Png);
@@ -196,17 +213,17 @@ namespace DemoDriver
         }
 
         private static void DrawStep(Graphics g, IList<DiagramElement> visible, Dictionary<DiagramElement, float> fonts,
-            Dictionary<DiagramElement, List<Point>> arrows, string family, Color band, int dx)
+            Dictionary<DiagramElement, List<Point>> arrows, string family, Color band, Point shift)
         {
             foreach (DiagramElement e in visible.Where(x => x.Kind == "heading"))
             {
                 g.ResetTransform();
-                if (!IsFullWidthHeading(e)) g.TranslateTransform(dx, 0);
+                g.TranslateTransform(IsFullWidthHeading(e) ? 0 : shift.X, shift.Y);
                 DrawText(g, e.Text, family, FontStyle.Bold, fonts[e], Brushes.White, Rectangle.Inflate(ShapeRect(e), -TextPadding, -TextPadding));
             }
 
             g.ResetTransform();
-            g.TranslateTransform(dx, 0);
+            g.TranslateTransform(shift.X, shift.Y);
             foreach (DiagramElement e in visible.Where(x => x.Kind == "box"))
             {
                 Rectangle r = ShapeRect(e);
@@ -433,7 +450,7 @@ namespace DemoDriver
             using (var bmp = new Bitmap(1, 1))
             using (Graphics g = Graphics.FromImage(bmp))
             {
-                g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                 foreach (string kind in new[] { "heading", "box", "chip" })
                 {
                     List<DiagramElement> group = elements.Where(e => e.Kind == kind).ToList();
@@ -471,15 +488,18 @@ namespace DemoDriver
 
         private static bool Fits(Graphics g, string text, Font font, Size area, int maxLines)
         {
-            using (StringFormat oneWord = new StringFormat(StringFormat.GenericTypographic) { FormatFlags = StringFormatFlags.NoWrap })
-            {
-                // a single word wider than the area would be broken mid-word, which is never acceptable
-                foreach (string word in text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
-                    if (g.MeasureString(word, font, 100000, oneWord).Width > area.Width) return false;
-            }
-
+            // Measured with the very format the text is drawn with. A word that does not fit on one line of the area
+            // would be broken mid-word, which is never acceptable: it counts as not fitting (so the size shrinks).
             using (StringFormat sf = TextFormat())
             {
+                foreach (string word in text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    int wordChars, wordLines;
+                    SizeF w = g.MeasureString(word, font, new SizeF(area.Width, 100000f), sf, out wordChars, out wordLines);
+                    if (wordLines > 1 || wordChars < word.Length) return false;
+                    if (g.MeasureString(word, font, 100000, sf).Width > area.Width) return false;
+                }
+
                 int chars, lines;
                 SizeF size = g.MeasureString(text, font, new SizeF(area.Width, 100000f), sf, out chars, out lines);
                 return lines <= maxLines && size.Height <= area.Height;
