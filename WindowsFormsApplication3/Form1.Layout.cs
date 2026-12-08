@@ -56,6 +56,27 @@ namespace WindowsFormsApplication3
             grpCrust.Margin     = new Padding(0, 0, 0, gap);
             grpToppings.Margin  = Padding.Empty;
 
+            // Tab order follows the screen: size, crust, toppings, then drinks and other items.
+            grpPizzaSize.TabIndex = 0;
+            grpCrust.TabIndex     = 1;
+            grpToppings.TabIndex  = 2;
+            grpDrinks.TabIndex    = 1;
+            grpSides.TabIndex     = 2;
+
+            // Each drink is tick box then its quantity, row by row (the designer ticked all
+            // boxes first and then all quantities).
+            var drinkRows = new (CheckBox Tick, TextBox Qty)[]
+            {
+                (cbCoke, txtQtyCoke), (cbDietCoke, txtQtyDietCoke), (cbIcedTea, txtQtyIcedTea),
+                (cbGingerAle, txtQtyGingerAle), (cbSprite, txtQtySprite), (cbRootBeer, txtQtyRootBeer),
+                (cbWater, txtQtyWater),
+            };
+            for (int i = 0; i < drinkRows.Length; i++)
+            {
+                drinkRows[i].Tick.TabIndex = i * 2;
+                drinkRows[i].Qty.TabIndex  = i * 2 + 1;
+            }
+
             var pizzaColumn = new FlowLayoutPanel
             {
                 Name          = "flpPizzaColumn",
@@ -247,6 +268,14 @@ namespace WindowsFormsApplication3
                 Margin       = Padding.Empty,
             };
 
+            // Same face as the other payment-card controls (they set it in the designer; the
+            // new ones would otherwise inherit the larger tab font).
+            Font cardFont = label16.Font;
+            caption.Font        = cardFont;
+            txtPromoCode.Font   = cardFont;
+            btnApplyPromo.Font  = cardFont;
+            lblPromoStatus.Font = cardFont;
+
             // Anchored left only, each one is centred vertically on its line.
             caption.Anchor       = AnchorStyles.Left;
             txtPromoCode.Anchor  = AnchorStyles.Left;
@@ -260,7 +289,10 @@ namespace WindowsFormsApplication3
 
             promo.Controls.AddRange(new Control[] { caption, txtPromoCode, btnApplyPromo, lblPromoStatus });
             promo.SetFlowBreak(btnApplyPromo, true);
-            grpPayment.Controls.Add(promo);   // added last, so it follows the payment fields in tab order
+            for (int i = 0; i < promo.Controls.Count; i++)
+                promo.Controls[i].TabIndex = i;
+            promo.TabIndex = txtChange.TabIndex + 1;   // after the payment fields, as drawn
+            grpPayment.Controls.Add(promo);
 
             // The code box lines up with the fields above it. The caption is measured after
             // joining the card, because it takes the card's font.
@@ -343,8 +375,10 @@ namespace WindowsFormsApplication3
                 TabIndex     = tabIndex,
             };
 
-            foreach (Control button in buttons)
+            for (int i = 0; i < buttons.Length; i++)
             {
+                Control button = buttons[i];
+                button.TabIndex = i;   // left to right, as drawn
                 button.AutoSize = true;
                 if (button is Button b)
                     b.AutoSizeMode = AutoSizeMode.GrowAndShrink;
@@ -399,29 +433,49 @@ namespace WindowsFormsApplication3
 
             var btnHistory = CreateToolbarButton("Order History", charcoal);
             _toolTip.SetToolTip(btnHistory, "View all past orders (Alt+H)");
-            btnHistory.Click += (s, ev) =>
+            btnHistory.Click += (s, ev) => RunToolbarAction(btnHistory, () =>
             {
                 using (var f = new OrderHistoryForm(_repo, _settings))
                     f.ShowDialog(this);
-            };
+            });
 
             var btnSalesReport = CreateToolbarButton("Sales Report", charcoal);
             _toolTip.SetToolTip(btnSalesReport, "View period sales report (Alt+R)");
-            btnSalesReport.Click += (s, ev) => OpenSalesReportForm();
+            btnSalesReport.Click += (s, ev) => RunToolbarAction(btnSalesReport, OpenSalesReportForm);
 
             var btnEod = CreateToolbarButton("End of Day", Color.FromArgb(30, 80, 30));
             _toolTip.SetToolTip(btnEod, "Z-Report: today's shift summary (Alt+E)");
-            btnEod.Click += (s, ev) => OpenEndOfDayForm();
+            btnEod.Click += (s, ev) => RunToolbarAction(btnEod, OpenEndOfDayForm);
 
             var btnSettings = CreateToolbarButton("⚙ Settings", charcoal);
             _toolTip.SetToolTip(btnSettings, "Edit prices and delivery settings (Alt+W)");
-            btnSettings.Click += (s, ev) => OpenSettingsForm();
+            btnSettings.Click += (s, ev) => RunToolbarAction(btnSettings, OpenSettingsForm);
 
             var btnAbout = CreateToolbarButton("About", charcoal);
-            btnAbout.Click += (s, ev) => ShowAboutDialog();
+            btnAbout.Click += (s, ev) => RunToolbarAction(btnAbout, ShowAboutDialog);
 
             toolbar.Controls.AddRange(new Control[] { btnHistory, btnSalesReport, btnEod, btnSettings, btnAbout });
             return toolbar;
+        }
+
+        /// <summary>
+        /// Runs a toolbar action, then takes focus off the toolbar button. Otherwise it keeps
+        /// focus after its dialog closes and Enter would reopen that dialog instead of acting
+        /// on the current tab (through the tab's AcceptButton).
+        /// </summary>
+        private void RunToolbarAction(Button source, Action action)
+        {
+            action();
+            if (!IsDisposed && ActiveControl == source)
+                FocusCurrentTab();
+        }
+
+        /// <summary>Focuses the first control of the selected tab.</summary>
+        internal void FocusCurrentTab()
+        {
+            var page = tabControl1.SelectedTab;
+            if (page == null || !page.SelectNextControl(null, true, true, true, false))
+                tabControl1.Focus();
         }
 
         private Button CreateToolbarButton(string text, Color backColor)

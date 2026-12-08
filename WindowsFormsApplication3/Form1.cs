@@ -268,7 +268,14 @@ namespace WindowsFormsApplication3
             AddPromoPanel(lblPromo);
 
             // ── Status bar ─────────────────────────────────────────────────────
-            var statusStrip = new StatusStrip { SizingGrip = false };
+            // A light strip: it would otherwise inherit the window's orange and the dark status text
+            // (green total, red backup warning) would be hard to read.
+            var statusStrip = new StatusStrip
+            {
+                SizingGrip = false,
+                BackColor  = SystemColors.Control,
+                ForeColor  = SystemColors.ControlText,
+            };
             _statusLabel = new ToolStripStatusLabel
             {
                 Text      = "Cart is empty",
@@ -934,6 +941,20 @@ namespace WindowsFormsApplication3
         {
             if (_liveTotalLabel == null) return;
 
+            var live = ComputeLiveTotal();
+            _liveTotalLabel.Text      = $"Live total (incl. GST):  {live.Total:C2}";
+            // Dark colours on the light status strip; a zero total is dimmed but still readable.
+            _liveTotalLabel.ForeColor = live.Total > 0 ? Color.DarkGreen : Color.FromArgb(70, 70, 70);
+
+            // With an empty cart the status text quotes the pending selection (display only).
+            if (_cartState.Lines.Count == 0)
+                UpdateStatusBar();
+        }
+
+        // What the live total shows: the cart plus whatever Confirm would add now.
+        // PizzaOnly is true when the pending amount is just the on-screen pizza.
+        private (decimal Total, bool PizzaOnly) ComputeLiveTotal()
+        {
             // Live total = what is already in the cart + what Confirm would add now.
             decimal stagedSubtotal = 0m;
             foreach (var line in _cartState.Lines)
@@ -985,8 +1006,8 @@ namespace WindowsFormsApplication3
             };
 
             var result = _liveTotalService.Calculate(inputs);
-            _liveTotalLabel.Text      = $"Live total (incl. GST):  {result.Total:C2}";
-            _liveTotalLabel.ForeColor = result.Total > 0 ? Color.DarkGreen : Color.Gray;
+            bool pizzaOnly = currentPizzaSubtotal > 0m && drinks.Count == 0 && sideCount == 0;
+            return (result.Total, pizzaOnly);
         }
 
         private static LiveDrinkInput BuildDrinkInput(CheckBox cb, TextBox tb, decimal unitPrice)
@@ -1010,7 +1031,10 @@ namespace WindowsFormsApplication3
             int count = lines.Count;
             if (count == 0)
             {
-                _statusLabel.Text = "Cart is empty";
+                var pending = ComputeLiveTotal();
+                _statusLabel.Text = pending.Total > 0m
+                    ? $"Cart is empty - {(pending.PizzaOnly ? "current pizza" : "current selection")} {pending.Total:C2}"
+                    : "Cart is empty";
                 return;
             }
             var totals = _cartState.GetTotals();
