@@ -84,16 +84,67 @@ function Write-TextFile([string]$path, [string]$text) {
 
 function Invoke-Native([string]$file, [string]$arguments, [string]$logPath, [string]$workDir) {
     # Runs a native program, stdout+stderr go to $logPath, returns the exit code.
+    # Waits for THIS process only (WaitForExit), never for descendants: Start-Process -Wait on PS 5.1 also waits
+    # for every child, and "dotnet build" leaves MSBuild nodes and the compiler server alive for minutes.
     $errPath = $logPath + '.err'
-    $p = Start-Process -FilePath $file -ArgumentList $arguments -WorkingDirectory $workDir -NoNewWindow -Wait -PassThru `
+    $p = Start-Process -FilePath $file -ArgumentList $arguments -WorkingDirectory $workDir -NoNewWindow -PassThru `
         -RedirectStandardOutput $logPath -RedirectStandardError $errPath
-    if (Test-Path $errPath) {
-        [System.IO.File]::AppendAllText($logPath, [System.IO.File]::ReadAllText($errPath))
-        Remove-Item $errPath -Force
+    $null = $p.Handle          # keep the handle so ExitCode is available after the exit
+    $p.WaitForExit()
+    $code = $p.ExitCode
+    # Leftover node processes may still hold the files open: read with sharing, and keep the .err file if it cannot be removed.
+    try {
+        if (Test-Path $errPath) {
+            $fs = New-Object System.IO.FileStream($errPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, ([System.IO.FileShare]'ReadWrite, Delete'))
+            $reader = New-Object System.IO.StreamReader($fs)
+            $errText = $reader.ReadToEnd()
+            $reader.Dispose()
+            [System.IO.File]::AppendAllText($logPath, $errText)
+            Remove-Item $errPath -Force -ErrorAction SilentlyContinue
+        }
     }
-    return $p.ExitCode
+    catch { }
+    return $code
 }
 
+function Invoke-NativeLive([string]$file, [string[]]$arguments) {
+    # Runs a native program with its output on the console; returns the exit code. Success is decided only by the exit
+    # code: in a host that captures stderr PS 5.1 turns every stderr line into an ErrorRecord, which must never become a
+    # terminating error under $ErrorActionPreference = 'Stop'.
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $file @arguments | Out-Host
+        return $LASTEXITCODE
+    }
+    finally { $ErrorActionPreference = $saved }
+}
+
+function Invoke-DriverWithGuard([string]$file, [string[]]$arguments) {
+    # Real-database guard around the driver: snapshot before, run, and the after-check always runs (finally),
+    # whatever the driver does. A change aborts with exit 3 and a loud banner. Returns the driver exit code.
+    $before = Get-RealDbSnapshot
+    Write-Host ('  real DB before: ' + $before)
+    $driverExit = -1
+    try {
+        $driverExit = Invoke-NativeLive $file $arguments
+    }
+    finally {
+        $after = Get-RealDbSnapshot
+        Write-Host ('  real DB after:  ' + $after)
+        if ($after -ne $before) {
+            Write-Host ''
+            Write-Host '#############################################################'
+            Write-Host '# ABORT: THE REAL SHOP DATABASE CHANGED DURING THE DEMO RUN #'
+            Write-Host '#############################################################'
+            Write-Host ('before: ' + $before)
+            Write-Host ('after:  ' + $after)
+            Write-Host 'Nothing was composed. Check the PizzaExpress folder under %APPDATA% before anything else.'
+            exit 3
+        }
+    }
+    return $driverExit
+}
 function Show-LogTail([string]$path, [int]$count) {
     if (Test-Path $path) { Get-Content $path -Tail $count | ForEach-Object { Write-Host ('  | ' + $_) } }
 }
@@ -488,7 +539,10 @@ function Get-Verdict([string]$runDir, [string]$ffprobe, $compose) {
         elseif (@($log | Where-Object { $_ -match 'REAL DB unchanged' }).Count -eq 0) { $reasons += 'the real-DB guard did not report (no "REAL DB unchanged" line)' }
     }
 
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     $durText = (& $ffprobe -v error -show_entries format=duration -of csv=p=0 $compose.SilentPath | Select-Object -First 1)
+    $ErrorActionPreference = $saved
     $duration = [double]::Parse(([string]$durText).Trim(), $inv)
     if ($duration -lt $GoodMinSeconds -or $duration -gt $GoodMaxSeconds) {
         $reasons += ('final duration ' + (Format-Clock $duration) + ' (' + (Format-Num $duration) + ' s) is outside 5:00-7:45')
@@ -548,9 +602,6 @@ try {
     $driver = Join-Path $RepoRoot 'tools\DemoDriver\bin\Release\net48\DemoDriver.exe'
     if (-not (Test-Path $driver)) { throw "DemoDriver.exe not found: $driver" }
 
-    $dbBefore = Get-RealDbSnapshot
-    Write-Host ('  real DB before: ' + $dbBefore)
-
     $drvArgs = @('--mode', 'all', '--out', $runDir)
     if ($DryRun) { $drvArgs += '--dry-run' }
     else {
@@ -562,21 +613,8 @@ try {
     Write-Host ''
     Write-Host '*** DemoDriver takes over the mouse and keyboard for about 9 minutes. Hands off until it finishes. ***'
     Write-Host ''
-    & $driver @drvArgs
-    $driverExit = $LASTEXITCODE
+    $driverExit = Invoke-DriverWithGuard $driver $drvArgs
 
-    $dbAfter = Get-RealDbSnapshot
-    Write-Host ('  real DB after:  ' + $dbAfter)
-    if ($dbAfter -ne $dbBefore) {
-        Write-Host ''
-        Write-Host '#############################################################'
-        Write-Host '# ABORT: THE REAL SHOP DATABASE CHANGED DURING THE DEMO RUN #'
-        Write-Host '#############################################################'
-        Write-Host ('before: ' + $dbBefore)
-        Write-Host ('after:  ' + $dbAfter)
-        Write-Host 'Nothing was composed. Check the PizzaExpress folder under %APPDATA% before anything else.'
-        exit 3
-    }
     if ($driverExit -ne 0) { throw "DemoDriver exited with code $driverExit; see $(Join-Path $runDir 'driver.log'). Nothing was composed." }
 
     if ($DryRun) {
