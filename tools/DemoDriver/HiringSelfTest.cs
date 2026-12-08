@@ -66,6 +66,8 @@ namespace DemoDriver
             add("Diagram_Arrow_ElbowIsRightAngle", Diagram_Arrow_ElbowIsRightAngle);
             add("Diagram_Arrow_CrossingBox_Fails", Diagram_Arrow_CrossingBox_Fails);
             add("Diagram_Arrow_NoRoom_Fails", Diagram_Arrow_NoRoom_Fails);
+            add("Diagram_AdjacentStack_FourBoxesWithArrows_Renders", Diagram_AdjacentStack_FourBoxesWithArrows_Renders);
+            add("Diagram_Arrow_DifferentWidths_StaysOnBoth", Diagram_Arrow_DifferentWidths_StaysOnBoth);
             add("Diagram_ThreeLines_Fails", Diagram_ThreeLines_Fails);
             add("Diagram_ContentCentred", Diagram_ContentCentred);
             return cases;
@@ -299,8 +301,8 @@ namespace DemoDriver
             System.Drawing.Rectangle last = DiagramRenderer.CellRect(6, 4, 1);
             Check(last.Right == 1840 && last.Bottom == 880, "cell 6,4 ends at " + last.Right + "," + last.Bottom + ", expected 1840,880");
             System.Drawing.Rectangle second = DiagramRenderer.CellRect(2, 2, 1);
-            Check(second.X - first.Right == 24, "column gutter is " + (second.X - first.Right) + ", expected 24");
-            Check(second.Y - first.Bottom == 24, "row gutter is " + (second.Y - first.Bottom) + ", expected 24");
+            Check(second.X - first.Right == 72, "column gutter is " + (second.X - first.Right) + ", expected 72");
+            Check(second.Y - first.Bottom == 72, "row gutter is " + (second.Y - first.Bottom) + ", expected 72");
         }
 
         private static void Diagram_StepsAccumulate()
@@ -392,7 +394,7 @@ namespace DemoDriver
             Check(ra.Height == rb.Height && rb.Height == rc.Height, "same-row boxes are " + ra.Height + ", " + rb.Height + ", " + rc.Height + " high");
             System.Drawing.Rectangle rd = DiagramRenderer.ShapeRect(below);
             Check(rd.X == ra.X && rd.Width == ra.Width, "same-column boxes differ: " + ra + " and " + rd);
-            Check(Math.Abs(rb.X - ra.Right - (2 * 24 + ra.Width)) <= 1, "column gap between a and b is " + (rb.X - ra.Right) + ", expected an empty column plus two gutters");
+            Check(Math.Abs(rb.X - ra.Right - (2 * DiagramRenderer.Gutter + ra.Width)) <= 1, "column gap between a and b is " + (rb.X - ra.Right) + ", expected an empty column plus two gutters");
         }
 
         private static void Diagram_FontUniformPerKind()
@@ -400,7 +402,7 @@ namespace DemoDriver
             var els = new List<DiagramElement>
             {
                 Box(1, "short", 1, 2, 1, "Short"),
-                Box(1, "long", 3, 2, 1, "A box with a good deal more words in it"),
+                Box(1, "long", 3, 2, 1, "A box with more words in it"),
                 Box(1, "other", 5, 2, 1, "Other"),
                 new DiagramElement { Step = 1, Kind = "chip", Id = "c1", Col = 1, Row = 4, Span = 1, Text = "One" },
                 new DiagramElement { Step = 1, Kind = "chip", Id = "c2", Col = 3, Row = 4, Span = 1, Text = "A longer label" },
@@ -456,11 +458,55 @@ namespace DemoDriver
 
         private static void Diagram_Arrow_NoRoom_Fails()
         {
-            // neighbouring cells are only a 24 px gutter apart: not enough for two 12 px gaps and a visible arrow
-            var els = new List<DiagramElement> { Box(1, "a", 1, 2, 2, "A"), Box(1, "b", 1, 3, 2, "B"), Arrow(1, "a", "b") };
-            ExpectFailure(() => WithRender("room", els, p => { }), "no room");
-            var side = new List<DiagramElement> { Box(1, "a", 1, 2, 1, "A"), Box(1, "b", 2, 2, 1, "B"), Arrow(1, "a", "b") };
-            ExpectFailure(() => WithRender("room", side, p => { }), "no room");
+            // two 12 px gaps plus a head and a shaft need 72 px; shapes 60 px apart leave no visible arrow
+            var obstacles = new List<System.Drawing.Rectangle>();
+            var a = new System.Drawing.Rectangle(100, 100, 200, 100);
+            var below = new System.Drawing.Rectangle(100, 260, 200, 100);
+            var beside = new System.Drawing.Rectangle(360, 100, 200, 100);
+            ExpectFailure(() => DiagramRenderer.PlanArrow("tight", a, below, obstacles), "no room");
+            ExpectFailure(() => DiagramRenderer.PlanArrow("tight", a, beside, obstacles), "no room");
+            // neighbouring cells (72 px apart) are enough: a 48 px arrow
+            System.Drawing.Rectangle c1 = DiagramRenderer.CellRect(2, 1, 1), c2 = DiagramRenderer.CellRect(2, 2, 1);
+            List<System.Drawing.Point> ok = DiagramRenderer.PlanArrow("adjacent", c1, c2, obstacles);
+            Check(ok[1].Y - ok[0].Y == 48, "adjacent-cell arrow is " + (ok[1].Y - ok[0].Y) + " px long, expected 48");
+        }
+
+        private static void Diagram_AdjacentStack_FourBoxesWithArrows_Renders()
+        {
+            var els = new List<DiagramElement>
+            {
+                Box(1, "l1", 2, 1, 4, "Screens"), Box(1, "l2", 2, 2, 4, "Rules"), Box(1, "l3", 2, 3, 4, "Storage"), Box(1, "l4", 2, 4, 4, "Files"),
+                Arrow(1, "l1", "l2"), Arrow(1, "l2", "l3"), Arrow(1, "l3", "l4"),
+            };
+            WithRender("stack4", els, paths =>
+            {
+                Check(paths.Count == 1, "expected 1 PNG, got " + paths.Count);
+                int dx = DiagramRenderer.ContentOffset(els);
+                using (var bmp = new System.Drawing.Bitmap(paths[0]))
+                    for (int row = 1; row <= 3; row++)
+                    {
+                        System.Drawing.Rectangle upper = DiagramRenderer.CellRect(2, row, 4), lower = DiagramRenderer.CellRect(2, row + 1, 4);
+                        int x = upper.X + upper.Width / 2 + dx, y = (upper.Bottom + lower.Top) / 2;
+                        System.Drawing.Color c = bmp.GetPixel(x, y);
+                        Check(c.ToArgb() == System.Drawing.Color.White.ToArgb(), "no white arrow between layer " + row + " and " + (row + 1) + " (pixel " + x + "," + y + " is " + c + ")");
+                    }
+            });
+        }
+
+        private static void Diagram_Arrow_DifferentWidths_StaysOnBoth()
+        {
+            // a wide box over a narrow one that is not centred under it: the arrow runs through the shared columns
+            System.Drawing.Rectangle wide = DiagramRenderer.CellRect(1, 1, 4), narrow = DiagramRenderer.CellRect(3, 2, 2);
+            List<System.Drawing.Point> p = DiagramRenderer.PlanArrow("widths", wide, narrow, new List<System.Drawing.Rectangle>());
+            int lo = Math.Max(wide.Left, narrow.Left), hi = Math.Min(wide.Right, narrow.Right);
+            Check(p[0].X == p[1].X, "the arrow is not vertical: " + p[0] + " " + p[1]);
+            Check(Math.Abs(p[0].X - (lo + hi) / 2) <= 1, "the arrow is at x " + p[0].X + ", expected the middle of the shared columns " + (lo + hi) / 2);
+            Check(p[0].X > wide.Left && p[0].X < wide.Right && p[0].X > narrow.Left && p[0].X < narrow.Right, "the arrow is off one of the boxes");
+            // both centred on the same line: the common centre
+            System.Drawing.Rectangle a = DiagramRenderer.CellRect(2, 1, 4), b = DiagramRenderer.CellRect(3, 2, 2);
+            List<System.Drawing.Point> q = DiagramRenderer.PlanArrow("centred", a, b, new List<System.Drawing.Rectangle>());
+            int common = a.X + a.Width / 2;
+            Check(Math.Abs(q[0].X - common) <= 1, "centred boxes: arrow at x " + q[0].X + ", expected the common centre " + common);
         }
 
         private static void Diagram_ThreeLines_Fails()

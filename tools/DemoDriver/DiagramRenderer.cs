@@ -15,7 +15,7 @@ namespace DemoDriver
     ///
     /// Tidiness is enforced here, not left to the author of a diagram:
     ///  - every shape is a grid cell (<see cref="CellRect"/>), so shapes in a row share top and height and shapes in a
-    ///    column share left and width, with equal 24 px gutters;
+    ///    column share left and width, with equal 72 px gutters;
     ///  - one font size per kind (box, chip, heading) per diagram: 40 px, shrunk together to a 22 px floor, at most
     ///    two lines per box (one per chip), centred with at least 24 px of padding, else the render fails;
     ///  - arrows are straight between edge midpoints when two shapes share a row or column, otherwise one right-angle
@@ -27,7 +27,7 @@ namespace DemoDriver
         public const int CanvasWidth = 1920;
         public const int CanvasHeight = 960;
         public const int Margin = 80;
-        public const int Gutter = 24;
+        public const int Gutter = 72;
         public const float StartFontPx = 40f;
         public const float MinFontPx = 22f;
         public const int MaxBoxLines = 2;
@@ -52,7 +52,7 @@ namespace DemoDriver
                 && col + span - 1 <= HiringStoryboard.GridColumns;
         }
 
-        /// <summary>Pixel rectangle of a cell: 80 px margin, 24 px gutters; <paramref name="span"/> columns wide.</summary>
+        /// <summary>Pixel rectangle of a cell: 80 px margin, 72 px gutters; <paramref name="span"/> columns wide.</summary>
         public static Rectangle CellRect(int col, int row, int span)
         {
             if (!CellInGrid(col, row, span))
@@ -275,7 +275,7 @@ namespace DemoDriver
         /// (the last point is where the head's tip lands, 12 px short of the target edge).
         /// Shapes that share columns or rows: a straight line between the middles of the facing edges. Otherwise one
         /// right-angle elbow, leaving along one axis and arriving along the other. Fails when the shapes are too close for
-        /// a visible arrow (neighbouring cells are only 24 px apart: leave an empty column or row between them) or when
+        /// a visible arrow (neighbouring cells are 72 px apart, exactly enough for a 48 px arrow) or when
         /// every route would cross a shape.
         /// </summary>
         public static List<Point> PlanArrow(string label, Rectangle from, Rectangle to, IList<Rectangle> obstacles)
