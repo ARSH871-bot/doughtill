@@ -148,7 +148,17 @@ namespace DemoDriver
 
         public void MoveTo(Point target, string what)
         {
-            _guard.Check("move to " + what);
+            MoveTo(target, what, false);
+        }
+
+        /// <param name="dragging">
+        /// During a window-corner drag Windows runs its own size loop and the foreground window is no longer reported as
+        /// the app's; only the cursor is guarded then (the button is held, nobody else can click).
+        /// </param>
+        private void MoveTo(Point target, string what, bool dragging)
+        {
+            if (dragging) _guard.CheckCursor("move to " + what);
+            else _guard.Check("move to " + what);
             RaiseActed();
 
             Point start = Native.CursorPosition();
@@ -231,7 +241,7 @@ namespace DemoDriver
             _guard.LastDriverPosition = Native.CursorPosition();
             try
             {
-                MoveTo(to, what + " (drag)");
+                MoveTo(to, what + " (drag)", true);
             }
             finally
             {

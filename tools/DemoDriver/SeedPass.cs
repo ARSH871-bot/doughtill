@@ -102,7 +102,7 @@ namespace DemoDriver
 
             _ui.ClickButton(win, "Save Changes");
             _ui.DismissMessageBox("Saved", "OK");
-            if (!_ui.WindowGone("Pizza Express - Settings", 8)) throw new DriverFailure("The Settings window did not close after Save.");
+            if (!_ui.WindowGone("Pizza Express - Settings", _pacing.WindowWaitSeconds)) throw new DriverFailure("The Settings window did not close after Save.");
             _log.Info("settings saved");
             Thread.Sleep((int)(_pacing.PostActionSettleSeconds * 1000));
         }
@@ -193,7 +193,7 @@ namespace DemoDriver
                 _ui.ClickButton(receipt, "Skip");
                 _ui.DismissMessageBox("Order Complete", "Yes");
             }
-            _ui.WaitUntil(() => { AutomationElement b = _ui.TryFindId(_main, "btnConfirmOrder"); return b != null && !Ui.IsOffscreen(b); }, 10, "a fresh Order tab");
+            _ui.WaitUntil(() => { AutomationElement b = _ui.TryFindId(_main, "btnConfirmOrder"); return b != null && !Ui.IsOffscreen(b); }, _pacing.LongWaitSeconds, "a fresh Order tab");
             _log.Info("seed order " + o.Number + " placed in " + sw.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s");
         }
 
@@ -231,7 +231,7 @@ namespace DemoDriver
             _ui.SetText(_main, "txtPromoCode", code);
             _ui.ClickId(_main, "btnApplyPromo");
             AutomationElement status = _ui.FindId(_main, "lblPromoStatus", _ui.DefaultTimeout);
-            _ui.WaitUntil(() => Ui.Collapse(Ui.TextOf(status)).Length > 0, 5, "the promo status text");
+            _ui.WaitUntil(() => Ui.Collapse(Ui.TextOf(status)).Length > 0, _pacing.DialogWaitSeconds, "the promo status text");
             _log.Info("promo status: " + Ui.Collapse(Ui.TextOf(status)));
         }
 
@@ -254,7 +254,7 @@ namespace DemoDriver
             {
                 string expectedChange = "$" + (o.AmountPaid - o.ExpectedTotal.Value).ToString("0.00", CultureInfo.InvariantCulture);
                 AutomationElement change = _ui.FindId(_main, "txtChange", _ui.DefaultTimeout);
-                _ui.WaitUntil(() => Ui.Collapse(Ui.TextOf(change)).Length > 0, 5, "the change amount");
+                _ui.WaitUntil(() => Ui.Collapse(Ui.TextOf(change)).Length > 0, _pacing.DialogWaitSeconds, "the change amount");
                 _log.Assert("seed" + o.Number + ".change", expectedChange, Ui.Collapse(Ui.TextOf(change)));
             }
         }

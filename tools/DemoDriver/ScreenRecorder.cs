@@ -100,10 +100,10 @@ namespace DemoDriver
             _proc.BeginOutputReadLine();
             _proc.BeginErrorReadLine();
 
-            if (!_gotTime.WaitOne(TimeSpan.FromSeconds(15)))
+            if (!_gotTime.WaitOne(TimeSpan.FromSeconds(_pacing.RecorderStartSeconds)))
             {
                 SafeStop();
-                throw new DriverFailure("ffmpeg produced no progress report within 15 s (see " + Path.GetFileName(_logPath) + ").");
+                throw new DriverFailure("ffmpeg produced no progress report within " + _pacing.RecorderStartSeconds + " s (see " + Path.GetFileName(_logPath) + ").");
             }
             _log.Info("recorder: capturing; recording start " + _startUtc.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) + " UTC");
         }
@@ -161,8 +161,8 @@ namespace DemoDriver
                     _proc.StandardInput.Flush();
                     _proc.StandardInput.Close();
                     // Never kill ffmpeg: that would leave a truncated file. A long wait is acceptable for the final mux.
-                    if (!_proc.WaitForExit((int)(_pacing.ProcessExitSeconds * 4 * 1000)))
-                        _log.Error("recorder: ffmpeg did not exit within " + (_pacing.ProcessExitSeconds * 4) + " s after q; it is left running.");
+                    if (!_proc.WaitForExit((int)(_pacing.RecorderStopSeconds * 1000)))
+                        _log.Error("recorder: ffmpeg did not exit within " + _pacing.RecorderStopSeconds + " s after q; it is left running.");
                     else
                         _log.Info("recorder: ffmpeg exited with code " + _proc.ExitCode);
                 }

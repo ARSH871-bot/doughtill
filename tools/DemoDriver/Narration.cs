@@ -67,6 +67,9 @@ namespace DemoDriver
         private readonly bool _playAudio;
         private readonly DriverLog _log;
 
+        /// <summary>Preferred voice when --voice is not given; falls back to the system default when it is not installed.</summary>
+        public const string DefaultVoice = "Microsoft Zira Desktop";
+
         public string VoiceName { get; private set; }
 
         public SpeechVoice(IEnumerable<NarrationLine> lines, string voiceName, int rate, string outDir, bool playAudio, DriverLog log)
@@ -88,6 +91,7 @@ namespace DemoDriver
                         if (!string.IsNullOrEmpty(voiceName))
                         {
                             try { synth.SelectVoice(voiceName); }
+                            catch (Exception) when (voiceName == DefaultVoice) { /* not installed: keep the system default voice */ }
                             catch (Exception) { throw new UsageException("The voice '" + voiceName + "' is not installed. Installed: " + string.Join(", ", synth.GetInstalledVoices().Select(v => v.VoiceInfo.Name))); }
                         }
                         chosen = synth.Voice.Name;

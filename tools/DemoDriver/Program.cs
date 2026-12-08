@@ -221,7 +221,7 @@ namespace DemoDriver
             }
             else
             {
-                _speech = new SpeechVoice(storyboard.Narration, _opts.Voice, pacing.TtsRate, _opts.OutDir, _opts.PlayAudio, _log);
+                _speech = new SpeechVoice(storyboard.Narration, string.IsNullOrEmpty(_opts.Voice) ? SpeechVoice.DefaultVoice : _opts.Voice, pacing.TtsRate, _opts.OutDir, _opts.PlayAudio, _log);
                 voice = _speech;
             }
 
@@ -239,6 +239,7 @@ namespace DemoDriver
             }
             else
             {
+                _timeline.SetRecordingStart(DateTime.UtcNow); // no capture: time zero is the start of the recorded pass
                 _log.Info("recorder: no --record path, nothing is captured (timeline starts with the pass)");
             }
 

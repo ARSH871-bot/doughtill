@@ -27,7 +27,7 @@ namespace DemoDriver
                 }
                 Hold(); // the viewer can read the box
                 _ui.ClickButton(w, button);
-                if (!_ui.WindowGone(title, 5)) throw new DriverFailure("Message box '" + title + "' did not close after clicking '" + button + "'.");
+                if (!_ui.WindowGone(title, _pacing.DialogWaitSeconds)) throw new DriverFailure("Message box '" + title + "' did not close after clicking '" + button + "'.");
             }
         }
 
@@ -49,7 +49,7 @@ namespace DemoDriver
         {
             AutomationElement preview = _ui.Window("Print Preview", _ui.DefaultTimeout);
             _ui.ClickTitleButton(preview, "Close");
-            if (!_ui.WindowGone("Print Preview", 8)) throw new DriverFailure("The print preview did not close.");
+            if (!_ui.WindowGone("Print Preview", _pacing.WindowWaitSeconds)) throw new DriverFailure("The print preview did not close.");
         }
 
         /// <summary>Answers the "Order Complete" box (Yes places another order) and ends the dialog scope of the submit.</summary>
@@ -140,7 +140,7 @@ namespace DemoDriver
                     DumpIfAsked(dlg, "notes");
                     AutomationElement chip = _ui.FindName(dlg, "Well done", ControlType.CheckBox, _ui.DefaultTimeout);
                     _ui.Click(chip, "note chip Well done");
-                    _ui.WaitUntil(() => Ui.IsToggledOn(chip), 3, "the 'Well done' chip to be ticked");
+                    _ui.WaitUntil(() => Ui.IsToggledOn(chip), _pacing.ShortWaitSeconds, "the 'Well done' chip to be ticked");
                     // The free-text box is multi-line, which UI Automation reports as a document.
                     AutomationElement edit = _ui.WaitFor(() => dlg.FindFirst(TreeScope.Descendants, new OrCondition(
                         new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document),
@@ -149,7 +149,7 @@ namespace DemoDriver
                     _input.TypeText(V("3.15"), "note free text");
                     Hold();
                     _ui.ClickButton(dlg, "OK");
-                    if (!_ui.WindowGone("Notes - ", 5)) throw new DriverFailure("The notes dialog did not close.");
+                    if (!_ui.WindowGone("Notes - ", _pacing.DialogWaitSeconds)) throw new DriverFailure("The notes dialog did not close.");
                 }
                 Eq("scene3.noteRow", NoteRowText);
                 EqId("scene3.dupTotal", "txtTotalDue");
@@ -172,7 +172,7 @@ namespace DemoDriver
                 Eq("scene3.editPizzaLabel", () => EditPizzaLabel(dlg));
                 Hold();
                 _ui.ClickButton(dlg, "Save");
-                if (!_ui.WindowGone("Edit pizza - ", 5)) throw new DriverFailure("The edit pizza dialog did not close.");
+                if (!_ui.WindowGone("Edit pizza - ", _pacing.DialogWaitSeconds)) throw new DriverFailure("The edit pizza dialog did not close.");
                 _dialogScope.Dispose();
                 _dialogScope = null;
                 EqTotals("scene3.finalSubtotal", "scene3.finalGst", "scene3.finalTotal");
@@ -188,7 +188,7 @@ namespace DemoDriver
                     Eq("scene3.clearPrompt", () => _ui.MessageText(box), TextMatch.Contains);
                     Hold();
                     _ui.ClickButton(box, "No");
-                    if (!_ui.WindowGone("Clear Order", 5)) throw new DriverFailure("The Clear Order box did not close.");
+                    if (!_ui.WindowGone("Clear Order", _pacing.DialogWaitSeconds)) throw new DriverFailure("The Clear Order box did not close.");
                 }
                 EqId("scene3.finalTotal", "txtTotalDue");
                 _ui.ClickId(_main, "btnCheckOut");
@@ -229,13 +229,14 @@ namespace DemoDriver
                 TypeInto("txtLastName", V("4.3"));
                 TypeInto("txtAddress", V("4.4"));
                 TypeInto("txtCity", V("4.5"));
-                _ui.SelectCombo(_main, "cboRegion", V("4.6"));
-                TypeInto("txtPostalCode", V("4.7"));
-                TypeInto("txtContactNo", V("4.8"));
             });
 
             _n.Line("s4-02", () =>
             {
+                // The rest of the customer details (the app keeps checking as they are typed) fill the time the voice needs.
+                _ui.SelectCombo(_main, "cboRegion", V("4.6"));
+                TypeInto("txtPostalCode", V("4.7"));
+                TypeInto("txtContactNo", V("4.8"));
                 TypeInto("txtPromoCode", V("4.9"));
                 _ui.ClickId(_main, "btnApplyPromo");
                 EqId("scene4.promoStatus", "lblPromoStatus");
@@ -278,14 +279,14 @@ namespace DemoDriver
                 EqTotals("scene4.quickSubtotal", "scene4.quickGst", "scene4.quickTotal");
                 _ui.ClickId(_main, "btnCheckOut");
                 _ui.FindId(_main, "txtFirstName", _ui.DefaultTimeout);
-            });
-
-            _n.Line("s4-08", () =>
-            {
                 TypeInto("txtFirstName", V("4.30"));
                 TypeInto("txtLastName", V("4.31"));
                 TypeInto("txtAddress", V("4.32"));
                 TypeInto("txtPostalCode", V("4.33"));
+            });
+
+            _n.Line("s4-08", () =>
+            {
                 _ui.SelectCombo(_main, "cboPaymentMethod", V("4.34"));
                 TypeInto("txtCardOrPromo", V("4.35"));
                 TypeInto("txtAmountPaid", V("4.36"));
@@ -302,7 +303,7 @@ namespace DemoDriver
                 Thread.Sleep((int)(_pacing.PostActionSettleSeconds * 1000));
                 _ui.ClickButton(receipt, "Skip");
                 CompleteOrder(assertText: false);
-                _ui.WaitUntil(() => { AutomationElement b = _ui.TryFindId(_main, "btnConfirmOrder"); return b != null && !Ui.IsOffscreen(b); }, 10, "a fresh Order tab");
+                _ui.WaitUntil(() => { AutomationElement b = _ui.TryFindId(_main, "btnConfirmOrder"); return b != null && !Ui.IsOffscreen(b); }, _pacing.LongWaitSeconds, "a fresh Order tab");
             });
         }
     }

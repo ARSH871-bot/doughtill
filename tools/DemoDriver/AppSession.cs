@@ -53,7 +53,7 @@ namespace DemoDriver
         {
             AppSession s = this;
             Process p = Process;
-            s.Main = s.Ui.MainWindow(45);
+            s.Main = s.Ui.MainWindow(pacing.LaunchWaitSeconds);
             s.MainHandle = new IntPtr(s.Main.Current.NativeWindowHandle);
             s.Ui.MainHandle = s.MainHandle;
             log.Info("main window found: '" + Ui.SafeName(s.Main) + "' (pid " + p.Id + ")");
@@ -68,7 +68,7 @@ namespace DemoDriver
             }
             Native.ForceForeground(s.MainHandle);
 
-            s.Ui.WaitUntil(() => Native.GetForegroundWindow() == s.MainHandle, 10, "the app window to become the foreground window");
+            s.Ui.WaitUntil(() => Native.GetForegroundWindow() == s.MainHandle, pacing.LongWaitSeconds, "the app window to become the foreground window");
             s.Ui.WaitUntil(() =>
             {
                 Rectangle b = Ui.Bounds(s.Main);

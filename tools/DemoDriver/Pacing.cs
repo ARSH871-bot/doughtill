@@ -44,6 +44,13 @@ namespace DemoDriver
         // Waits
         public double WaitTimeoutSeconds;
         public double ForegroundGraceSeconds;
+        public double ShortWaitSeconds;       // a toggle, a tab or a typed value must show within this
+        public double DialogWaitSeconds;      // a message box or small dialog must appear or close within this
+        public double WindowWaitSeconds;      // a window must open, close or be restored within this
+        public double LongWaitSeconds;        // a fresh tab or a new order must be ready within this
+        public double LaunchWaitSeconds;      // the app's first window after Process.Start
+        public double RecorderStartSeconds;   // ffmpeg must report its first frame within this
+        public double RecorderStopSeconds;    // ffmpeg may take this long to finish the file after q
         public int PollMs;                    // polling interval while waiting for a window or control
         public int ForegroundPollMs;
         public int DialogPollMs;
@@ -82,6 +89,13 @@ namespace DemoDriver
                 AudioTimeoutSlackSeconds = 10,
                 WaitTimeoutSeconds = 20,
                 ForegroundGraceSeconds = 2.0,
+                ShortWaitSeconds = 3,
+                DialogWaitSeconds = 5,
+                WindowWaitSeconds = 8,
+                LongWaitSeconds = 10,
+                LaunchWaitSeconds = 45,
+                RecorderStartSeconds = 15,
+                RecorderStopSeconds = 60,
                 PollMs = 50,
                 ForegroundPollMs = 40,
                 DialogPollMs = 60,
@@ -122,6 +136,13 @@ namespace DemoDriver
                 AudioTimeoutSlackSeconds = 10,
                 WaitTimeoutSeconds = 20,
                 ForegroundGraceSeconds = 2.0,
+                ShortWaitSeconds = 3,
+                DialogWaitSeconds = 5,
+                WindowWaitSeconds = 8,
+                LongWaitSeconds = 10,
+                LaunchWaitSeconds = 45,
+                RecorderStartSeconds = 15,
+                RecorderStopSeconds = 60,
                 PollMs = 50,
                 ForegroundPollMs = 40,
                 DialogPollMs = 60,

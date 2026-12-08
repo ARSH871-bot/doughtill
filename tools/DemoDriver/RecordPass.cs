@@ -108,13 +108,13 @@ namespace DemoDriver
             if (stop < 4) { FinishEarly(); return; }
             if (start <= 4) _n.Scene(4, Scene4);
             if (stop < 5) { FinishEarly(); return; }
-            _n.Scene(5, Scene5);
+            if (start <= 5) _n.Scene(5, Scene5);
             if (stop < 6) { FinishEarly(); return; }
-            _n.Scene(6, Scene6);
+            if (start <= 6) _n.Scene(6, Scene6);
             if (stop < 7) { FinishEarly(); return; }
-            _n.Scene(7, Scene7);
+            if (start <= 7) _n.Scene(7, Scene7);
             if (stop < 8) { FinishEarly(); return; }
-            _n.Scene(8, Scene8);
+            if (start <= 8) _n.Scene(8, Scene8);
             _n.Scene(9, () => { _n.Line("s9-01"); _n.Line("s9-02"); }, holdToTarget: true);
             _n.Scene(10, () => _n.Line("s10-01"), holdToTarget: true);
 
@@ -226,7 +226,7 @@ namespace DemoDriver
             using (_ui.Expect(LoginTitle))
             {
                 TypePin(dlg);
-                if (!_ui.WindowGone(LoginTitle, 8)) throw new DriverFailure("The PIN prompt did not close after Unlock.");
+                if (!_ui.WindowGone(LoginTitle, _pacing.WindowWaitSeconds)) throw new DriverFailure("The PIN prompt did not close after Unlock.");
             }
         }
 
@@ -238,7 +238,7 @@ namespace DemoDriver
                 AutomationElement dlg = _ui.Window(LoginTitle, _ui.DefaultTimeout);
                 DumpIfAsked(dlg, "pin");
                 TypePin(dlg);
-                if (!_ui.WindowGone(LoginTitle, 8)) throw new DriverFailure("The PIN prompt did not close after Unlock.");
+                if (!_ui.WindowGone(LoginTitle, _pacing.WindowWaitSeconds)) throw new DriverFailure("The PIN prompt did not close after Unlock.");
             }
         }
 
@@ -248,9 +248,9 @@ namespace DemoDriver
         {
             using (_ui.Expect(LoginTitle))
             {
-                AutomationElement dlg = _ui.Window(LoginTitle, 45);
+                AutomationElement dlg = _ui.Window(LoginTitle, _pacing.LaunchWaitSeconds);
                 TypePin(dlg);
-                _ui.WaitUntil(() => !Native.VisibleWindowsOfProcess(_app.Process.Id).Any(w => w.Value == LoginTitle), 8, "the PIN dialog to close");
+                _ui.WaitUntil(() => !Native.VisibleWindowsOfProcess(_app.Process.Id).Any(w => w.Value == LoginTitle), _pacing.WindowWaitSeconds, "the PIN dialog to close");
             }
             _app.AwaitMain(_pacing, _guard, _log, _stage);
             _main = _app.Main;
@@ -283,7 +283,7 @@ namespace DemoDriver
             {
                 if (_app == null) BeginApp();
                 // The PIN keypad is the first thing on screen; the narration says so while it appears.
-                AutomationElement dlg = _ui.Window(LoginTitle, 45);
+                AutomationElement dlg = _ui.Window(LoginTitle, _pacing.LaunchWaitSeconds);
                 DumpIfAsked(dlg, "login");
             });
 
@@ -293,7 +293,7 @@ namespace DemoDriver
                 {
                     AutomationElement dlg = _ui.Window(LoginTitle, _ui.DefaultTimeout);
                     TypePin(dlg);
-                    _ui.WaitUntil(() => !Native.VisibleWindowsOfProcess(_app.Process.Id).Any(w => w.Value == LoginTitle), 8, "the PIN dialog to close");
+                    _ui.WaitUntil(() => !Native.VisibleWindowsOfProcess(_app.Process.Id).Any(w => w.Value == LoginTitle), _pacing.WindowWaitSeconds, "the PIN dialog to close");
                 }
                 _app.AwaitMain(_pacing, _guard, _log, _stage);
                 _main = _app.Main;
@@ -318,7 +318,7 @@ namespace DemoDriver
                     Eq("scene1.helpRow", () => HelpRowText(help));
                     Hold();
                     _ui.ClickButton(help, "Close");
-                    if (!_ui.WindowGone("Keyboard Shortcuts", 5)) throw new DriverFailure("The Keyboard Shortcuts dialog did not close.");
+                    if (!_ui.WindowGone("Keyboard Shortcuts", _pacing.DialogWaitSeconds)) throw new DriverFailure("The Keyboard Shortcuts dialog did not close.");
                 }
             });
         }

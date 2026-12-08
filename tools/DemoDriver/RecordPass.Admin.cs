@@ -77,7 +77,7 @@ namespace DemoDriver
                 _ui.Click(item, "reason '" + reason + "'");
                 Hold();
                 _ui.ClickButton(dlg, dialogTitle);
-                if (!_ui.WindowGone(dialogTitle, 8)) throw new DriverFailure("The '" + dialogTitle + "' dialog did not close.");
+                if (!_ui.WindowGone(dialogTitle, _pacing.WindowWaitSeconds)) throw new DriverFailure("The '" + dialogTitle + "' dialog did not close.");
             }
         }
 
@@ -86,7 +86,7 @@ namespace DemoDriver
             AutomationElement cb = _ui.FindName(_hist, name, ControlType.CheckBox, _ui.DefaultTimeout);
             if (Ui.IsToggledOn(cb) == wanted) return;
             _ui.Click(cb, "check box '" + name + "'");
-            _ui.WaitUntil(() => Ui.IsToggledOn(cb) == wanted, 3, "'" + name + "' to be " + (wanted ? "ticked" : "cleared"));
+            _ui.WaitUntil(() => Ui.IsToggledOn(cb) == wanted, _pacing.ShortWaitSeconds, "'" + name + "' to be " + (wanted ? "ticked" : "cleared"));
         }
 
         private void Scene5()
@@ -129,7 +129,7 @@ namespace DemoDriver
                 _n.Line("s5-04", () =>
                 {
                     ClosePreview();
-                    _ui.WaitUntil(() => _ui.TryWindow("Reprint Receipt", 0.1) == null, 8, "the reprint dialog to close");
+                    _ui.WaitUntil(() => _ui.TryWindow("Reprint Receipt", _pacing.PollMs / 1000.0) == null, _pacing.WindowWaitSeconds, "the reprint dialog to close");
                     _dialogScope.Dispose();
                     _dialogScope = null;
                     AutomationElement search = _ui.EditRightOf(_hist, "Search:");
@@ -180,7 +180,7 @@ namespace DemoDriver
                     foreach (AutomationElement t in _hist.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)))
                         if (Ui.Collapse(Ui.SafeName(t)).StartsWith("All time:", StringComparison.Ordinal)) _ui.HoverOver(t, "history totals");
                     ClickHist("Close");
-                    if (!_ui.WindowGone(HistoryTitle, 8)) throw new DriverFailure("The Order History window did not close.");
+                    if (!_ui.WindowGone(HistoryTitle, _pacing.WindowWaitSeconds)) throw new DriverFailure("The Order History window did not close.");
                 });
             }
             finally
@@ -245,7 +245,7 @@ namespace DemoDriver
                     Eq("report.payDebit", () => GroupRow("Payment Methods", 0, c => c.Length > 0 && c[0] == "Debit Card"));
                     Hold();
                     _ui.ClickButton(_report, "Close");
-                    if (!_ui.WindowLikeGone(SalesTitle, 8)) throw new DriverFailure("The Sales Report did not close.");
+                    if (!_ui.WindowLikeGone(SalesTitle, _pacing.WindowWaitSeconds)) throw new DriverFailure("The Sales Report did not close.");
                 }
             });
 
@@ -293,7 +293,7 @@ namespace DemoDriver
                 Thread.Sleep(TimeSpan.FromSeconds(_pacing.PreviewHoldSeconds));
                 ClosePreview();
                 _ui.ClickButton(_report, "Close");
-                if (!_ui.WindowLikeGone(EndOfDayTitle, 8)) throw new DriverFailure("The End of Day window did not close.");
+                if (!_ui.WindowLikeGone(EndOfDayTitle, _pacing.WindowWaitSeconds)) throw new DriverFailure("The End of Day window did not close.");
                 _dialogScope.Dispose();
                 _dialogScope = null;
             });

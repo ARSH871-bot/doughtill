@@ -179,7 +179,7 @@ namespace DemoDriver
                 if (IsToggledOn(cb) == want) continue;
                 string id = cb.Current.AutomationId;
                 Click(cb, id);
-                WaitUntil(() => IsToggledOn(cb) == want, 3, "'" + id + "' to become " + (want ? "checked" : "unchecked"));
+                WaitUntil(() => IsToggledOn(cb) == want, _pacing.ShortWaitSeconds, "'" + id + "' to become " + (want ? "checked" : "unchecked"));
             }
         }
 
@@ -237,7 +237,7 @@ namespace DemoDriver
             _input.TypeText(value.ToString(), id);
             _input.PressChord("Tab");
             AutomationElement readBack = edit ?? spin;
-            WaitUntil(() => string.Equals(Collapse(TextOf(readBack)), value.ToString(), StringComparison.Ordinal), 3, id + " to read " + value);
+            WaitUntil(() => string.Equals(Collapse(TextOf(readBack)), value.ToString(), StringComparison.Ordinal), _pacing.ShortWaitSeconds, id + " to read " + value);
         }
 
         private static AutomationElement RawFindType(AutomationElement root, ControlType type)
@@ -478,7 +478,7 @@ namespace DemoDriver
             AutomationElement e = FindId(root, id, DefaultTimeout);
             if (IsToggledOn(e) == wanted) return;
             Click(e, id);
-            WaitUntil(() => IsToggledOn(e) == wanted, 3, "'" + id + "' to become " + (wanted ? "checked" : "unchecked"));
+            WaitUntil(() => IsToggledOn(e) == wanted, _pacing.ShortWaitSeconds, "'" + id + "' to become " + (wanted ? "checked" : "unchecked"));
         }
 
         /// <summary>Selects a radio button (clicks only when it is not selected yet).</summary>
@@ -487,7 +487,7 @@ namespace DemoDriver
             AutomationElement e = FindId(root, id, DefaultTimeout);
             if (IsToggledOn(e)) return;
             Click(e, id);
-            WaitUntil(() => IsToggledOn(e), 3, "'" + id + "' to become selected");
+            WaitUntil(() => IsToggledOn(e), _pacing.ShortWaitSeconds, "'" + id + "' to become selected");
         }
 
         /// <summary>Drop-down list: open it with the mouse and click the item by name.</summary>
@@ -531,7 +531,7 @@ namespace DemoDriver
                 _input.TypeText(item, id);
                 _input.PressChord("Enter");
             }
-            WaitUntil(() => string.Equals(TextOf(combo), item, StringComparison.Ordinal), 3, id + " to show '" + item + "'");
+            WaitUntil(() => string.Equals(TextOf(combo), item, StringComparison.Ordinal), _pacing.ShortWaitSeconds, id + " to show '" + item + "'");
         }
 
         /// <summary>Waits for a message box (any top-level window with the exact title) and clicks one of its buttons.</summary>
@@ -541,10 +541,10 @@ namespace DemoDriver
             {
                 AutomationElement w = Window(title, timeoutSeconds < 0 ? DefaultTimeout : timeoutSeconds);
                 Thread.Sleep((int)(_pacing.PostActionSettleSeconds * 1000));
-                AutomationElement b = FindButton(w, buttonText, false, 5);
+                AutomationElement b = FindButton(w, buttonText, false, _pacing.DialogWaitSeconds);
                 Click(b, "'" + buttonText + "' of '" + title + "'");
             }
-            if (!WindowGone(title, 5)) throw new DriverFailure("Message box '" + title + "' did not close after clicking '" + buttonText + "'.");
+            if (!WindowGone(title, _pacing.DialogWaitSeconds)) throw new DriverFailure("Message box '" + title + "' did not close after clicking '" + buttonText + "'.");
         }
 
         // ------------------------------------------------------------------ dumping

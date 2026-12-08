@@ -66,7 +66,7 @@ namespace DemoDriver
                 {
                     Hold();
                     _ui.ClickButton(_settings, "Cancel");
-                    if (!_ui.WindowGone(SettingsTitle, 8)) throw new DriverFailure("The Settings window did not close.");
+                    if (!_ui.WindowGone(SettingsTitle, _pacing.WindowWaitSeconds)) throw new DriverFailure("The Settings window did not close.");
                 });
             }
             finally
@@ -92,7 +92,7 @@ namespace DemoDriver
             _n.Line("s8-01", () =>
             {
                 _ui.ClickTitleButton(_main, "Restore");
-                _ui.WaitUntil(() => { Rectangle b = Ui.Bounds(_main); return b.Width < _stage.WorkArea.Width - 40 || b.Height < _stage.WorkArea.Height - 40; }, 8, "the window to be restored");
+                _ui.WaitUntil(() => { Rectangle b = Ui.Bounds(_main); return b.Width < _stage.WorkArea.Width - 40 || b.Height < _stage.WorkArea.Height - 40; }, _pacing.WindowWaitSeconds, "the window to be restored");
                 DragToMinimumSize();
             });
 
@@ -120,11 +120,10 @@ namespace DemoDriver
                 {
                     Rectangle b = Ui.Bounds(_main);
                     return b.Width >= _stage.WorkArea.Width - 20 && b.Height >= _stage.WorkArea.Height - 20;
-                }, 8, "the window to be maximized again");
+                }, _pacing.WindowWaitSeconds, "the window to be maximized again");
             });
 
             // The one Exit click of the whole video ends the recorded part (the closing card is rendered afterwards).
-            Hold();
             ExitApp();
         }
 
@@ -135,17 +134,13 @@ namespace DemoDriver
             double scale = SystemScale();
             int minW = (int)Math.Round(MinLogicalWidth * scale);
             int minH = (int)Math.Round(MinLogicalHeight * scale);
-            var grab = new Point(b.Right - 3, b.Bottom - 3);
-            // Aim well inside the minimum: the window clamps there, the cursor goes on a little further.
-            var to = new Point(b.Left + minW - 60, b.Top + minH - 60);
-            _input.Drag(grab, to, "window corner");
+            DragCornerInward(b, minW, minH);
 
             Rectangle after = Ui.Bounds(_main);
             if (Math.Abs(after.Width - minW) > SizeTolerancePx || Math.Abs(after.Height - minH) > SizeTolerancePx)
             {
                 _log.Warn("the window is " + after.Width + "x" + after.Height + " after the drag; the minimum is " + minW + "x" + minH + ". Trying a second drag.");
-                grab = new Point(after.Right - 3, after.Bottom - 3);
-                _input.Drag(grab, new Point(after.Left + minW - 60, after.Top + minH - 60), "window corner (again)");
+                DragCornerInward(after, minW, minH);
                 after = Ui.Bounds(_main);
             }
 
@@ -153,6 +148,25 @@ namespace DemoDriver
             string actual = after.Width + "x" + after.Height + " physical pixels (expected about " + minW + "x" + minH + " at " + (int)Math.Round(scale * 100) + "%)";
             bool ok = Math.Abs(after.Width - minW) <= SizeTolerancePx && Math.Abs(after.Height - minH) <= SizeTolerancePx;
             _log.AssertThat("scene8.minSize", ok, expected, actual, "within " + SizeTolerancePx + " px of the logical minimum scaled to the display");
+        }
+
+        /// <summary>
+        /// Drags a corner of the restored window inwards. The bottom-right corner is used when it lies inside the work area; a
+        /// restored window often reaches under the taskbar, and then the top-left corner is grabbed instead (the window clamps
+        /// at its minimum size, the cursor goes on a little further).
+        /// </summary>
+        private void DragCornerInward(Rectangle b, int minW, int minH)
+        {
+            const int Grip = 3;     // inside the window rectangle, on the resize border
+            const int Overshoot = 60;
+            if (b.Bottom - Grip < _stage.WorkArea.Bottom - 6 && b.Right - Grip < _stage.WorkArea.Right - 6)
+            {
+                _input.Drag(new Point(b.Right - Grip, b.Bottom - Grip), new Point(b.Left + minW - Overshoot, b.Top + minH - Overshoot), "window corner");
+            }
+            else
+            {
+                _input.Drag(new Point(b.Left + Grip, b.Top + Grip), new Point(b.Right - minW + Overshoot, b.Bottom - minH + Overshoot), "window corner");
+            }
         }
 
         /// <summary>The action buttons and the toolbar buttons must be on screen (and inside the window) at the minimum size.</summary>
@@ -183,7 +197,8 @@ namespace DemoDriver
             _log.AssertThat("scene8.visible", bad.Count == 0, expected, actual, "equals");
 
             // Point at what the narration says stays in view: the action bar and the toolbar.
-            foreach (AutomationElement el in toHover)
+            // (every button is asserted above; the cursor visits the action bar and two toolbar ends, which is what the voice says)
+            foreach (AutomationElement el in toHover.Where((e, i) => i == 0 || i == 1 || i == 2 || i == toHover.Count - 1))
                 _ui.HoverOver(el, "visible control");
         }
     }

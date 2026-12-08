@@ -189,8 +189,8 @@ namespace DemoDriver
             AutomationElement first = row.FindFirst(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text));
             Point at = first != null && !IsOffscreen(first) ? Center(first) : Center(row);
             _input.RightClick(at, what);
-            AutomationElement item = WaitFor(() => FindMenuItem(menuText), 5, "context menu item '" + menuText + "'");
-            WaitUntil(() => item.Current.IsEnabled, 3, "context menu item '" + menuText + "' to be enabled");
+            AutomationElement item = WaitFor(() => FindMenuItem(menuText), _pacing.DialogWaitSeconds, "context menu item '" + menuText + "'");
+            WaitUntil(() => item.Current.IsEnabled, _pacing.ShortWaitSeconds, "context menu item '" + menuText + "' to be enabled");
             Click(item, "menu item " + menuText);
         }
 
@@ -297,8 +297,8 @@ namespace DemoDriver
         public void ClickTitleButton(AutomationElement window, string buttonName)
         {
             AutomationElement bar = WaitFor(() => window.FindFirst(TreeScope.Children, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TitleBar)),
-                5, "the title bar of '" + SafeName(window) + "'");
-            AutomationElement b = FindName(bar, buttonName, ControlType.Button, 5);
+                _pacing.DialogWaitSeconds, "the title bar of '" + SafeName(window) + "'");
+            AutomationElement b = FindName(bar, buttonName, ControlType.Button, _pacing.DialogWaitSeconds);
             Click(b, "title bar button " + buttonName);
         }
 
