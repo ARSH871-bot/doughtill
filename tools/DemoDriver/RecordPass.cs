@@ -59,6 +59,7 @@ namespace DemoDriver
         private readonly string _dataDir;
         private readonly Narrator _n;
         private readonly Dictionary<string, MainStep> _steps;
+        private readonly DemoDataCheck _dataCheck;
 
         private AppSession _app;
         private Ui _ui;
@@ -67,8 +68,9 @@ namespace DemoDriver
         private const string LoginTitle = "Pizza Express - Staff Login";
 
         public RecordPass(Storyboard sb, Pacing pacing, InputGuard guard, InputDriver input, DriverLog log, StageWindow stage,
-            FailureReporter reporter, Options opts, string dataDir, Narrator narrator)
+            FailureReporter reporter, Options opts, string dataDir, Narrator narrator, DemoDataCheck dataCheck)
         {
+            _dataCheck = dataCheck;
             _sb = sb;
             _pacing = pacing;
             _guard = guard;
@@ -194,10 +196,26 @@ namespace DemoDriver
 
         private void BeginApp()
         {
-            _app = AppSession.Begin(_opts.ExePath, _dataDir, _pacing, _guard, _input, _log);
+            _app = AppSession.Begin(_opts.ExePath, _dataDir, _pacing, _guard, _input, _log, _dataCheck);
             _ui = _app.Ui;
             _reporter.Ui = _ui;
             _ui.DiagDir = _opts.OutDir;
+        }
+
+        /// <summary>Review C1 guard: only the stage or the app may be on screen (see <see cref="StageCoverage"/>).</summary>
+        private void CheckStage(string where)
+        {
+            StageCoverage.Check(where, _stage, _app != null ? _app.Process.Id : 0, _log);
+        }
+
+        /// <summary>
+        /// The PIN keypad is the app's first window and comes up under the topmost stage: it is lifted above the stage, which
+        /// stays topmost until the main window is up, so whatever Windows activates when the keypad closes stays hidden.
+        /// </summary>
+        private void ShowLoginOverStage()
+        {
+            _stage.LiftAppAbove(_app.Process.Id, "PIN keypad, the app's first window");
+            CheckStage("pin-keypad");
         }
 
         /// <summary>Tabs are selected only when needed (a click on the selected tab changes nothing).</summary>
@@ -261,26 +279,34 @@ namespace DemoDriver
             using (_ui.Expect(LoginTitle))
             {
                 AutomationElement dlg = _ui.Window(LoginTitle, _pacing.LaunchWaitSeconds);
+                ShowLoginOverStage();
                 TypePin(dlg);
                 _ui.WaitUntil(() => !Native.VisibleWindowsOfProcess(_app.Process.Id).Any(w => w.Value == LoginTitle), _pacing.WindowWaitSeconds, "the PIN dialog to close");
             }
             _app.AwaitMain(_pacing, _guard, _log, _stage);
             _main = _app.Main;
+            CheckStage("main-maximized");
         }
 
-        /// <summary>Exit with the confirmation, then wait for the process to end.</summary>
+        /// <summary>
+        /// Exit with the confirmation, then wait for the process to end. Before Yes is clicked the app's windows go above a
+        /// topmost stage: when the app closes, the window Windows activates next comes up under the stage, not on camera.
+        /// </summary>
         private void ExitApp()
         {
             _log.Info("-- exit");
             using (_ui.Expect("Exit"))
             {
                 _ui.ClickId(_main, "btnExit");
-                _ui.DismissMessageBox("Exit", "Yes");
+                _ui.DismissMessageBox("Exit", "Yes", -1, () =>
+                {
+                    _stage.LiftAppAbove(_app.Process.Id, "Exit confirmation, the app's last windows");
+                    CheckStage("exit-confirm");
+                });
             }
-            // Safety net: the capture must never show anything but the app or the stage, so the stage goes on top as the app closes.
-            _stage.BringToFront(true);
             if (!_app.Process.WaitForExit((int)(_pacing.ProcessExitSeconds * 1000))) throw new DriverFailure("The app did not exit after Exit/Yes.");
             _log.Info("app exited with code " + _app.Process.ExitCode);
+            CheckStage("after-exit");
         }
 
         private void ExitAppQuietly()
@@ -298,6 +324,7 @@ namespace DemoDriver
                 if (_app == null) BeginApp();
                 // The PIN keypad is the first thing on screen; the narration says so while it appears.
                 AutomationElement dlg = _ui.Window(LoginTitle, _pacing.LaunchWaitSeconds);
+                ShowLoginOverStage();
                 DumpIfAsked(dlg, "login");
             });
 
@@ -311,6 +338,7 @@ namespace DemoDriver
                 }
                 _app.AwaitMain(_pacing, _guard, _log, _stage);
                 _main = _app.Main;
+                CheckStage("main-maximized");
                 DumpIfAsked(_main, "main");
             });
 

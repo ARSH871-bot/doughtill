@@ -159,6 +159,13 @@ namespace DemoDriver
             _log.Info("REAL DB baseline (" + _path + "): " + _baseline);
         }
 
+        /// <summary>Compares the real database with the baseline without reporting (the pre-input check reports itself).</summary>
+        public bool Unchanged(out string now)
+        {
+            now = Snapshot();
+            return string.Equals(now, _baseline, StringComparison.Ordinal);
+        }
+
         /// <summary>Returns true when the real database is unchanged.</summary>
         public bool End()
         {
@@ -172,6 +179,68 @@ namespace DemoDriver
             _log.Error("REAL DB CHANGED !!! before: " + _baseline + " | after: " + now);
             Console.Error.WriteLine("*** REAL DB CHANGED *** before: " + _baseline + " | after: " + now);
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Review I2: before the driver types or clicks anything in a freshly launched app (the seed pass writes the PIN, the
+    /// shop details and orders), the app must be proven to use the demo data folder: its orders.db exists there (the app
+    /// creates it on start, before its first window) and the real database is still as it was at the start of the run.
+    /// Otherwise the app the driver started is stopped and the run is refused before any input.
+    /// </summary>
+    internal sealed class DemoDataCheck
+    {
+        private const double FileGraceSeconds = 3;
+
+        private readonly string _dataDir;
+        private readonly RealDbGuard _guard;
+        private readonly DriverLog _log;
+
+        public DemoDataCheck(string dataDir, RealDbGuard guard, DriverLog log)
+        {
+            _dataDir = dataDir;
+            _guard = guard;
+            _log = log;
+        }
+
+        private string DemoDb
+        {
+            get { return Path.Combine(_dataDir, "orders.db"); }
+        }
+
+        /// <summary>Whether the demo orders.db exists already (before a launch: false on a fresh folder, true after the seed pass).</summary>
+        public bool DemoDbExists()
+        {
+            return File.Exists(DemoDb);
+        }
+
+        /// <summary>Call once the launched app shows its first window and before any input reaches it.</summary>
+        public void Verify(AppSession app, bool demoDbExistedBeforeLaunch)
+        {
+            var sw = Stopwatch.StartNew();
+            bool exists = File.Exists(DemoDb);
+            while (!exists && sw.Elapsed.TotalSeconds < FileGraceSeconds)
+            {
+                System.Threading.Thread.Sleep(100);
+                exists = File.Exists(DemoDb);
+            }
+
+            string now;
+            bool realUnchanged = _guard.Unchanged(out now);
+            if (exists && realUnchanged)
+            {
+                _log.Info("DEMO DATA pre-check PASS: orders.db is in the demo data folder (" +
+                          (demoDbExistedBeforeLaunch ? "already there before this launch, from the seed pass" : "created by this launch: the app honours PIZZAEXPRESS_DATA_DIR") +
+                          ") and the REAL DB is unchanged since the start (" + now + "); input may start");
+                return;
+            }
+
+            app.KillIfRunning();
+            string why = !exists
+                ? "the app did not create orders.db in the demo data folder " + _dataDir + ", so the exe given with --exe does not honour PIZZAEXPRESS_DATA_DIR (an old build or the installed app?)"
+                : "the real database changed after the app started (now " + now + ")";
+            _log.Error("DEMO DATA pre-check FAILED: " + why + ". Nothing was typed or clicked; the app the driver started was stopped.");
+            throw new RefusedException("Demo data pre-check failed: " + why + ". Nothing was typed or clicked; the app was stopped. Rebuild the Release app or check --exe.");
         }
     }
 }

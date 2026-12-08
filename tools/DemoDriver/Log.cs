@@ -101,6 +101,23 @@ namespace DemoDriver
             throw new DriverFailure("Assertion failed: " + key + " expected" + what + " '" + expected + "' but was '" + actual + "'");
         }
 
+        /// <summary>Stage-coverage checks passed (counted apart from the storyboard assertions).</summary>
+        public int StagePassed { get; private set; }
+
+        /// <summary>Records a stage-coverage check ("PASS/FAIL stage-coverage &lt;where&gt;"); throws <see cref="DriverFailure"/> when it failed.</summary>
+        public void StageCoverage(string where, bool ok, string detail)
+        {
+            if (ok)
+            {
+                StagePassed++;
+                Write("PASS", "stage-coverage " + where + " | " + detail);
+                return;
+            }
+
+            Write("FAIL", "stage-coverage " + where + " | " + detail);
+            throw new DriverFailure("Stage coverage failed at " + where + ": " + detail);
+        }
+
         public void Dispose()
         {
             lock (_gate)

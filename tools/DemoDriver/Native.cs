@@ -33,12 +33,26 @@ namespace DemoDriver
         public const int SW_SHOWNOACTIVATE = 4;
         public const int SW_RESTORE = 9;
 
-        public static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
-        public static readonly IntPtr HWND_TOP = new IntPtr(0);
         public static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
         public const uint SWP_NOSIZE = 0x0001;
         public const uint SWP_NOMOVE = 0x0002;
         public const uint SWP_NOACTIVATE = 0x0010;
+        public const uint SWP_ASYNCWINDOWPOS = 0x4000;
+
+        public const int GWL_EXSTYLE = -20;
+        public const int WS_EX_TOPMOST = 0x00000008;
+        private const int DWMWA_CLOAKED = 14;
+        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMWCP_DONOTROUND = 1;
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         public struct POINT
@@ -118,8 +132,20 @@ namespace DemoDriver
         [DllImport("user32.dll")]
         public static extern bool IsIconic(IntPtr hWnd);
 
-        [DllImport("user32.dll")]
+        [DllImport("user32.dll", SetLastError = true)]
         public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
+
+        [DllImport("user32.dll")]
+        public static extern int GetWindowLong(IntPtr hWnd, int index);
+
+        [DllImport("user32.dll")]
+        public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
         [DllImport("user32.dll")]
         public static extern bool SetProcessDPIAware();
@@ -158,6 +184,89 @@ namespace DemoDriver
                 return true;
             }, IntPtr.Zero);
             return list;
+        }
+
+        /// <summary>Every top-level window, in z-order (topmost first).</summary>
+        public static System.Collections.Generic.List<IntPtr> TopLevelWindowsInZOrder()
+        {
+            var list = new System.Collections.Generic.List<IntPtr>();
+            EnumWindows((h, l) => { list.Add(h); return true; }, IntPtr.Zero);
+            return list;
+        }
+
+        /// <summary>
+        /// Visible top-level windows of one process that have a size and reach into <paramref name="area"/>, in z-order
+        /// (topmost first). Hidden helper windows (parking, IME, GDI+) are not visible and never listed.
+        /// </summary>
+        public static System.Collections.Generic.List<IntPtr> ShownWindowsOfProcessTopFirst(int pid, Rectangle area)
+        {
+            var list = new System.Collections.Generic.List<IntPtr>();
+            if (pid == 0) return list;
+            foreach (IntPtr h in TopLevelWindowsInZOrder())
+            {
+                if (WindowProcessId(h) != (uint)pid || !IsWindowVisible(h)) continue;
+                Rectangle r = WindowRect(h);
+                if (r.Width > 0 && r.Height > 0 && r.IntersectsWith(area)) list.Add(h);
+            }
+            return list;
+        }
+
+        private const int SRCCOPY = 0x00CC0020;
+        private const int CAPTUREBLT = 0x40000000;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetDC(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern int ReleaseDC(IntPtr hWnd, IntPtr hdc);
+
+        [DllImport("gdi32.dll", SetLastError = true)]
+        private static extern bool BitBlt(IntPtr hdcDest, int x, int y, int cx, int cy, IntPtr hdcSrc, int x1, int y1, int rop);
+
+        /// <summary>Copies a screen rectangle (physical pixels) into <paramref name="g"/> at 0,0 with SRCCOPY | CAPTUREBLT, like gdigrab.</summary>
+        public static void CopyScreen(Graphics g, Rectangle area)
+        {
+            IntPtr screen = GetDC(IntPtr.Zero);
+            IntPtr dest = g.GetHdc();
+            try
+            {
+                if (!BitBlt(dest, 0, 0, area.Width, area.Height, screen, area.X, area.Y, SRCCOPY | CAPTUREBLT))
+                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            }
+            finally
+            {
+                g.ReleaseHdc(dest);
+                ReleaseDC(IntPtr.Zero, screen);
+            }
+        }
+
+        public static Rectangle WindowRect(IntPtr hwnd)
+        {
+            RECT r;
+            if (!GetWindowRect(hwnd, out r)) return Rectangle.Empty;
+            return Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom);
+        }
+
+        public static bool IsTopmost(IntPtr hwnd)
+        {
+            return (GetWindowLong(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+        }
+
+        /// <summary>True for a window DWM keeps off screen although it has WS_VISIBLE (suspended or hidden shell windows).</summary>
+        public static bool IsCloaked(IntPtr hwnd)
+        {
+            int cloaked;
+            try { return DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out cloaked, sizeof(int)) == 0 && cloaked != 0; }
+            catch (DllNotFoundException) { return false; }
+        }
+
+        /// <summary>Windows 11 rounds window corners; the stage must not, or the four corner pixels would show what is behind it.</summary>
+        public static void DoNotRoundCorners(IntPtr hwnd)
+        {
+            int pref = DWMWCP_DONOTROUND;
+            try { DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int)); }
+            catch (DllNotFoundException) { /* no DWM: nothing is rounded */ }
+            catch (EntryPointNotFoundException) { }
         }
 
         public static Point CursorPosition()

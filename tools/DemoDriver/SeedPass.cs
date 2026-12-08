@@ -40,13 +40,14 @@ namespace DemoDriver
         private readonly FailureReporter _reporter;
         private readonly Options _opts;
         private readonly string _dataDir;
+        private readonly DemoDataCheck _dataCheck;
 
         private AppSession _app;
         private Ui _ui;
         private AutomationElement _main;
 
         public SeedPass(Storyboard sb, Pacing pacing, InputGuard guard, InputDriver input, DriverLog log, StageWindow stage,
-            FailureReporter reporter, Options opts, string dataDir)
+            FailureReporter reporter, Options opts, string dataDir, DemoDataCheck dataCheck)
         {
             _sb = sb;
             _pacing = pacing;
@@ -57,13 +58,14 @@ namespace DemoDriver
             _reporter = reporter;
             _opts = opts;
             _dataDir = dataDir;
+            _dataCheck = dataCheck;
         }
 
         public void Run()
         {
             var sw = Stopwatch.StartNew();
             _log.Info("=== seed pass ===");
-            _app = AppSession.Launch(_opts.ExePath, _dataDir, _pacing, _guard, _input, _log, _stage);
+            _app = AppSession.Launch(_opts.ExePath, _dataDir, _pacing, _guard, _input, _log, _stage, _dataCheck);
             _ui = _app.Ui;
             _main = _app.Main;
             _reporter.Ui = _ui;

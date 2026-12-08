@@ -172,7 +172,12 @@ namespace DemoDriver
         {
             try
             {
-                if (_recorder != null) _recorder.Stop();
+                if (_recorder != null)
+                {
+                    // Whatever ended the run (failure, input guard, Ctrl+C), the last captured frames show only the stage.
+                    _stage.CoverAll("capture stopping", noWait: true);
+                    _recorder.Stop();
+                }
             }
             catch (Exception ex)
             {
@@ -213,6 +218,7 @@ namespace DemoDriver
 
             string dataDir = string.IsNullOrEmpty(_opts.DataDir) ? DemoPaths.ResolveDefaultDataDir() : _opts.DataDir;
             DemoPaths.EnsureSafeDemoDataDir(dataDir);
+            var dataCheck = new DemoDataCheck(dataDir, _dbGuard, _log);
             DemoPaths.StopStaleApp(_opts.ExePath, _log);
             if (_opts.KeepData)
             {
@@ -225,7 +231,7 @@ namespace DemoDriver
                 _log.Info("demo data folder re-created (fresh)");
             }
 
-            _stage.Start(storyboard.Brand);
+            _stage.Start(storyboard.Brand, _log);
             _log.Info("stage window up over work area " + _stage.WorkArea);
 
             if (_opts.Mode == RunMode.RecorderTest)
@@ -237,7 +243,7 @@ namespace DemoDriver
                 Pacing dumpPacing = Pacing.Fast();
                 var dumpGuard = new InputGuard(dumpPacing, _log);
                 dumpGuard.LastDriverPosition = Native.CursorPosition();
-                return DumpMode(dataDir, dumpPacing, dumpGuard, new InputDriver(dumpPacing, dumpGuard, _log));
+                return DumpMode(dataDir, dumpPacing, dumpGuard, new InputDriver(dumpPacing, dumpGuard, _log), dataCheck);
             }
 
             if (_opts.Mode == RunMode.Seed || _opts.Mode == RunMode.All)
@@ -246,16 +252,16 @@ namespace DemoDriver
                 var guard = new InputGuard(fast, _log);
                 guard.LastDriverPosition = Native.CursorPosition();
                 var input = new InputDriver(fast, guard, _log);
-                new SeedPass(storyboard, fast, guard, input, _log, _stage, _reporter, _opts, dataDir).Run();
+                new SeedPass(storyboard, fast, guard, input, _log, _stage, _reporter, _opts, dataDir, dataCheck).Run();
             }
 
             if (_opts.Mode == RunMode.Record || _opts.Mode == RunMode.All)
-                RunRecordPass(storyboard, dataDir);
+                RunRecordPass(storyboard, dataDir, dataCheck);
 
             return ExitCodes.Ok;
         }
 
-        private void RunRecordPass(Storyboard storyboard, string dataDir)
+        private void RunRecordPass(Storyboard storyboard, string dataDir, DemoDataCheck dataCheck)
         {
             Pacing pacing = _opts.DryRun ? Pacing.Fast() : Pacing.Full();
             if (_opts.Rate.HasValue) pacing.TtsRate = _opts.Rate.Value;
@@ -281,11 +287,14 @@ namespace DemoDriver
             _recordGate = input.Gate;
 
             _recordPassStarted = true;
+            // Review C1: from here until the capture stops only the stage or the app may be on screen. No app window exists
+            // yet, so the stage goes topmost (a background process cannot raise a window above the foreground one otherwise).
+            _stage.CoverAll("recorded pass: no app window yet");
+            StageCoverage.Check("before-capture", _stage, 0, _log);
             if (!string.IsNullOrEmpty(_opts.RecordPath))
             {
                 _recorder = new ScreenRecorder(ScreenRecorder.FindFfmpeg(_opts.FfmpegPath), _opts.RecordPath,
                     Path.Combine(_opts.OutDir, "ffmpeg.log"), _stage.WorkArea, pacing, _log);
-                _stage.BringToFront(false); // scene 0: nothing but the stage may be on screen before the app starts
                 _recorder.Start();
                 _timeline.SetRecordingStart(_recorder.StartUtc);
             }
@@ -310,7 +319,7 @@ namespace DemoDriver
 
             guard.LastDriverPosition = Native.CursorPosition();
             var narrator = new Narrator(storyboard, voice, pacing, _log, _timeline);
-            var pass = new RecordPass(storyboard, pacing, guard, input, _log, _stage, _reporter, _opts, dataDir, narrator);
+            var pass = new RecordPass(storyboard, pacing, guard, input, _log, _stage, _reporter, _opts, dataDir, narrator, dataCheck);
             pass.AppExited = StopCaptureAfterApp;
             pass.Run();
             _recordPassFinished = true;
@@ -318,6 +327,7 @@ namespace DemoDriver
             if (pacing.IsFast) _log.Info("dry run: the pacing summary below only shows the fast pace (it is meaningful at full pace)");
             _timeline.WriteSummary(_log, storyboard, pacing, _recordGate);
             _log.Info("assertions so far: " + _log.Passed + " PASS, " + _log.Failed + " FAIL");
+            _log.Info("stage coverage checks: " + _log.StagePassed + " PASS (nothing but the stage or the app on screen at each)");
         }
 
         /// <summary>--mode recorder: capture the stage for a few seconds, stop with q, report the recording start reference.</summary>
@@ -327,6 +337,8 @@ namespace DemoDriver
             string raw = string.IsNullOrEmpty(_opts.RecordPath) ? Path.Combine(_opts.OutDir, "recorder-test.mkv") : _opts.RecordPath;
             var rec = new ScreenRecorder(ScreenRecorder.FindFfmpeg(_opts.FfmpegPath), raw, Path.Combine(_opts.OutDir, "ffmpeg.log"), _stage.WorkArea, pacing, _log);
             _recorder = rec;
+            _stage.CoverAll("recorder self-test");
+            StageCoverage.Check("recorder-self-test", _stage, 0, _log);
             DateTime launched = DateTime.UtcNow;
             rec.Start();
             double lag = (rec.StartUtc - launched).TotalSeconds;
@@ -345,9 +357,9 @@ namespace DemoDriver
             return File.Exists(raw) ? ExitCodes.Ok : ExitCodes.Failure;
         }
 
-        private int DumpMode(string dataDir, Pacing pacing, InputGuard guard, InputDriver input)
+        private int DumpMode(string dataDir, Pacing pacing, InputGuard guard, InputDriver input, DemoDataCheck dataCheck)
         {
-            _app = AppSession.Launch(_opts.ExePath, dataDir, pacing, guard, input, _log, _stage);
+            _app = AppSession.Launch(_opts.ExePath, dataDir, pacing, guard, input, _log, _stage, dataCheck);
             _reporter.Ui = _app.Ui;
             try
             {

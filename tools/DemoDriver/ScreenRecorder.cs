@@ -21,6 +21,12 @@ namespace DemoDriver
         private static readonly Regex InputStart = new Regex(@"Duration: N/A, start: (\d+\.\d+)", RegexOptions.Compiled);
         private static readonly Regex ProgressTime = new Regex(@"time=(\d+):(\d\d):(\d\d(?:\.\d+)?)", RegexOptions.Compiled);
 
+        /// <summary>
+        /// Hard cap on the capture (ffmpeg -t): about twice the expected full-pace capture (~435 s), so a real run never hits it
+        /// but a driver that dies without sending q cannot leave ffmpeg recording the owner's screen.
+        /// </summary>
+        public const int MaxCaptureSeconds = 900;
+
         private readonly string _ffmpeg;
         private readonly string _outPath;
         private readonly string _logPath;
@@ -80,10 +86,13 @@ namespace DemoDriver
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_outPath)));
             _ffLog = new StreamWriter(_logPath, false, new System.Text.UTF8Encoding(false)) { AutoFlush = true };
 
-            string args = string.Format(CultureInfo.InvariantCulture,
+            // -t caps the output (review I1): if the driver is ended hard (console closed, Task Manager, a harness timeout) and
+            // can never send q, ffmpeg still stops by itself and finalizes the file instead of capturing the desktop for ever.
+            string Args(string output) => string.Format(CultureInfo.InvariantCulture,
                 "-hide_banner -y -f gdigrab -framerate 30 -offset_x {0} -offset_y {1} -video_size {2}x{3} -draw_mouse 1 -i desktop " +
-                "-c:v libx264 -preset ultrafast -crf 12 -pix_fmt yuv444p -an \"{4}\"",
-                _area.X, _area.Y, _area.Width, _area.Height, _outPath);
+                "-c:v libx264 -preset ultrafast -crf 12 -pix_fmt yuv444p -an -t {4} \"{5}\"",
+                _area.X, _area.Y, _area.Width, _area.Height, MaxCaptureSeconds, output);
+            string args = Args(_outPath);
             var psi = new ProcessStartInfo(_ffmpeg, args)
             {
                 UseShellExecute = false,
@@ -92,7 +101,9 @@ namespace DemoDriver
                 RedirectStandardOutput = true,
                 CreateNoWindow = true,
             };
-            _log.Info("recorder: starting ffmpeg (" + _area.Width + "x" + _area.Height + " at " + _area.X + "," + _area.Y + ") -> " + Path.GetFileName(_outPath));
+            _log.Info("recorder: starting ffmpeg (" + _area.Width + "x" + _area.Height + " at " + _area.X + "," + _area.Y + ", capped at " + MaxCaptureSeconds +
+                      " s) -> " + Path.GetFileName(_outPath));
+            _log.Info("recorder: ffmpeg " + Args(Path.GetFileName(_outPath)));
             _proc = Process.Start(psi);
             if (_proc == null) throw new DriverFailure("ffmpeg did not start.");
             _proc.OutputDataReceived += (s, e) => { };
@@ -154,7 +165,12 @@ namespace DemoDriver
             if (_proc == null) return;
             try
             {
-                if (!_proc.HasExited)
+                if (_proc.HasExited)
+                {
+                    _log.Warn("recorder: ffmpeg had already stopped by itself (exit code " + _proc.ExitCode + "): the capture reached its " +
+                              MaxCaptureSeconds + " s cap or failed (see " + Path.GetFileName(_logPath) + ").");
+                }
+                else
                 {
                     _log.Info("recorder: stopping ffmpeg (q)");
                     _proc.StandardInput.WriteLine("q");
@@ -162,7 +178,12 @@ namespace DemoDriver
                     _proc.StandardInput.Close();
                     // Never kill ffmpeg: that would leave a truncated file. A long wait is acceptable for the final mux.
                     if (!_proc.WaitForExit((int)(_pacing.RecorderStopSeconds * 1000)))
-                        _log.Error("recorder: ffmpeg did not exit within " + _pacing.RecorderStopSeconds + " s after q; it is left running.");
+                    {
+                        string msg = "recorder: ffmpeg (pid " + _proc.Id + ") did not exit within " + _pacing.RecorderStopSeconds +
+                                     " s after q; it is left running and stops by itself at the " + MaxCaptureSeconds + " s cap.";
+                        _log.Error(msg);
+                        Console.Error.WriteLine("*** " + msg + " ***");
+                    }
                     else
                         _log.Info("recorder: ffmpeg exited with code " + _proc.ExitCode);
                 }

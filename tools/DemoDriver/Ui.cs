@@ -539,13 +539,17 @@ namespace DemoDriver
             WaitUntil(() => string.Equals(TextOf(combo), item, StringComparison.Ordinal), _pacing.ShortWaitSeconds, id + " to show '" + item + "'");
         }
 
-        /// <summary>Waits for a message box (any top-level window with the exact title) and clicks one of its buttons.</summary>
-        public void DismissMessageBox(string title, string buttonText, double timeoutSeconds = -1)
+        /// <summary>
+        /// Waits for a message box (any top-level window with the exact title) and clicks one of its buttons;
+        /// <paramref name="beforeClick"/> runs once the box is up, just before the click.
+        /// </summary>
+        public void DismissMessageBox(string title, string buttonText, double timeoutSeconds = -1, Action beforeClick = null)
         {
             using (Expect(title))
             {
                 AutomationElement w = Window(title, timeoutSeconds < 0 ? DefaultTimeout : timeoutSeconds);
                 Thread.Sleep((int)(_pacing.PostActionSettleSeconds * 1000));
+                if (beforeClick != null) beforeClick();
                 AutomationElement b = FindButton(w, buttonText, false, _pacing.DialogWaitSeconds);
                 Click(b, "'" + buttonText + "' of '" + title + "'");
             }

@@ -95,9 +95,13 @@ namespace DemoDriver
         {
             _n.Line("s8-01", () =>
             {
+                // The window stops covering the work area now: the stage must be directly under it (review C1).
+                _stage.PlaceBelowApp(_app.Process.Id, "scene 8 restores the window");
                 _ui.ClickTitleButton(_main, "Restore");
                 _ui.WaitUntil(() => { Rectangle b = Ui.Bounds(_main); return b.Width < _stage.WorkArea.Width - 40 || b.Height < _stage.WorkArea.Height - 40; }, _pacing.WindowWaitSeconds, "the window to be restored");
+                CheckStage("scene8-restored");
                 DragToMinimumSize();
+                CheckStage("scene8-min-size");
             });
 
             _n.Line("s8-02", () =>
@@ -125,6 +129,7 @@ namespace DemoDriver
                     Rectangle b = Ui.Bounds(_main);
                     return b.Width >= _stage.WorkArea.Width - 20 && b.Height >= _stage.WorkArea.Height - 20;
                 }, _pacing.WindowWaitSeconds, "the window to be maximized again");
+                CheckStage("scene8-maximized");
             });
 
             // The one Exit click of the whole video ends the recorded part (the closing card is rendered afterwards).
