@@ -7,6 +7,9 @@
    media shows the owner's email) and its two Important items were fixed in `a3c6289` and re-reviewed clean. Next: owner prep, then
    "Ready to record?" with the voice choice, then `scripts\Record-Demo.ps1 -Voice <name>` in the background (it runs longer than
    10 min), then the spec section 6 checks. Ask the owner whether to delete `artifacts/demo/rehearsal-20261209-0100` (it holds the email).
+   DONE 2026-12-09: real recording `artifacts/demo/20261209-0902` (voice David), RUN GOOD, 7:40, 105 PASS, real DB untouched,
+   section 6 checks pass. Open owner decisions: delete the old test folders under `artifacts/demo/` (the auto-mode check blocked a
+   bulk delete), and what to do with this branch (merge into `feat/v2.82-screen-fit`, PR, or keep).
    The ledger has everything; the items below are the session 1 state.
 1. Tasks 1-5 are complete and reviewed on branch `feat/demo-video` (commits `72384ac..d6ed2a3`); Task 3 (ffmpeg 9.1) is done.
 2. Read the SDD ledger first: `.superpowers/sdd/2026-12-08-demo-video/progress.md` (rulings R1-R13, deferred minors, the real-DB baseline).
