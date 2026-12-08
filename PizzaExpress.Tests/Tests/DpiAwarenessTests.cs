@@ -43,6 +43,8 @@ namespace PizzaExpress.Tests.Tests
         {
             WinFormsTestHelper.RunInSta(() =>
             {
+                LayoutFitTests.AssertTestHostIs96Dpi();
+
                 using (var form = new Form1(Substitute.For<IOrderRepository>(), new CartService(), null,
                                             showReceiptDialogs: false))
                 {
@@ -89,7 +91,7 @@ namespace PizzaExpress.Tests.Tests
 
                 var bytes = new byte[SizeofResource(module, resource)];
                 Marshal.Copy(LockResource(LoadResource(module, resource)), bytes, 0, bytes.Length);
-                return Encoding.UTF8.GetString(bytes).TrimStart('﻿');
+                return Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
             }
             finally
             {

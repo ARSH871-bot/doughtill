@@ -47,7 +47,7 @@ namespace WindowsFormsApplication3
         {
         }
 
-        internal Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings, bool showReceiptDialogs, IOrderConfirmationService confirmationService = null, ILiveTotalService liveTotalService = null, ICartStateService cartState = null, string dataDirectory = null)
+        internal Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings, bool showReceiptDialogs, IOrderConfirmationService confirmationService = null, ILiveTotalService liveTotalService = null, ICartStateService cartState = null, string dataDirectory = null, Action<Form1> beforeResponsiveLayout = null)
         {
             _repo               = repo     ?? throw new ArgumentNullException("repo");
             _cart               = cart     ?? throw new ArgumentNullException("cart");
@@ -62,6 +62,9 @@ namespace WindowsFormsApplication3
             _dataDirectory       = dataDirectory;   // null in tests: no backup check against real AppData
             _pizzaBuilder        = new PizzaGroupBuilder(_cart);
             InitializeComponent();
+            // Test seam: stands in for the startup auto-scaling of a scaled display, which has
+            // already happened here and does not reach anything built in code afterwards.
+            beforeResponsiveLayout?.Invoke(this);
             BuildResponsiveLayout();
         }
 

@@ -19,8 +19,8 @@ namespace PizzaExpress.Tests.Tests
     /// The form is hosted as a borderless child window so that the requested client size is
     /// exact on any screen (Windows clamps top-level windows to the desktop).
     /// Each data row is one tab at one client size (in 96-DPI pixels) and one display scaling
-    /// (100/125/150%, simulated on the 96-DPI host; see SimulateScaling). Failure messages name
-    /// the controls.
+    /// (100/125/150%, simulated on the 96-DPI host; see SimulateStartupScaling). All criteria for
+    /// a row are checked on one form; failure messages name the criterion and the controls.
     /// </summary>
     [DoNotParallelize]
     [TestClass]
@@ -126,259 +126,230 @@ namespace PizzaExpress.Tests.Tests
             }
         }
 
-        public static IEnumerable<object[]> Tab1NoScrollSizes
-        {
-            get
-            {
-                foreach (int percent in ScalePercents)
-                    foreach (Size size in TargetSizes.Where(s => s.Width >= 1280 && s.Height >= 641))
-                        yield return new object[] { 1, size.Width, size.Height, percent };
-            }
-        }
-
         public static string CaseName(MethodInfo method, object[] data)
         {
             return $"{method.Name} (tab{data[0]} {data[1]}x{data[2]} at {data[3]}%)";
         }
 
-        // ── Criterion: action buttons ─────────────────────────────────────────
+        // ── All criteria for one tab, size and scaling ────────────────────────
 
         [DataTestMethod]
         [DynamicData(nameof(TabsAndSizes), DynamicDataDisplayName = nameof(CaseName))]
-        public void ActionButtons_AreFullyVisibleAboveStatusStrip(int tab, int width, int height, int percent)
+        public void Layout_MeetsAllCriteria(int tab, int width, int height, int percent)
         {
             WithForm(new Size(width, height), tab, percent, form =>
             {
-                var problems = new List<string>();
-                Rectangle strip = CheckStatusStripPinned(form, problems);
-
-                foreach (string name in ActionButtons[tab - 1])
+                var failures = new List<string>();
+                void Check(string criterion, Action<List<string>> run)
                 {
-                    var button = WinFormsTestHelper.FindByName<Button>(form, name);
-                    CheckFullyVisibleAbove(form, button, strip, problems);
-                }
-
-                Report(tab, width, height, percent, problems);
-            });
-        }
-
-        // ── Criterion: owner toolbar ──────────────────────────────────────────
-
-        [DataTestMethod]
-        [DynamicData(nameof(TabsAndSizes), DynamicDataDisplayName = nameof(CaseName))]
-        public void OwnerToolbar_IsFullyVisibleOnEveryTab(int tab, int width, int height, int percent)
-        {
-            WithForm(new Size(width, height), tab, percent, form =>
-            {
-                var problems = new List<string>();
-                Rectangle strip = CheckStatusStripPinned(form, problems);
-
-                foreach (Button button in FindOwnerButtons(form))
-                    CheckFullyVisibleAbove(form, button, strip, problems);
-
-                Report(tab, width, height, percent, problems);
-            });
-        }
-
-        // ── Criterion: no overlapping interactive controls ────────────────────
-
-        [DataTestMethod]
-        [DynamicData(nameof(TabsAndSizes), DynamicDataDisplayName = nameof(CaseName))]
-        public void InteractiveControls_DoNotOverlap(int tab, int width, int height, int percent)
-        {
-            WithForm(new Size(width, height), tab, percent, form =>
-            {
-                var controls = VisibleControls(form).Where(IsInteractive).ToList();
-                Assert.IsTrue(controls.Count > 0, "No visible interactive controls were found.");
-
-                var problems = new List<string>();
-                for (int i = 0; i < controls.Count; i++)
-                {
-                    for (int j = i + 1; j < controls.Count; j++)
+                    var problems = new List<string>();
+                    try
                     {
-                        Control a = controls[i];
-                        Control b = controls[j];
-
-                        // Siblings are compared by their bounds, even if scrolled out of view.
-                        // Others are compared by what is actually on screen, so that content
-                        // scrolled behind a pinned bar is not reported.
-                        bool siblings = a.Parent == b.Parent;
-                        Rectangle ra = siblings ? a.Bounds : VisibleRect(form, a);
-                        Rectangle rb = siblings ? b.Bounds : VisibleRect(form, b);
-
-                        if (HasArea(ra) && HasArea(rb) && ra.IntersectsWith(rb))
-                            problems.Add($"{Describe(a)} {ra} overlaps {Describe(b)} {rb}" +
-                                         (siblings ? $" (inside {Describe(a.Parent)})" : " (form coordinates)"));
+                        ResetScrolling(form);
+                        run(problems);
                     }
-                }
-
-                Report(tab, width, height, percent, problems);
-            });
-        }
-
-        // ── Criterion: nothing clipped by a parent that cannot scroll to it ───
-
-        [DataTestMethod]
-        [DynamicData(nameof(TabsAndSizes), DynamicDataDisplayName = nameof(CaseName))]
-        public void Controls_AreNotClippedByNonScrollingParent(int tab, int width, int height, int percent)
-        {
-            WithForm(new Size(width, height), tab, percent, form =>
-            {
-                var problems = new List<string>();
-                foreach (Control control in VisibleControls(form))
-                {
-                    Control parent = control.Parent;
-                    bool scrolls = parent is ScrollableControl scrollable && scrollable.AutoScroll;
-                    Rectangle area = scrolls ? parent.DisplayRectangle : parent.ClientRectangle;
-
-                    if (!area.Contains(control.Bounds))
-                        problems.Add($"{Describe(control)} {control.Bounds} is clipped by " +
-                                     $"{Describe(parent)} {area}");
-                }
-
-                Report(tab, width, height, percent, problems);
-            });
-        }
-
-        // ── Criterion: header, tab control and status strip keep to themselves ─
-
-        [DataTestMethod]
-        [DynamicData(nameof(TabsAndSizes), DynamicDataDisplayName = nameof(CaseName))]
-        public void FormRegions_DoNotOverlapAndTabHeadersAreClickable(int tab, int width, int height, int percent)
-        {
-            WithForm(new Size(width, height), tab, percent, form =>
-            {
-                var problems = new List<string>();
-                CheckFormRegions(form, problems);
-                Report(tab, width, height, percent, problems);
-            });
-        }
-
-        // ── Criterion: the content is still there and big enough to use ───────
-
-        [DataTestMethod]
-        [DynamicData(nameof(TabsAndSizes), DynamicDataDisplayName = nameof(CaseName))]
-        public void RequiredContent_IsPresentVisibleAndUsable(int tab, int width, int height, int percent)
-        {
-            WithForm(new Size(width, height), tab, percent, form =>
-            {
-                var problems = new List<string>();
-                CheckRequiredContent(form, tab, percent / 100f, problems);
-                Report(tab, width, height, percent, problems);
-            });
-        }
-
-        // ── Criterion: buttons, labels, check boxes and radios fit their text ─
-
-        [DataTestMethod]
-        [DynamicData(nameof(TabsAndSizes), DynamicDataDisplayName = nameof(CaseName))]
-        public void TextControls_AreLargeEnoughForTheirText(int tab, int width, int height, int percent)
-        {
-            WithForm(new Size(width, height), tab, percent, form =>
-            {
-                var problems = new List<string>();
-                foreach (Control c in VisibleControls(form))
-                {
-                    if ((c is Label || c is ButtonBase) && !string.IsNullOrEmpty(c.Text))
-                        CheckTextFits(c, problems);
-                }
-
-                Report(tab, width, height, percent, problems);
-            });
-        }
-
-        // ── Criterion: no horizontal scrollbar at 1024 wide and above ─────────
-
-        [DataTestMethod]
-        [DynamicData(nameof(TabsAndSizes), DynamicDataDisplayName = nameof(CaseName))]
-        public void NoHorizontalScrollbar(int tab, int width, int height, int percent)
-        {
-            WithForm(new Size(width, height), tab, percent, form =>
-            {
-                var problems = new[] { (Control)form }
-                    .Concat(VisibleControls(form))
-                    .Where(c => HasScrollbar(c, WsHScroll))
-                    .Select(c => $"{Describe(c)} {c.Bounds} shows a horizontal scrollbar")
-                    .ToList();
-
-                Report(tab, width, height, percent, problems);
-            });
-        }
-
-        // ── Criterion: Place Your Order needs no scrolling at >= 1280x641 ─────
-
-        [DataTestMethod]
-        [DynamicData(nameof(Tab1NoScrollSizes), DynamicDataDisplayName = nameof(CaseName))]
-        public void Tab1Content_NeedsNoScrolling(int tab, int width, int height, int percent)
-        {
-            WithForm(new Size(width, height), tab, percent, form =>
-            {
-                var problems = new List<string>();
-                Rectangle strip = CheckStatusStripPinned(form, problems);
-
-                foreach (Control c in new[] { (Control)form }.Concat(VisibleControls(form)))
-                {
-                    if (HasScrollbar(c, WsVScroll))
-                        problems.Add($"{Describe(c)} {c.Bounds} shows a vertical scrollbar");
-                }
-
-                var page = WinFormsTestHelper.FindByName<TabPage>(form, "tabPage1");
-                foreach (Control c in new[] { (Control)page }.Concat(VisibleControls(page)))
-                {
-                    Rectangle full  = RectInForm(form, c);
-                    Rectangle shown = VisibleRect(form, c);
-                    if (shown != full)
-                        problems.Add($"{Describe(c)} {full} is only visible as {shown}");
-                    else if (full.Bottom > strip.Top)
-                        problems.Add($"{Describe(c)} {full} reaches below the status strip top {strip.Top}");
-                }
-
-                Report(tab, width, height, percent, problems);
-            });
-        }
-
-        // ── Criterion: at 1024x689 content may scroll, the action bar stays ───
-
-        [DataTestMethod]
-        [DataRow(100)]
-        [DataRow(125)]
-        [DataRow(150)]
-        public void Tab1_At1024x689_ActionBarStaysPinnedWhenContentScrolls(int percent)
-        {
-            WithForm(new Size(1024, 689), 1, percent, form =>
-            {
-                var problems = new List<string>();
-                Rectangle strip = CheckStatusStripPinned(form, problems);
-
-                var buttons = ActionButtons[0]
-                    .Select(n => WinFormsTestHelper.FindByName<Button>(form, n))
-                    .ToList();
-                var before = buttons.Select(b => RectInForm(form, b)).ToList();
-
-                foreach (Button button in buttons)
-                {
-                    for (Control p = button.Parent; p != null; p = p == form ? null : p.Parent)
+                    catch (Exception ex)   // one broken criterion must not hide the others
                     {
-                        if (p is ScrollableControl s && s.AutoScroll)
-                            problems.Add($"{Describe(button)} sits inside scrolling container {Describe(p)}");
+                        problems.Add(ex.Message);
                     }
+
+                    if (problems.Count > 0)
+                        failures.Add($"[{criterion}] {problems.Count} problem(s)" + Environment.NewLine + "  " +
+                                     string.Join(Environment.NewLine + "  ", problems));
                 }
 
-                // Scroll every scrolling container to its bottom.
-                foreach (ScrollableControl s in ScrollContainers(form))
-                    s.AutoScrollPosition = new Point(0, 100000);
-                WinFormsTestHelper.PumpEvents();
+                // These only look at the form.
+                Check("action buttons visible above the status strip", p => CheckActionButtons(form, tab, p));
+                Check("owner toolbar visible", p => CheckOwnerToolbar(form, p));
+                Check("interactive controls do not overlap", p => CheckNoOverlaps(form, p));
+                Check("nothing clipped by a non-scrolling parent", p => CheckNotClipped(form, p));
+                Check("form regions and tab headers", p => CheckFormRegions(form, p));
+                Check("text fits its control", p => CheckAllTextFits(form, p));
+                Check("no horizontal scrollbar", p => CheckNoHorizontalScrollbar(form, p));
+                if (tab == 1 && width >= 1280 && height >= 641)
+                    Check("tab 1 needs no scrolling", p => CheckNoScrollingNeeded(form, p));
 
-                for (int i = 0; i < buttons.Count; i++)
-                {
-                    Rectangle after = RectInForm(form, buttons[i]);
-                    if (after != before[i])
-                        problems.Add($"{Describe(buttons[i])} moved from {before[i]} to {after} when scrolled");
-                    CheckFullyVisibleAbove(form, buttons[i], strip, problems);
-                }
+                // These scroll or change the form, so they run last.
+                Check("required content present and usable",
+                      p => CheckRequiredContent(form, tab, percent / 100f, p));
+                if (tab == 1 && width == 1024 && height == 689)
+                    Check("action bar stays pinned when content scrolls", p => CheckActionBarStaysPinned(form, p));
+                if (tab == 3 && width == 1280 && height == 641)
+                    Check("long promo message stays visible", p => CheckLongPromoMessage(form, p));
+                if (tab == 2 && height != 785 && (width == 1024 || width == 1536))
+                    Check("order columns use the list width", p => CheckOrderColumns(form, p));
 
-                Report(1, 1024, 689, percent, problems);
+                Report(tab, width, height, percent, failures);
             });
+        }
+
+        private static void CheckActionButtons(Form1 form, int tab, List<string> problems)
+        {
+            Rectangle strip = CheckStatusStripPinned(form, problems);
+
+            foreach (string name in ActionButtons[tab - 1])
+            {
+                var button = WinFormsTestHelper.FindByName<Button>(form, name);
+                CheckFullyVisibleAbove(form, button, strip, problems);
+            }
+        }
+
+        private static void CheckOwnerToolbar(Form1 form, List<string> problems)
+        {
+            Rectangle strip = CheckStatusStripPinned(form, problems);
+
+            foreach (Button button in FindOwnerButtons(form))
+                CheckFullyVisibleAbove(form, button, strip, problems);
+        }
+
+        private static void CheckNoOverlaps(Form1 form, List<string> problems)
+        {
+            var controls = VisibleControls(form).Where(IsInteractive).ToList();
+            Assert.IsTrue(controls.Count > 0, "No visible interactive controls were found.");
+
+            for (int i = 0; i < controls.Count; i++)
+            {
+                for (int j = i + 1; j < controls.Count; j++)
+                {
+                    Control a = controls[i];
+                    Control b = controls[j];
+
+                    // Siblings are compared by their bounds, even if scrolled out of view.
+                    // Others are compared by what is actually on screen, so that content
+                    // scrolled behind a pinned bar is not reported.
+                    bool siblings = a.Parent == b.Parent;
+                    Rectangle ra = siblings ? a.Bounds : VisibleRect(form, a);
+                    Rectangle rb = siblings ? b.Bounds : VisibleRect(form, b);
+
+                    if (HasArea(ra) && HasArea(rb) && ra.IntersectsWith(rb))
+                        problems.Add($"{Describe(a)} {ra} overlaps {Describe(b)} {rb}" +
+                                     (siblings ? $" (inside {Describe(a.Parent)})" : " (form coordinates)"));
+                }
+            }
+        }
+
+        private static void CheckNotClipped(Form1 form, List<string> problems)
+        {
+            foreach (Control control in VisibleControls(form))
+            {
+                Control parent = control.Parent;
+                bool scrolls = parent is ScrollableControl scrollable && scrollable.AutoScroll;
+                Rectangle area = scrolls ? parent.DisplayRectangle : parent.ClientRectangle;
+
+                if (!area.Contains(control.Bounds))
+                    problems.Add($"{Describe(control)} {control.Bounds} is clipped by " +
+                                 $"{Describe(parent)} {area}");
+            }
+        }
+
+        private static void CheckAllTextFits(Form1 form, List<string> problems)
+        {
+            foreach (Control c in VisibleControls(form))
+            {
+                if ((c is Label || c is ButtonBase) && !string.IsNullOrEmpty(c.Text))
+                    CheckTextFits(c, problems);
+            }
+        }
+
+        private static void CheckNoHorizontalScrollbar(Form1 form, List<string> problems)
+        {
+            problems.AddRange(new[] { (Control)form }
+                .Concat(VisibleControls(form))
+                .Where(c => HasScrollbar(c, WsHScroll))
+                .Select(c => $"{Describe(c)} {c.Bounds} shows a horizontal scrollbar"));
+        }
+
+        /// <summary>Place Your Order needs no scrolling at 1280x641 and above.</summary>
+        private static void CheckNoScrollingNeeded(Form1 form, List<string> problems)
+        {
+            Rectangle strip = CheckStatusStripPinned(form, problems);
+
+            foreach (Control c in new[] { (Control)form }.Concat(VisibleControls(form)))
+            {
+                if (HasScrollbar(c, WsVScroll))
+                    problems.Add($"{Describe(c)} {c.Bounds} shows a vertical scrollbar");
+            }
+
+            var page = WinFormsTestHelper.FindByName<TabPage>(form, "tabPage1");
+            foreach (Control c in new[] { (Control)page }.Concat(VisibleControls(page)))
+            {
+                Rectangle full  = RectInForm(form, c);
+                Rectangle shown = VisibleRect(form, c);
+                if (shown != full)
+                    problems.Add($"{Describe(c)} {full} is only visible as {shown}");
+                else if (full.Bottom > strip.Top)
+                    problems.Add($"{Describe(c)} {full} reaches below the status strip top {strip.Top}");
+            }
+        }
+
+        /// <summary>At 1024x689 the content may scroll, but the action bar stays where it is.</summary>
+        private static void CheckActionBarStaysPinned(Form1 form, List<string> problems)
+        {
+            Rectangle strip = CheckStatusStripPinned(form, problems);
+
+            var buttons = ActionButtons[0]
+                .Select(n => WinFormsTestHelper.FindByName<Button>(form, n))
+                .ToList();
+            var before = buttons.Select(b => RectInForm(form, b)).ToList();
+
+            foreach (Button button in buttons)
+            {
+                for (Control p = button.Parent; p != null; p = p == form ? null : p.Parent)
+                {
+                    if (p is ScrollableControl s && s.AutoScroll)
+                        problems.Add($"{Describe(button)} sits inside scrolling container {Describe(p)}");
+                }
+            }
+
+            // Scroll every scrolling container to its bottom.
+            foreach (ScrollableControl s in ScrollContainers(form))
+                s.AutoScrollPosition = new Point(0, 100000);
+            WinFormsTestHelper.PumpEvents();
+
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                Rectangle after = RectInForm(form, buttons[i]);
+                if (after != before[i])
+                    problems.Add($"{Describe(buttons[i])} moved from {before[i]} to {after} when scrolled");
+                CheckFullyVisibleAbove(form, buttons[i], strip, problems);
+            }
+        }
+
+        /// <summary>The order list uses its width, even for a long order.</summary>
+        private static void CheckOrderColumns(Form1 form, List<string> problems)
+        {
+            var list = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
+            for (int i = 0; i < 60; i++)
+                list.Items.Add(new ListViewItem(new[] { "Item " + i, "1", "1.00" }));
+            WinFormsTestHelper.PumpEvents();
+
+            int columns = list.Columns.Cast<ColumnHeader>().Sum(c => c.Width);
+            if (HasScrollbar(list, WsHScroll))
+                problems.Add($"Columns {columns} wide give a horizontal scrollbar in a list " +
+                             $"{list.ClientSize.Width} wide.");
+            if (columns < list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth)
+                problems.Add($"Columns use only {columns} of the list's {list.ClientSize.Width} pixels.");
+        }
+
+        /// <summary>A long promo message is shown without scrolling.</summary>
+        private static void CheckLongPromoMessage(Form1 form, List<string> problems)
+        {
+            var status = WinFormsTestHelper.FindByName<Label>(form, "lblPromoStatus");
+            status.Text = "MANAGER50 needs the staff PIN before it can be applied. " +
+                          "Ask the shift manager to enter it, then press Apply again.";
+            form.PerformLayout();
+            WinFormsTestHelper.PumpEvents();
+
+            if (RectInForm(form, status) != VisibleRect(form, status))
+                problems.Add($"The promo message is cut off: {RectInForm(form, status)}, " +
+                             $"visible part {VisibleRect(form, status)}");
+            if (!status.Parent.ClientRectangle.Contains(status.Bounds))
+                problems.Add($"{Describe(status)} {status.Bounds} is clipped by {Describe(status.Parent)}.");
+            foreach (Control c in VisibleControls(form))
+            {
+                if (HasScrollbar(c, WsVScroll))
+                    problems.Add($"{Describe(c)} shows a vertical scrollbar.");
+            }
         }
 
         // ── Criterion: minimum window size ────────────────────────────────────
@@ -389,11 +360,8 @@ namespace PizzaExpress.Tests.Tests
         [DataRow(150)]
         public void MinimumSize_IsAtMost1000x640(int percent)
         {
-            WithHostedForm(form =>
+            WithHostedForm(percent, form =>
             {
-                if (percent != 100)
-                    SimulateScaling(form, percent / 100f);
-
                 Size min = form.MinimumSize;
                 Size max = Physical(new Size(1000, 640), percent);
                 Assert.IsTrue(min.Width <= max.Width && min.Height <= max.Height,
@@ -402,55 +370,110 @@ namespace PizzaExpress.Tests.Tests
             });
         }
 
-        // ── Criterion: the order list uses its width, even for a long order ───
+        // ── Criterion: sizes built in code follow the display scaling ─────────
 
-        [DataTestMethod]
-        [DataRow(1024, 689, 100)]
-        [DataRow(1536, 881, 100)]
-        [DataRow(1024, 689, 125)]
-        [DataRow(1536, 881, 125)]
-        [DataRow(1024, 689, 150)]
-        [DataRow(1536, 881, 150)]
-        public void Tab2_OrderColumnsUseTheListWidth(int width, int height, int percent)
+        /// <summary>
+        /// Code-built controls are not auto-scaled, so a pixel literal that misses ScaleToDpi stays
+        /// at its 96-DPI value on a scaled display. Form1 is built at 100% and at 200% (a whole
+        /// factor, so spacing must double exactly) and every pixel size is compared.
+        /// </summary>
+        [TestMethod]
+        public void CodeBuiltSizes_FollowTheDisplayScaling()
         {
-            WithForm(new Size(width, height), 2, percent, form =>
+            var problems = new List<string>();
+            for (int tab = 1; tab <= 3; tab++)
             {
-                var list = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
-                for (int i = 0; i < 60; i++)
-                    list.Items.Add(new ListViewItem(new[] { "Item " + i, "1", "1.00" }));
-                WinFormsTestHelper.PumpEvents();
+                Dictionary<string, Metric> at100 = MeasureTab(tab, 100);
+                Dictionary<string, Metric> at200 = MeasureTab(tab, 200);
+                CollectionAssert.AreEquivalent(at100.Keys.ToList(), at200.Keys.ToList(),
+                    "The two forms must have the same controls.");
 
-                int columns = list.Columns.Cast<ColumnHeader>().Sum(c => c.Width);
-                Assert.IsFalse(HasScrollbar(list, WsHScroll),
-                    $"Columns {columns} wide give a horizontal scrollbar in a list {list.ClientSize.Width} wide.");
-                Assert.IsTrue(columns >= list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth,
-                    $"Columns use only {columns} of the list's {list.ClientSize.Width} pixels.");
-            });
+                foreach (var pair in at100)
+                {
+                    Metric small = pair.Value;
+                    int large = at200[pair.Key].Value;
+                    bool scaled =
+                        small.Value == 0 ||
+                        (small.IsDefault && at200[pair.Key].IsDefault) ||   // WinForms defaults are not ours
+                        (small.Exact ? large == 2 * small.Value : large >= 1.5 * small.Value);
+                    if (!scaled)
+                        problems.Add($"{pair.Key} is {small.Value} at 100% and {large} at 200%");
+                }
+            }
+
+            Assert.AreEqual(0, problems.Count,
+                "Sizes that do not follow the display scaling (missing ScaleToDpi?):" + Environment.NewLine +
+                string.Join(Environment.NewLine, problems.Distinct()));
         }
 
-        // ── Criterion: a long promo message is shown without scrolling ────────
-
-        [DataTestMethod]
-        [DataRow(100)]
-        [DataRow(125)]
-        [DataRow(150)]
-        public void Tab3_LongPromoMessageStaysVisibleAt1280x641(int percent)
+        private struct Metric
         {
-            WithForm(new Size(1280, 641), 3, percent, form =>
-            {
-                var status = WinFormsTestHelper.FindByName<Label>(form, "lblPromoStatus");
-                status.Text = "MANAGER50 needs the staff PIN before it can be applied. " +
-                              "Ask the shift manager to enter it, then press Apply again.";
-                form.PerformLayout();
-                WinFormsTestHelper.PumpEvents();
+            public int  Value;
+            public bool Exact;       // spacing and size limits: nothing but the scale decides them
+            public bool IsDefault;
+        }
 
-                Assert.AreEqual(RectInForm(form, status), VisibleRect(form, status),
-                    "The promo message is cut off.");
-                Assert.IsTrue(status.Parent.ClientRectangle.Contains(status.Bounds),
-                    $"{Describe(status)} {status.Bounds} is clipped by {Describe(status.Parent)}.");
-                foreach (Control c in VisibleControls(form))
-                    Assert.IsFalse(HasScrollbar(c, WsVScroll), $"{Describe(c)} shows a vertical scrollbar.");
-            });
+        /// <summary>
+        /// Margin, padding, minimum and maximum size, width, height and list column widths of every
+        /// visible control on the tab, keyed by control path and property.
+        /// </summary>
+        private static Dictionary<string, Metric> MeasureTab(int tab, int percent)
+        {
+            var metrics = new Dictionary<string, Metric>();
+            WithForm(new Size(1536, 881), tab, percent, form => Measure(form, "Form1", metrics));
+            return metrics;
+        }
+
+        private static void Measure(Control c, string path, Dictionary<string, Metric> metrics)
+        {
+            void Add(string property, int value, bool exact, bool isDefault = false)
+            {
+                metrics[path + " " + property] = new Metric { Value = value, Exact = exact, IsDefault = isDefault };
+            }
+
+            void AddSides(string property, Padding value, string defaultProperty)
+            {
+                var standard = (Padding)typeof(Control)
+                    .GetProperty(defaultProperty, BindingFlags.Instance | BindingFlags.NonPublic)
+                    .GetValue(c);
+                bool isDefault = value == standard;
+                Add(property + ".Left", value.Left, true, isDefault);
+                Add(property + ".Top", value.Top, true, isDefault);
+                Add(property + ".Right", value.Right, true, isDefault);
+                Add(property + ".Bottom", value.Bottom, true, isDefault);
+            }
+
+            // The form's own size and margin come from the hosting, so they are not measured.
+            if (!(c is Form))
+            {
+                AddSides("Margin", c.Margin, "DefaultMargin");
+                Add("Width", c.Width, false);
+                Add("Height", c.Height, false);
+            }
+
+            AddSides("Padding", c.Padding, "DefaultPadding");
+            Add("MinimumSize.Width", c.MinimumSize.Width, true);
+            Add("MinimumSize.Height", c.MinimumSize.Height, true);
+            // The promo message's width limit comes from field positions, which follow the font.
+            bool derived = c.Name == "lblPromoStatus";
+            Add("MaximumSize.Width", c.MaximumSize.Width, !derived);
+            Add("MaximumSize.Height", c.MaximumSize.Height, !derived);
+
+            if (c is ListView list)
+            {
+                foreach (ColumnHeader column in list.Columns)
+                    Add($"column '{column.Text}'.Width", column.Width, false);
+            }
+
+            if (c is UpDownBase || c is ComboBox || c is ListView || c is DataGridView || c is ToolStrip)
+                return;
+
+            for (int i = 0; i < c.Controls.Count; i++)
+            {
+                Control child = c.Controls[i];
+                if (child.Visible)
+                    Measure(child, $"{path} > {Describe(child)}#{i}", metrics);
+            }
         }
 
         // ── Screenshots for manual review (opt-in) ────────────────────────────
@@ -489,12 +512,21 @@ namespace PizzaExpress.Tests.Tests
 
         // ── Hosting ───────────────────────────────────────────────────────────
 
-        /// <summary>Shows a fresh Form1 as a borderless child of a host window.</summary>
-        private static void WithHostedForm(Action<Form1> action)
+        /// <summary>
+        /// Shows a fresh Form1, as built on a display scaled to <paramref name="percent"/>, as a
+        /// borderless child of a host window.
+        /// </summary>
+        private static void WithHostedForm(int percent, Action<Form1> action)
         {
             WinFormsTestHelper.RunInSta(() =>
             {
                 AssertTestHostIs96Dpi();
+
+                float scale = percent / 100f;
+                var scaledFonts = new List<Font>();
+                Action<Form1> startupScaling = null;
+                if (percent != 100)
+                    startupScaling = f => SimulateStartupScaling(f, scale, scaledFonts);
 
                 using (var host = new Form
                 {
@@ -504,7 +536,8 @@ namespace PizzaExpress.Tests.Tests
                     Location      = Point.Empty,
                 })
                 using (var form = new Form1(Substitute.For<IOrderRepository>(), new CartService(), null,
-                                            showReceiptDialogs: false))
+                                            showReceiptDialogs: false,
+                                            beforeResponsiveLayout: startupScaling))
                 {
                     form.TopLevel        = false;
                     form.FormBorderStyle = FormBorderStyle.None;
@@ -513,17 +546,26 @@ namespace PizzaExpress.Tests.Tests
                     form.Show();
                     WinFormsTestHelper.PumpEvents();
 
+                    if (percent != 100)
+                    {
+                        ScaleFonts(form, scale, scaledFonts);   // fonts set in code or on Load
+                        form.PerformLayout();
+                        WinFormsTestHelper.PumpEvents();
+                    }
+
+                    Assert.AreEqual(scale, form.LayoutScale, 0.0001f,
+                        "Form1.LayoutScale must follow the simulated scaling exactly once.");
                     action(form);
                 }
             });
         }
 
-        private static void AssertTestHostIs96Dpi()
+        internal static void AssertTestHostIs96Dpi()
         {
             using (Graphics screen = Graphics.FromHwnd(IntPtr.Zero))
             {
                 if (screen.DpiX != 96f || screen.DpiY != 96f)
-                    Assert.Fail($"LayoutFitTests need a 96 DPI test host, but this one runs at " +
+                    Assert.Fail($"Layout tests need a 96 DPI test host, but this one runs at " +
                                 $"{screen.DpiX}x{screen.DpiY} DPI. The sizes below are 96 DPI pixels, so no " +
                                 "layout result would be meaningful. Use a DPI-unaware test host or 100% scaling.");
             }
@@ -535,11 +577,9 @@ namespace PizzaExpress.Tests.Tests
         /// </summary>
         private static void WithForm(Size logicalClient, int tab, int percent, Action<Form1> action)
         {
-            WithHostedForm(form =>
+            WithHostedForm(percent, form =>
             {
                 form.WindowState = FormWindowState.Normal;
-                if (percent != 100)
-                    SimulateScaling(form, percent / 100f);
 
                 Size client = Physical(logicalClient, percent);
                 form.MinimumSize = Size.Empty;   // asserted separately; must not distort the sizes here
@@ -551,9 +591,7 @@ namespace PizzaExpress.Tests.Tests
                 WinFormsTestHelper.PumpEvents();
 
                 // Focus changes can auto-scroll; every criterion is measured unscrolled.
-                foreach (ScrollableControl s in ScrollContainers(form))
-                    s.AutoScrollPosition = Point.Empty;
-                WinFormsTestHelper.PumpEvents();
+                ResetScrolling(form);
 
                 // A borderless window's size is its client size, less any scrollbars.
                 var actual = new Size(
@@ -567,48 +605,60 @@ namespace PizzaExpress.Tests.Tests
 
         /// <summary>
         /// Does to Form1, on this 96-DPI host, what a display scaled by <paramref name="scale"/>
-        /// does in the real (System DPI aware) app: every control is resized by the factor, as
-        /// AutoScaleMode.Dpi does at startup, and every font grows by the factor too, because a
-        /// point size renders bigger at a higher DPI. Control.Scale leaves fonts alone, so without
-        /// the second step no clipped text could be caught. Sizes the app computes later (such as
-        /// the order list's column widths) follow Form1.LayoutScale, as they do at real DPI.
+        /// does in the real (System DPI aware) app. It runs where the startup auto-scaling runs:
+        /// after the designer controls exist and before anything is built in code. So designer
+        /// controls are resized by the factor, as AutoScaleMode.Dpi does, while sizes built in
+        /// code afterwards must use Form1.LayoutScale themselves, as at real DPI. Fonts grow by
+        /// the factor too, because a point size renders bigger at a higher DPI.
         /// </summary>
-        private static void SimulateScaling(Form1 form, float scale)
+        private static void SimulateStartupScaling(Form1 form, float scale, List<Font> scaledFonts)
         {
+            // Control.Scale makes two ScaleControl passes on a control whose RequiredScaling is
+            // partly set (by sizes set in code), and each pass scales its padding, margin and
+            // minimum size, so those would grow twice. The startup auto-scaling of the real app
+            // makes one pass, so every control is reset to get exactly one.
+            foreach (Control c in new[] { (Control)form }.Concat(AllControls(form)))
+                RequiredScaling.SetValue(c, BoundsSpecified.None);
+
+            form.Scale(new SizeF(scale, scale));
+            ScaleFonts(form, scale, scaledFonts);
+        }
+
+        /// <summary>
+        /// Scales every font that is not in <paramref name="scaledFonts"/> yet, and adds the new
+        /// ones to it, so that a second call only reaches fonts set since the first.
+        /// </summary>
+        private static void ScaleFonts(Form1 form, float scale, List<Font> scaledFonts)
+        {
+            bool Done(Font font) => scaledFonts.Any(f => ReferenceEquals(f, font));
+            Font Grow(Font font)
+            {
+                Font grown = Scaled(font, scale);
+                scaledFonts.Add(grown);
+                return grown;
+            }
+
             // A font set on a control is inherited by its children, so only fonts set directly
             // are scaled. The form's own font reaches its direct children; tool strips do not
             // inherit fonts, so they and their items are done separately.
             List<Control> controls = AllControls(form).ToList();
             var ownFont = controls
-                .Where(c => !(c is ToolStrip) && (HasOwnFont(c) || c.Parent == form))
+                .Where(c => !(c is ToolStrip) && (HasOwnFont(c) || c.Parent == form) && !Done(c.Font))
                 .ToList();
             var strips = controls.OfType<ToolStrip>()
-                .Select(s => (Strip: s, Items: s.Items.Cast<ToolStripItem>().Where(HasOwnFont).ToList()))
+                .Select(s => (Strip: s, Items: s.Items.Cast<ToolStripItem>()
+                                               .Where(i => HasOwnFont(i) && !Done(i.Font)).ToList()))
                 .ToList();
 
-            // Control.Scale makes two ScaleControl passes on a control whose RequiredScaling is
-            // partly set (by sizes set in code), and each pass scales its padding, margin and
-            // minimum size, so those would grow twice. The startup auto-scaling of the real app
-            // makes one pass, so every control is reset to get exactly one.
-            foreach (Control c in new[] { (Control)form }.Concat(controls))
-                RequiredScaling.SetValue(c, BoundsSpecified.None);
-
-            form.Scale(new SizeF(scale, scale));
-
             foreach (Control c in ownFont)
-                c.Font = Scaled(c.Font, scale);
+                c.Font = Grow(c.Font);
             foreach (var (strip, items) in strips)
             {
-                strip.Font = Scaled(strip.Font, scale);
+                if (!Done(strip.Font))
+                    strip.Font = Grow(strip.Font);
                 foreach (ToolStripItem item in items)
-                    item.Font = Scaled(item.Font, scale);
+                    item.Font = Grow(item.Font);
             }
-
-            form.PerformLayout();
-            WinFormsTestHelper.PumpEvents();
-
-            Assert.AreEqual(scale, form.LayoutScale, 0.0001f,
-                "Form1.LayoutScale must follow the simulated scaling exactly once.");
         }
 
         private static Font Scaled(Font font, float scale)
@@ -705,6 +755,13 @@ namespace PizzaExpress.Tests.Tests
                 .OfType<ScrollableControl>()
                 .Where(s => s.AutoScroll)
                 .ToList();
+        }
+
+        private static void ResetScrolling(Form1 form)
+        {
+            foreach (ScrollableControl s in ScrollContainers(form))
+                s.AutoScrollPosition = Point.Empty;
+            WinFormsTestHelper.PumpEvents();
         }
 
         private static bool IsInteractive(Control c)
@@ -955,14 +1012,14 @@ namespace PizzaExpress.Tests.Tests
             return string.IsNullOrEmpty(c.Text) ? c.GetType().Name : $"{c.GetType().Name} '{c.Text}'";
         }
 
-        private static void Report(int tab, int width, int height, int percent, ICollection<string> problems)
+        private static void Report(int tab, int width, int height, int percent, ICollection<string> failures)
         {
-            if (problems.Count == 0)
+            if (failures.Count == 0)
                 return;
 
-            Assert.Fail($"tab{tab} at {width}x{height}, {percent}% scaling: {problems.Count} problem(s)" +
+            Assert.Fail($"tab{tab} at {width}x{height}, {percent}% scaling: {failures.Count} criterion(s) failed" +
                         Environment.NewLine +
-                        string.Join(Environment.NewLine, problems));
+                        string.Join(Environment.NewLine, failures));
         }
     }
 }
