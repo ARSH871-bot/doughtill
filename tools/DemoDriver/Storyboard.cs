@@ -251,7 +251,7 @@ namespace DemoDriver
 
         // ---------------------------------------------------------------- table reader
 
-        private static List<MdTable> ReadTables(string[] lines, List<string> errors)
+        internal static List<MdTable> ReadTables(string[] lines, List<string> errors)
         {
             var tables = new List<MdTable>();
             string section = string.Empty;

@@ -11,6 +11,7 @@ namespace DemoDriver
         GuardTest, // diagnostic: proves the abort guard fires (moves only the cursor, no clicks, no app)
         Dump, // diagnostic: launch, dump the UI Automation tree of the main window, close the app we started
         RecorderTest, // diagnostic: capture the stage for a few seconds with ffmpeg and stop it with q
+        SelfTest, // diagnostic: the hiring-video data checks (parser, fill ...); no app, no stage, no recorder, no input
     }
 
     /// <summary>Command line of the driver.</summary>
@@ -37,8 +38,9 @@ namespace DemoDriver
 
         public const string Usage =
             "DemoDriver --exe <app.exe> [--data <dir>] [--storyboard <file>] [--out <dir>]\r\n" +
-            "           [--mode seed|record|all] [--dry-run] [--no-voice] [--voice <name>] [--rate <n>]\r\n" +
+            "           [--mode seed|record|all|selftest] [--dry-run] [--no-voice] [--voice <name>] [--rate <n>]\r\n" +
             "           [--record <rawVideoPath>] [--ffmpeg <ffmpeg.exe>]\r\n" +
+            "  --mode selftest  data checks of the hiring-video code only (no app, stage, recorder or input; --out is optional)\r\n" +
             "  --dry-run   fast pacing and no voice (still moves the real mouse and types)\r\n" +
             "  --test-realdb <file>  guard self-test only (--mode guardtest): watch a scratch file and modify it, expect exit 9\r\n" +
             "  --record <raw.mkv>  capture the screen with ffmpeg during the recorded pass; --ffmpeg <ffmpeg.exe> overrides the search\r\n" +
@@ -75,7 +77,8 @@ namespace DemoDriver
                         else if (m == "dump") o.Mode = RunMode.Dump;
                         else if (m == "guardtest") o.Mode = RunMode.GuardTest;
                         else if (m == "recorder") o.Mode = RunMode.RecorderTest;
-                        else throw new UsageException("--mode must be seed, record or all (got '" + m + "')");
+                        else if (m == "selftest") o.Mode = RunMode.SelfTest;
+                        else throw new UsageException("--mode must be seed, record, all or selftest (got '" + m + "')");
                         break;
                     case "--dry-run": o.DryRun = true; break;
                     case "--play-audio": o.PlayAudio = true; break;
@@ -123,18 +126,23 @@ namespace DemoDriver
                 o.ExePath = Path.Combine(repo, "WindowsFormsApplication3", "bin", "Release", "net48", "WindowsFormsApplication3.exe");
             if (string.IsNullOrEmpty(o.StoryboardPath) && repo != null)
                 o.StoryboardPath = Path.Combine(repo, "docs", "demo", "storyboard.md");
-            if (string.IsNullOrEmpty(o.OutDir) && repo != null)
+            if (string.IsNullOrEmpty(o.OutDir) && repo != null && o.Mode == RunMode.SelfTest)
+                o.OutDir = Path.Combine(repo, "artifacts", "demo", "selftest");
+            else if (string.IsNullOrEmpty(o.OutDir) && repo != null)
             {
                 string stamp = DateTime.Now.ToString("yyyyMMdd-HHmm");
                 o.OutDir = Path.Combine(repo, "artifacts", "demo", (o.DryRun ? "dryrun-" : string.Empty) + stamp);
             }
 
-            if (string.IsNullOrEmpty(o.ExePath)) throw new UsageException("--exe is required (repo root not found).");
-            if (string.IsNullOrEmpty(o.StoryboardPath)) throw new UsageException("--storyboard is required (repo root not found).");
             if (string.IsNullOrEmpty(o.OutDir)) throw new UsageException("--out is required (repo root not found).");
+            if (o.Mode != RunMode.SelfTest)
+            {
+                if (string.IsNullOrEmpty(o.ExePath)) throw new UsageException("--exe is required (repo root not found).");
+                if (string.IsNullOrEmpty(o.StoryboardPath)) throw new UsageException("--storyboard is required (repo root not found).");
+                o.ExePath = Path.GetFullPath(o.ExePath);
+                o.StoryboardPath = Path.GetFullPath(o.StoryboardPath);
+            }
 
-            o.ExePath = Path.GetFullPath(o.ExePath);
-            o.StoryboardPath = Path.GetFullPath(o.StoryboardPath);
             o.OutDir = Path.GetFullPath(o.OutDir);
             if (!string.IsNullOrEmpty(o.DataDir)) o.DataDir = Path.GetFullPath(o.DataDir);
             return o;

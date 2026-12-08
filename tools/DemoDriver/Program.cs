@@ -24,6 +24,17 @@ namespace DemoDriver
             }
 
             Directory.CreateDirectory(opts.OutDir);
+            if (opts.Mode == RunMode.SelfTest)
+            {
+                // Pure data checks: no real-DB guard, no stage, no app, no recorder, no input.
+                using (var testLog = new DriverLog(Path.Combine(opts.OutDir, "driver.log")))
+                {
+                    testLog.Info("DemoDriver selftest");
+                    int failures = HiringSelfTest.Run(testLog);
+                    return failures == 0 ? ExitCodes.Ok : ExitCodes.Failure;
+                }
+            }
+
             using (var log = new DriverLog(Path.Combine(opts.OutDir, "driver.log")))
             {
                 return new Runner(opts, log).Run();
