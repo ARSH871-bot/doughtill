@@ -16,7 +16,7 @@ namespace WindowsFormsApplication3
     /// Supports live SQL-backed text search, date range filtering, column sorting, and CSV export.
     /// Built entirely in code  -  no Designer file.
     /// </summary>
-    public class OrderHistoryForm : Form
+    public class OrderHistoryForm : ScaledForm
     {
         private static readonly TimeSpan SensitiveActionAuthWindow = TimeSpan.FromMinutes(10);
 
@@ -305,6 +305,8 @@ namespace WindowsFormsApplication3
             Controls.Add(statsPanel);
             Controls.Add(filterPanel);
             Controls.Add(btnPanel);
+
+            FinishLayout();
         }
 
         // -- Column-header click sorting --

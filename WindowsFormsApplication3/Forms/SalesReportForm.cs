@@ -14,7 +14,7 @@ namespace WindowsFormsApplication3.Forms
     /// top-selling items, and payment-method split for any date range.
     /// Fully dark-themed, matches the rest of the application.
     /// </summary>
-    public class SalesReportForm : Form
+    public class SalesReportForm : ScaledForm
     {
         private readonly IOrderRepository _repo;
 
@@ -125,8 +125,8 @@ namespace WindowsFormsApplication3.Forms
 
             _btnToday  = MakeSmallButton("Today",       new Point(340, 10));
             _btnWeek   = MakeSmallButton("This Week",   new Point(400, 10));
-            _btnMonth  = MakeSmallButton("This Month",  new Point(476, 10));
-            _btnRun    = MakeSmallButton("Run Report",  new Point(562, 10), ClrBrand);
+            _btnMonth  = MakeSmallButton("This Month",  new Point(484, 10));
+            _btnRun    = MakeSmallButton("Run Report",  new Point(588, 10), ClrBrand);
 
             _btnToday.Click += (s, e) => { _dtpFrom.Value = DateTime.Today; _dtpTo.Value = DateTime.Today; RunReport(); };
             _btnWeek.Click  += (s, e) =>
@@ -212,6 +212,8 @@ namespace WindowsFormsApplication3.Forms
             Controls.Add(filterPanel);
             Controls.Add(header);
             Controls.Add(btnPanel);
+
+            FinishLayout();
         }
 
         // ── Report execution ──────────────────────────────────────────────────
@@ -366,6 +368,7 @@ namespace WindowsFormsApplication3.Forms
                 lv.Columns.Add(headers[i], widths[i]);
 
             lv.OwnerDraw = false;
+            FillWidth(lv);
             return lv;
         }
 

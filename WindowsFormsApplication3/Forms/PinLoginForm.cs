@@ -9,7 +9,7 @@ namespace WindowsFormsApplication3.Forms
     /// Staff PIN entry dialog shown at application startup and reused for
     /// sensitive actions when needed.
     /// </summary>
-    public class PinLoginForm : Form
+    public class PinLoginForm : ScaledForm
     {
         private const int MaxFailedAttemptsBeforeLockout = 3;
         private static readonly TimeSpan LockoutDuration = TimeSpan.FromSeconds(10);
@@ -210,6 +210,8 @@ namespace WindowsFormsApplication3.Forms
 
             KeyPreview = true;
             KeyDown += OnKeyDown;
+
+            FinishLayout();
         }
 
         private void AppendDigit(string digit)

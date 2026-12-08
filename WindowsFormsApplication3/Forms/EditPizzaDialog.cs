@@ -13,7 +13,7 @@ namespace WindowsFormsApplication3.Forms
     /// with a live "Was / Now / Difference" price line. Returns state only (SelectedChoice);
     /// it never touches the cart. The caller applies the choice on OK.
     /// </summary>
-    internal sealed class EditPizzaDialog : Form
+    internal sealed class EditPizzaDialog : ScaledForm
     {
         private const int DefaultMaxQuantity = 20;
         private static readonly CultureInfo Nzd = new CultureInfo("en-NZ");
@@ -157,6 +157,7 @@ namespace WindowsFormsApplication3.Forms
             NudQuantity.ValueChanged += (s, e) => RefreshPrice();
 
             RefreshPrice();
+            FinishLayout();
         }
 
         private void RefreshPrice()

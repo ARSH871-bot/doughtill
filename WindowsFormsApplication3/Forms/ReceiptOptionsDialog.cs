@@ -4,7 +4,7 @@ using System.Windows.Forms;
 
 namespace WindowsFormsApplication3.Forms
 {
-    internal sealed class ReceiptOptionsDialog : Form
+    internal sealed class ReceiptOptionsDialog : ScaledForm
     {
         internal Button BtnSave  { get; private set; }
         internal Button BtnCopy  { get; private set; }
@@ -38,7 +38,7 @@ namespace WindowsFormsApplication3.Forms
             MaximizeBox     = false;
             MinimizeBox     = false;
             StartPosition   = FormStartPosition.CenterParent;
-            Size            = new Size(320, 160);
+            ClientSize      = new Size(304, 140);
 
             BtnSave  = new Button { Text = "Save to File",      Width = 120, Location = new Point(16,  20) };
             BtnCopy  = new Button { Text = "Copy to Clipboard", Width = 120, Location = new Point(16,  60) };
@@ -51,6 +51,8 @@ namespace WindowsFormsApplication3.Forms
             BtnCopy.Click  += (s, e) => RunAndClose(() => _copyReceipt(_receiptText));
             BtnPrint.Click += (s, e) => RunAndClose(_printReceipt);
             BtnSkip.Click  += (s, e) => Close();
+
+            FinishLayout();
         }
 
         private void RunAndClose(Action action)

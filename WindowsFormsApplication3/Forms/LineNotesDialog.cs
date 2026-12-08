@@ -10,7 +10,7 @@ namespace WindowsFormsApplication3.Forms
     /// Modal editor for a cart line's note chips + free text. Returns state only;
     /// it never touches cart state. The caller applies SelectedChips / FreeText on OK.
     /// </summary>
-    internal sealed class LineNotesDialog : Form
+    internal sealed class LineNotesDialog : ScaledForm
     {
         internal IReadOnlyList<CheckBox> ChipBoxes { get; }
         internal TextBox TxtFreeText { get; }
@@ -79,6 +79,8 @@ namespace WindowsFormsApplication3.Forms
 
             AcceptButton = BtnOk;
             CancelButton = BtnCancel;
+
+            FinishLayout();
         }
 
         // Setting DialogResult to a non-None value ends the modal loop (closes the

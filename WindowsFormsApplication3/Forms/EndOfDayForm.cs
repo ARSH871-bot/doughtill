@@ -19,7 +19,7 @@ namespace WindowsFormsApplication3.Forms
     /// Standard on every professional POS system; used by the cashier at close
     /// of shift to reconcile the till.
     /// </summary>
-    public class EndOfDayForm : Form
+    public class EndOfDayForm : ScaledForm
     {
         // ── Design tokens ─────────────────────────────────────────────────────
         private static readonly Color ClrBg      = Color.FromArgb(26,  26,  26);
@@ -87,7 +87,7 @@ namespace WindowsFormsApplication3.Forms
         {
             Text            = $"Pizza Express — End of Day Report  ({_day:dddd d MMMM yyyy})";
             Size            = new Size(820, 820);
-            MinimumSize     = new Size(680, 520);
+            MinimumSize     = new Size(680, 620);
             StartPosition   = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.Sizable;
             MaximizeBox     = true;
@@ -99,7 +99,7 @@ namespace WindowsFormsApplication3.Forms
             var header = new Panel
             {
                 Dock      = DockStyle.Top,
-                Height    = 56,
+                Height    = 60,
                 BackColor = Color.FromArgb(40, 20, 0),
             };
             header.Controls.Add(new Label
@@ -195,6 +195,8 @@ namespace WindowsFormsApplication3.Forms
             Controls.Add(BuildCashUpPanel());
             Controls.Add(lblGenerated);
             Controls.Add(btnPanel);
+
+            FinishLayout();
         }
 
         // ── Data ──────────────────────────────────────────────────────────────
@@ -251,7 +253,7 @@ namespace WindowsFormsApplication3.Forms
 
         private Control BuildCashUpPanel()
         {
-            var panel = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 180, ColumnCount = 2, BackColor = ClrBg, Padding = new Padding(6) };
+            var panel = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 250, ColumnCount = 2, BackColor = ClrBg, Padding = new Padding(6) };
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
 
@@ -262,12 +264,12 @@ namespace WindowsFormsApplication3.Forms
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150f));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             Func<string, Label> caption = t => new Label { Text = t, AutoSize = true, ForeColor = ClrMuted, Anchor = AnchorStyles.Left };
-            TxtFloat     = new TextBox { Width = 100, AccessibleName = "Opening float" };
+            TxtFloat     = new TextBox { Width = 100, MinimumSize = new Size(100, 0), AccessibleName = "Opening float" };
             LblCashSales = new Label { AutoSize = true, ForeColor = ClrText, Anchor = AnchorStyles.Left };
             LblExpected  = new Label { AutoSize = true, ForeColor = ClrAmber, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
-            TxtCounted   = new TextBox { Width = 100, AccessibleName = "Counted cash" };
+            TxtCounted   = new TextBox { Width = 100, MinimumSize = new Size(100, 0), AccessibleName = "Counted cash" };
             LblVariance  = new Label { AutoSize = true, ForeColor = ClrMuted, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
-            TxtNote      = new TextBox { Width = 220, MaxLength = 200, AccessibleName = "Cash-up note" };
+            TxtNote      = new TextBox { Width = 220, MinimumSize = new Size(220, 0), MaxLength = 200, AccessibleName = "Cash-up note" };
             grid.Controls.Add(caption("Opening float"), 0, 0);      grid.Controls.Add(TxtFloat, 1, 0);
             grid.Controls.Add(caption("Cash sales today"), 0, 1);   grid.Controls.Add(LblCashSales, 1, 1);
             grid.Controls.Add(caption("Expected in drawer"), 0, 2); grid.Controls.Add(LblExpected, 1, 2);
@@ -631,6 +633,7 @@ namespace WindowsFormsApplication3.Forms
             };
             for (int i = 0; i < headers.Length; i++)
                 lv.Columns.Add(headers[i], widths[i]);
+            FillWidth(lv);
             return lv;
         }
 

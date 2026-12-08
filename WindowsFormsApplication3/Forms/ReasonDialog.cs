@@ -9,7 +9,7 @@ namespace WindowsFormsApplication3.Forms
     /// Asks why an order is being voided or removed. OK stays disabled until a reason is
     /// chosen ("Other" also needs a note). Returns the reason text only; the caller acts on it.
     /// </summary>
-    internal sealed class ReasonDialog : Form
+    internal sealed class ReasonDialog : ScaledForm
     {
         internal const string OtherReason = "Other";
 
@@ -66,6 +66,8 @@ namespace WindowsFormsApplication3.Forms
 
             ReasonList.SelectedIndexChanged += (s, e) => UpdateOk();
             TxtNote.TextChanged             += (s, e) => UpdateOk();
+
+            FinishLayout();
         }
 
         private void UpdateOk() => BtnOk.Enabled = Reason != null;

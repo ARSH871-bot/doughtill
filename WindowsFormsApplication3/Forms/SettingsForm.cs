@@ -15,7 +15,7 @@ namespace WindowsFormsApplication3.Forms
     /// <c>Settings</c> table.  Changes take effect immediately for the next
     /// order  -  no restart required.
     /// </summary>
-    public class SettingsForm : Form
+    public class SettingsForm : ScaledForm
     {
         internal const string StaffPinConfiguredPlaceholder = "configured (enter a new PIN to change, clear to disable)";
 
@@ -257,6 +257,8 @@ namespace WindowsFormsApplication3.Forms
 
             // Populate DB size label after layout
             Load += (s, e) => RefreshDbSizeLabel(lblBackupInfo);
+
+            FinishLayout();
         }
 
         // -- Data --

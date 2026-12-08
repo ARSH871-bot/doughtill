@@ -26,7 +26,7 @@ namespace PizzaExpress.Tests.Tests
     [TestClass]
     public class LayoutFitTests
     {
-        private static readonly Size[] TargetSizes =
+        internal static readonly Size[] TargetSizes =
         {
             new Size(1536, 881),
             new Size(1536, 785),
@@ -36,14 +36,14 @@ namespace PizzaExpress.Tests.Tests
         };
 
         // Windows display scaling: 100% plus the owner's 125% and a larger 150%.
-        private static readonly int[] ScalePercents = { 100, 125, 150 };
+        internal static readonly int[] ScalePercents = { 100, 125, 150 };
 
         // The client size of Form1 as designed; the host starts at this size so that any
         // anchoring done during Load behaves as it does in the real application.
-        private static readonly Size DesignClientSize = new Size(768, 694);
+        internal static readonly Size DesignClientSize = new Size(768, 694);
 
         // Index 0 = tab 1.
-        private static readonly string[][] ActionButtons =
+        internal static readonly string[][] ActionButtons =
         {
             new[] { "btnExit", "btnAddPizzaToCart", "btnConfirmOrder" },
             new[] { "btnOrderAgain", "btnClearOrder", "btnCheckOut" },
@@ -51,7 +51,7 @@ namespace PizzaExpress.Tests.Tests
         };
 
         // Code-built buttons have no Name, so they are found by their text.
-        private static readonly string[] OwnerToolbarTexts =
+        internal static readonly string[] OwnerToolbarTexts =
         {
             "Order History",
             "Sales Report",
@@ -62,7 +62,7 @@ namespace PizzaExpress.Tests.Tests
 
         // What each tab must still show: the containing control, the smallest usable size, and
         // the Names. Guards against content that is hidden, left out of a new layout or collapsed.
-        private static readonly (string Within, int MinWidth, int MinHeight, string[] Names)[][] RequiredContent =
+        internal static readonly (string Within, int MinWidth, int MinHeight, string[] Names)[][] RequiredContent =
         {
             new[]
             {
@@ -183,7 +183,7 @@ namespace PizzaExpress.Tests.Tests
             });
         }
 
-        private static void CheckActionButtons(Form1 form, int tab, List<string> problems)
+        internal static void CheckActionButtons(Form form, int tab, List<string> problems)
         {
             Rectangle strip = CheckStatusStripPinned(form, problems);
 
@@ -194,7 +194,7 @@ namespace PizzaExpress.Tests.Tests
             }
         }
 
-        private static void CheckOwnerToolbar(Form1 form, List<string> problems)
+        internal static void CheckOwnerToolbar(Form form, List<string> problems)
         {
             Rectangle strip = CheckStatusStripPinned(form, problems);
 
@@ -202,7 +202,7 @@ namespace PizzaExpress.Tests.Tests
                 CheckFullyVisibleAbove(form, button, strip, problems);
         }
 
-        private static void CheckNoOverlaps(Form1 form, List<string> problems)
+        internal static void CheckNoOverlaps(Form form, List<string> problems)
         {
             var controls = VisibleControls(form).Where(IsInteractive).ToList();
             Assert.IsTrue(controls.Count > 0, "No visible interactive controls were found.");
@@ -228,7 +228,7 @@ namespace PizzaExpress.Tests.Tests
             }
         }
 
-        private static void CheckNotClipped(Form1 form, List<string> problems)
+        internal static void CheckNotClipped(Form form, List<string> problems)
         {
             foreach (Control control in VisibleControls(form))
             {
@@ -242,7 +242,7 @@ namespace PizzaExpress.Tests.Tests
             }
         }
 
-        private static void CheckAllTextFits(Form1 form, List<string> problems)
+        internal static void CheckAllTextFits(Form form, List<string> problems)
         {
             foreach (Control c in VisibleControls(form))
             {
@@ -251,7 +251,7 @@ namespace PizzaExpress.Tests.Tests
             }
         }
 
-        private static void CheckNoHorizontalScrollbar(Form1 form, List<string> problems)
+        internal static void CheckNoHorizontalScrollbar(Form form, List<string> problems)
         {
             problems.AddRange(new[] { (Control)form }
                 .Concat(VisibleControls(form))
@@ -260,7 +260,7 @@ namespace PizzaExpress.Tests.Tests
         }
 
         /// <summary>Place Your Order needs no scrolling at 1280x641 and above.</summary>
-        private static void CheckNoScrollingNeeded(Form1 form, List<string> problems)
+        internal static void CheckNoScrollingNeeded(Form form, List<string> problems)
         {
             Rectangle strip = CheckStatusStripPinned(form, problems);
 
@@ -283,7 +283,7 @@ namespace PizzaExpress.Tests.Tests
         }
 
         /// <summary>At 1024x689 the content may scroll, but the action bar stays where it is.</summary>
-        private static void CheckActionBarStaysPinned(Form1 form, List<string> problems)
+        internal static void CheckActionBarStaysPinned(Form form, List<string> problems)
         {
             Rectangle strip = CheckStatusStripPinned(form, problems);
 
@@ -316,7 +316,7 @@ namespace PizzaExpress.Tests.Tests
         }
 
         /// <summary>The order list uses its width, even for a long order.</summary>
-        private static void CheckOrderColumns(Form1 form, List<string> problems)
+        internal static void CheckOrderColumns(Form form, List<string> problems)
         {
             var list = WinFormsTestHelper.FindByName<ListView>(form, "lvOrder");
             for (int i = 0; i < 60; i++)
@@ -332,7 +332,7 @@ namespace PizzaExpress.Tests.Tests
         }
 
         /// <summary>A long promo message is shown without scrolling.</summary>
-        private static void CheckLongPromoMessage(Form1 form, List<string> problems)
+        internal static void CheckLongPromoMessage(Form form, List<string> problems)
         {
             var status = WinFormsTestHelper.FindByName<Label>(form, "lblPromoStatus");
             status.Text = "MANAGER50 needs the staff PIN before it can be applied. " +
@@ -406,7 +406,7 @@ namespace PizzaExpress.Tests.Tests
                 string.Join(Environment.NewLine, problems.Distinct()));
         }
 
-        private struct Metric
+        internal struct Metric
         {
             public int  Value;
             public bool Exact;       // spacing and size limits: nothing but the scale decides them
@@ -417,14 +417,14 @@ namespace PizzaExpress.Tests.Tests
         /// Margin, padding, minimum and maximum size, width, height and list column widths of every
         /// visible control on the tab, keyed by control path and property.
         /// </summary>
-        private static Dictionary<string, Metric> MeasureTab(int tab, int percent)
+        internal static Dictionary<string, Metric> MeasureTab(int tab, int percent)
         {
             var metrics = new Dictionary<string, Metric>();
             WithForm(new Size(1536, 881), tab, percent, form => Measure(form, "Form1", metrics));
             return metrics;
         }
 
-        private static void Measure(Control c, string path, Dictionary<string, Metric> metrics)
+        internal static void Measure(Control c, string path, Dictionary<string, Metric> metrics)
         {
             void Add(string property, int value, bool exact, bool isDefault = false)
             {
@@ -492,7 +492,7 @@ namespace PizzaExpress.Tests.Tests
             SaveScreenshot(directory, 1, new Size(1280, 641), 125);
         }
 
-        private static void SaveScreenshot(string directory, int tab, Size size, int percent)
+        internal static void SaveScreenshot(string directory, int tab, Size size, int percent)
         {
             string suffix = percent == 100 ? string.Empty : $"-{percent}pct";
             string path = Path.Combine(directory, $"tab{tab}-{size.Width}x{size.Height}{suffix}.png");
@@ -516,7 +516,7 @@ namespace PizzaExpress.Tests.Tests
         /// Shows a fresh Form1, as built on a display scaled to <paramref name="percent"/>, as a
         /// borderless child of a host window.
         /// </summary>
-        private static void WithHostedForm(int percent, Action<Form1> action)
+        internal static void WithHostedForm(int percent, Action<Form1> action)
         {
             WinFormsTestHelper.RunInSta(() =>
             {
@@ -575,7 +575,7 @@ namespace PizzaExpress.Tests.Tests
         /// Hosts Form1 with the given tab (1-3) selected, at an exact client size given in 96-DPI
         /// pixels, on a display scaled to <paramref name="percent"/>.
         /// </summary>
-        private static void WithForm(Size logicalClient, int tab, int percent, Action<Form1> action)
+        internal static void WithForm(Size logicalClient, int tab, int percent, Action<Form1> action)
         {
             WithHostedForm(percent, form =>
             {
@@ -611,7 +611,7 @@ namespace PizzaExpress.Tests.Tests
         /// code afterwards must use Form1.LayoutScale themselves, as at real DPI. Fonts grow by
         /// the factor too, because a point size renders bigger at a higher DPI.
         /// </summary>
-        private static void SimulateStartupScaling(Form1 form, float scale, List<Font> scaledFonts)
+        internal static void SimulateStartupScaling(Form form, float scale, List<Font> scaledFonts)
         {
             // Control.Scale makes two ScaleControl passes on a control whose RequiredScaling is
             // partly set (by sizes set in code), and each pass scales its padding, margin and
@@ -628,7 +628,7 @@ namespace PizzaExpress.Tests.Tests
         /// Scales every font that is not in <paramref name="scaledFonts"/> yet, and adds the new
         /// ones to it, so that a second call only reaches fonts set since the first.
         /// </summary>
-        private static void ScaleFonts(Form1 form, float scale, List<Font> scaledFonts)
+        internal static void ScaleFonts(Form form, float scale, List<Font> scaledFonts)
         {
             bool Done(Font font) => scaledFonts.Any(f => ReferenceEquals(f, font));
             Font Grow(Font font)
@@ -661,29 +661,29 @@ namespace PizzaExpress.Tests.Tests
             }
         }
 
-        private static Font Scaled(Font font, float scale)
+        internal static Font Scaled(Font font, float scale)
         {
             return new Font(font.FontFamily, font.SizeInPoints * scale, font.Style, GraphicsUnit.Point,
                             font.GdiCharSet, font.GdiVerticalFont);
         }
 
-        private static readonly PropertyInfo RequiredScaling =
+        internal static readonly PropertyInfo RequiredScaling =
             typeof(Control).GetProperty("RequiredScaling", BindingFlags.Instance | BindingFlags.NonPublic)
             ?? throw new InvalidOperationException("Control.RequiredScaling was not found.");
 
-        private static readonly MethodInfo ControlHasOwnFont =
+        internal static readonly MethodInfo ControlHasOwnFont =
             typeof(Control).GetMethod("ShouldSerializeFont", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        private static readonly MethodInfo ItemHasOwnFont =
+        internal static readonly MethodInfo ItemHasOwnFont =
             typeof(ToolStripItem).GetMethod("ShouldSerializeFont", BindingFlags.Instance | BindingFlags.NonPublic);
 
-        private static bool HasOwnFont(Control c)
+        internal static bool HasOwnFont(Control c)
         {
             Assert.IsNotNull(ControlHasOwnFont, "Control.ShouldSerializeFont was not found.");
             return (bool)ControlHasOwnFont.Invoke(c, null);
         }
 
-        private static bool HasOwnFont(ToolStripItem item)
+        internal static bool HasOwnFont(ToolStripItem item)
         {
             Assert.IsNotNull(ItemHasOwnFont, "ToolStripItem.ShouldSerializeFont was not found.");
             return (bool)ItemHasOwnFont.Invoke(item, null);
@@ -694,7 +694,7 @@ namespace PizzaExpress.Tests.Tests
         /// SystemInformation.MaxWindowTrackSize (about the screen size), even as a child window,
         /// so larger sizes are set on the window directly; WinForms then takes the new bounds.
         /// </summary>
-        private static void SetExactSize(Form1 form, Size size)
+        internal static void SetExactSize(Form form, Size size)
         {
             form.Size = size;
             if (form.Size != size)
@@ -710,14 +710,14 @@ namespace PizzaExpress.Tests.Tests
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
 
         /// <summary>A size in 96-DPI pixels converted to device pixels at the given scaling.</summary>
-        private static Size Physical(Size logical, int percent)
+        internal static Size Physical(Size logical, int percent)
         {
             return new Size((int)Math.Round(logical.Width * percent / 100.0),
                             (int)Math.Round(logical.Height * percent / 100.0));
         }
 
         /// <summary>Every descendant, visible or not, including the parts of composite controls.</summary>
-        private static IEnumerable<Control> AllControls(Control root)
+        internal static IEnumerable<Control> AllControls(Control root)
         {
             foreach (Control child in root.Controls)
             {
@@ -730,7 +730,7 @@ namespace PizzaExpress.Tests.Tests
         // ── Geometry helpers ──────────────────────────────────────────────────
 
         /// <summary>Visible descendants. The internal parts of composite controls are skipped.</summary>
-        private static IEnumerable<Control> VisibleControls(Control root)
+        internal static IEnumerable<Control> VisibleControls(Control root)
         {
             foreach (Control child in root.Controls)
             {
@@ -748,7 +748,7 @@ namespace PizzaExpress.Tests.Tests
             }
         }
 
-        private static IEnumerable<ScrollableControl> ScrollContainers(Form1 form)
+        internal static IEnumerable<ScrollableControl> ScrollContainers(Form form)
         {
             return new[] { (Control)form }
                 .Concat(VisibleControls(form))
@@ -757,32 +757,32 @@ namespace PizzaExpress.Tests.Tests
                 .ToList();
         }
 
-        private static void ResetScrolling(Form1 form)
+        internal static void ResetScrolling(Form form)
         {
             foreach (ScrollableControl s in ScrollContainers(form))
                 s.AutoScrollPosition = Point.Empty;
             WinFormsTestHelper.PumpEvents();
         }
 
-        private static bool IsInteractive(Control c)
+        internal static bool IsInteractive(Control c)
         {
             return c is ButtonBase || c is TextBoxBase || c is ComboBox || c is UpDownBase ||
                    c is ListView || c is ListBox || c is DataGridView || c is DateTimePicker ||
                    c is LinkLabel || c is TrackBar;
         }
 
-        private static bool HasScrollbar(Control c, int style)
+        internal static bool HasScrollbar(Control c, int style)
         {
             return (GetWindowLong(c.Handle, GwlStyle) & style) != 0;
         }
 
-        private static bool HasArea(Rectangle r)
+        internal static bool HasArea(Rectangle r)
         {
             return r.Width > 0 && r.Height > 0;
         }
 
         /// <summary>The control's whole rectangle in the form's client coordinates.</summary>
-        private static Rectangle RectInForm(Form1 form, Control c)
+        internal static Rectangle RectInForm(Form form, Control c)
         {
             if (c == form)
                 return form.ClientRectangle;
@@ -791,7 +791,7 @@ namespace PizzaExpress.Tests.Tests
         }
 
         /// <summary>The part of the control not cut off by any of its ancestors.</summary>
-        private static Rectangle VisibleRect(Form1 form, Control c)
+        internal static Rectangle VisibleRect(Form form, Control c)
         {
             Rectangle rect = RectInForm(form, c);
             for (Control p = c.Parent; p != null && p != form; p = p.Parent)
@@ -801,7 +801,7 @@ namespace PizzaExpress.Tests.Tests
         }
 
         /// <summary>The deepest visible control at a point given in form client coordinates.</summary>
-        private static Control TopmostAt(Form1 form, Point point)
+        internal static Control TopmostAt(Form form, Point point)
         {
             Control current = form;
             while (true)
@@ -817,7 +817,7 @@ namespace PizzaExpress.Tests.Tests
         // ── Assertions ────────────────────────────────────────────────────────
 
         /// <summary>The status strip must be wholly on screen at the bottom of the window.</summary>
-        private static Rectangle CheckStatusStripPinned(Form1 form, List<string> problems)
+        internal static Rectangle CheckStatusStripPinned(Form form, List<string> problems)
         {
             StatusStrip strip = WinFormsTestHelper.EnumerateControls<StatusStrip>(form).Single();
             Rectangle full  = RectInForm(form, strip);
@@ -830,7 +830,7 @@ namespace PizzaExpress.Tests.Tests
             return full;
         }
 
-        private static void CheckFullyVisibleAbove(Form1 form, Control c, Rectangle strip, List<string> problems)
+        internal static void CheckFullyVisibleAbove(Form form, Control c, Rectangle strip, List<string> problems)
         {
             if (!c.Visible)
             {
@@ -862,7 +862,7 @@ namespace PizzaExpress.Tests.Tests
         /// The form's direct children (header, tab control, status strip) must not overlap, so a
         /// wrong dock z-order is caught, and every tab header must be on screen and clickable.
         /// </summary>
-        private static void CheckFormRegions(Form1 form, List<string> problems)
+        internal static void CheckFormRegions(Form form, List<string> problems)
         {
             var regions = form.Controls.Cast<Control>().Where(c => c.Visible).ToList();
             for (int i = 0; i < regions.Count; i++)
@@ -895,7 +895,7 @@ namespace PizzaExpress.Tests.Tests
         }
 
         /// <summary>The minimum sizes are 96-DPI pixels, so they grow with the scaling.</summary>
-        private static void CheckRequiredContent(Form1 form, int tab, float scale, List<string> problems)
+        internal static void CheckRequiredContent(Form form, int tab, float scale, List<string> problems)
         {
             foreach (var r in RequiredContent[tab - 1])
             {
@@ -929,7 +929,7 @@ namespace PizzaExpress.Tests.Tests
         /// maximum width) must hold the wrapped text; other labels, buttons, check boxes and radio
         /// buttons must be at least their preferred size, which includes the glyph and padding.
         /// </summary>
-        private static void CheckTextFits(Control c, List<string> problems)
+        internal static void CheckTextFits(Control c, List<string> problems)
         {
             if (c is Label && (!c.AutoSize || c.MaximumSize.Width > 0))
             {
@@ -949,7 +949,7 @@ namespace PizzaExpress.Tests.Tests
         }
 
         /// <summary>After scrolling to it, at least the usable size of the control is on screen.</summary>
-        private static void CheckCanBeSeen(Form1 form, Control control, int minWidth, int minHeight,
+        internal static void CheckCanBeSeen(Form form, Control control, int minWidth, int minHeight,
                                            List<string> problems)
         {
             var scrollers = ScrollContainers(form).ToList();
@@ -965,7 +965,7 @@ namespace PizzaExpress.Tests.Tests
                 s.AutoScrollPosition = Point.Empty;
         }
 
-        private static bool HasAncestor(Control control, string name)
+        internal static bool HasAncestor(Control control, string name)
         {
             for (Control p = control.Parent; p != null; p = p.Parent)
             {
@@ -977,7 +977,7 @@ namespace PizzaExpress.Tests.Tests
         }
 
         /// <summary>The centre and the four inset corners of a rectangle.</summary>
-        private static Point[] Probes(Rectangle r)
+        internal static Point[] Probes(Rectangle r)
         {
             return new[]
             {
@@ -989,7 +989,7 @@ namespace PizzaExpress.Tests.Tests
             };
         }
 
-        private static List<Button> FindOwnerButtons(Form1 form)
+        internal static List<Button> FindOwnerButtons(Form form)
         {
             var buttons = WinFormsTestHelper.EnumerateControls<Button>(form).ToList();
             var found = new List<Button>();
@@ -1004,7 +1004,7 @@ namespace PizzaExpress.Tests.Tests
             return found;
         }
 
-        private static string Describe(Control c)
+        internal static string Describe(Control c)
         {
             if (!string.IsNullOrEmpty(c.Name))
                 return c.Name;
@@ -1012,7 +1012,7 @@ namespace PizzaExpress.Tests.Tests
             return string.IsNullOrEmpty(c.Text) ? c.GetType().Name : $"{c.GetType().Name} '{c.Text}'";
         }
 
-        private static void Report(int tab, int width, int height, int percent, ICollection<string> failures)
+        internal static void Report(int tab, int width, int height, int percent, ICollection<string> failures)
         {
             if (failures.Count == 0)
                 return;
