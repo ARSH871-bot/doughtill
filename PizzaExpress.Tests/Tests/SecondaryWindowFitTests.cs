@@ -212,6 +212,9 @@ namespace PizzaExpress.Tests.Tests
                     Assert.AreEqual(new SizeF(96F, 96F), form.AutoScaleDimensions,
                         "The design is in 96-DPI pixels, so the auto-scaling must start from 96x96.");
                     Assert.AreEqual(1f, form.LayoutScale, 0.0001f, "At 96 DPI code-built sizes must not be scaled.");
+                    Assert.AreEqual(1, form.FinishLayoutCount,
+                        "The constructor must end with FinishLayout() exactly once: it resumes the suspended layout " +
+                        "and is where the window auto-scales.");
                 }
             });
         }
@@ -348,10 +351,20 @@ namespace PizzaExpress.Tests.Tests
                         // Windows caps a window with a sizing border at about the screen size, even a child,
                         // so a larger screen than the test host's cannot be shown with the real border.
                         Size track = SystemInformation.MaxWindowTrackSize;
+
+                        // What the window opened at, before any test fallback changes it. Windows holds a
+                        // window to the track size, so that is the most that can be seen on this host
+                        // (on a small CI screen the cap is observable at 100% only).
+                        Size opened     = form.Size;
+                        Size openedWant = new Size(Math.Min(expected.Width, track.Width),
+                                                   Math.Min(expected.Height, track.Height));
+                        Assert.AreEqual(openedWant, opened,
+                            $"{window} must open at its size capped to the screen {area.Size} " +
+                            $"(window limit on this host {track}).");
+
                         if (expected.Width <= track.Width && expected.Height <= track.Height)
                         {
-                            Assert.AreEqual(expected, form.Size,
-                                $"{window} must open at its size capped to the screen {area.Size}.");
+                            // opened is the whole expected size, already asserted.
                         }
                         else
                         {

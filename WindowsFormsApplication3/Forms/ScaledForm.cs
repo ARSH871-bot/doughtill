@@ -36,8 +36,12 @@ namespace WindowsFormsApplication3.Forms
         /// <summary>Ends the layout suspended by the constructor; the window scales to the display here.</summary>
         protected void FinishLayout()
         {
+            FinishLayoutCount++;
             ResumeLayout(false);
         }
+
+        /// <summary>How often FinishLayout ran; a window's constructor must call it exactly once.</summary>
+        internal int FinishLayoutCount { get; private set; }
 
         protected override void ScaleControl(SizeF factor, BoundsSpecified specified)
         {
@@ -114,12 +118,6 @@ namespace WindowsFormsApplication3.Forms
 
             list.ClientSizeChanged += (s, e) => Fit();
             list.HandleCreated     += (s, e) => Fit();
-        }
-
-        /// <summary>Converts a 96-DPI pixel size to this window's scale.</summary>
-        protected int ScaleToDpi(int pixels)
-        {
-            return (int)Math.Round(pixels * _layoutScale);
         }
 
         // ── Fit to the screen ─────────────────────────────────────────────────
