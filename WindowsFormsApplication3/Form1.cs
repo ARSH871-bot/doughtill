@@ -121,6 +121,8 @@ namespace WindowsFormsApplication3
 
         private void Form1_Load(object sender, EventArgs e)
         {
+            CapMinimumSizeToWorkingArea(Screen.FromControl(this).WorkingArea);
+
             // Show version in title bar
             this.Text = $"Pizza Express New Zealand  —  v{Application.ProductVersion}";
             _logger.Info($"Application started  v{Application.ProductVersion}");
@@ -625,6 +627,12 @@ namespace WindowsFormsApplication3
 
                 case Keys.F1:
                     ShowKeyboardHelp();
+                    return true;
+
+                case Keys.Enter when txtPromoCode != null && txtPromoCode.Focused:
+                    // A single-line TextBox does not take Enter itself, so without this the tab's
+                    // AcceptButton (Pay) would be clicked instead of applying the promo code.
+                    ApplyPromoCode();
                     return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -1432,7 +1440,9 @@ namespace WindowsFormsApplication3
             txtContactNo.BackColor  = SystemColors.Window;
             txtEmail.BackColor      = SystemColors.Window;
 
-            // Reset status bar
+            // Refresh the live total as well: none of the resets above raise a live-update event when
+            // Confirm already put those controls at the same values, so it would keep the last order's amount.
+            RecalculateLiveTotal();
             UpdateStatusBar();
         }
     }

@@ -43,7 +43,7 @@ if ([string]::IsNullOrWhiteSpace($LogDirectory)) {
 if ([string]::IsNullOrWhiteSpace($ScreenshotDirectory)) {
     $ScreenshotDirectory = Join-Path $LogDirectory 'screenshots'
 }
-New-Item -ItemType Directory -Path $LogDirectory -Force | Out-Null
+$LogDirectory = (New-Item -ItemType Directory -Path $LogDirectory -Force).FullName   # absolute: child scripts change directory
 
 # Toolchain: per-user .NET SDK and global tools (dotnet-coverage) when present.
 $userDotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet'
@@ -64,6 +64,9 @@ if ([string]::IsNullOrWhiteSpace($VsTestPath)) {
         if (Test-Path $candidate) { $VsTestPath = $candidate }
     }
 }
+
+$vsTestArguments = @()
+if (-not [string]::IsNullOrWhiteSpace($VsTestPath)) { $vsTestArguments = @('-VsTestPath', $VsTestPath) }
 
 $solution = Join-Path $RepoRoot 'WindowsFormsApplication3.sln'
 $scripts = Join-Path $RepoRoot 'scripts'
@@ -105,12 +108,17 @@ function Invoke-Step([string]$Name, [scriptblock]$Body) {
         $global:LASTEXITCODE = 0
         $previous = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
+        Set-Content -Path $log -Value @() -Encoding ASCII
         try {
-            $output = & $Body *>&1 | ForEach-Object { "$_" }
+            # Every line is appended to the log as it is produced, so the output survives a throw.
+            $output = & $Body *>&1 | ForEach-Object {
+                $line = "$_"
+                Add-Content -Path $log -Value $line -Encoding ASCII
+                $line
+            }
         } finally {
             $ErrorActionPreference = $previous
         }
-        Set-Content -Path $log -Value $output -Encoding ASCII
         # The body's last emitted line starting with "DETAILS:" is the step's summary text.
         $detailLine = $output | Where-Object { $_ -like 'DETAILS:*' } | Select-Object -Last 1
         if ($detailLine) { $details = $detailLine.Substring(8).Trim() }
@@ -137,6 +145,15 @@ function Invoke-Step([string]$Name, [scriptblock]$Body) {
         Write-Host "Validation stopped. See $log and $(Join-Path $LogDirectory 'summary.txt')."
         exit 1
     }
+}
+
+# Runs a repo script in its own powershell.exe so its $ErrorActionPreference = 'Stop' and the
+# stderr lines of the native tools it runs (vstest, dotnet-coverage) cannot abort this script
+# (Windows PowerShell 5.1 turns native stderr into a terminating error under redirection).
+# stdout and stderr are both emitted as log lines; pass or fail comes from $LASTEXITCODE only.
+function Invoke-ChildScript([string]$ScriptPath, [string[]]$ScriptArguments) {
+    $psExe = Join-Path $PSHOME 'powershell.exe'
+    & $psExe -NoProfile -ExecutionPolicy Bypass -File $ScriptPath @ScriptArguments 2>&1 | ForEach-Object { "$_" }
 }
 
 # Helper used inside step bodies: emit STEPFAILED when the last native command failed.
@@ -178,9 +195,9 @@ Invoke-Step 'build-release' {
 
 # 3
 Invoke-Step 'tests-debug' {
-    & (Join-Path $scripts 'Run-Tests.ps1') -RepoRoot $RepoRoot -Configuration Debug `
-        -ResultsDirectory $debugResults -LogFileName 'results.trx' `
-        -CollectCoverage -CoverageOutput $coverageXml -VsTestPath $VsTestPath
+    Invoke-ChildScript (Join-Path $scripts 'Run-Tests.ps1') (@('-RepoRoot', $RepoRoot, '-Configuration', 'Debug',
+        '-ResultsDirectory', $debugResults, '-LogFileName', 'results.trx',
+        '-CollectCoverage', '-CoverageOutput', $coverageXml) + $vsTestArguments)
     Assert-ExitCode 'Run-Tests (Debug, coverage)'
     $counts = Get-TrxCounts (Join-Path $debugResults 'results.trx')
     if ($counts) {
@@ -191,8 +208,8 @@ Invoke-Step 'tests-debug' {
 
 # 4
 Invoke-Step 'coverage-gate' {
-    $text = & (Join-Path $scripts 'Check-Coverage.ps1') -CoverageXml $coverageXml `
-        -PackageFilter 'WindowsFormsApplication3' -MinLineRate $MinLineRate *>&1 | ForEach-Object { "$_" }
+    $text = Invoke-ChildScript (Join-Path $scripts 'Check-Coverage.ps1') @('-CoverageXml', $coverageXml,
+        '-PackageFilter', 'WindowsFormsApplication3', '-MinLineRate', "$MinLineRate")
     $text
     Assert-ExitCode 'Check-Coverage'
     $hit = $text | Where-Object { $_ -match 'Coverage \(.*\):\s*([0-9.]+)%' } | Select-Object -First 1
@@ -203,8 +220,8 @@ Invoke-Step 'coverage-gate' {
 
 # 5
 Invoke-Step 'tests-release' {
-    & (Join-Path $scripts 'Run-Tests.ps1') -RepoRoot $RepoRoot -Configuration Release `
-        -ResultsDirectory $releaseResults -LogFileName 'results.trx' -VsTestPath $VsTestPath
+    Invoke-ChildScript (Join-Path $scripts 'Run-Tests.ps1') (@('-RepoRoot', $RepoRoot, '-Configuration', 'Release',
+        '-ResultsDirectory', $releaseResults, '-LogFileName', 'results.trx') + $vsTestArguments)
     Assert-ExitCode 'Run-Tests (Release)'
     $counts = Get-TrxCounts (Join-Path $releaseResults 'results.trx')
     if ($counts) {
@@ -215,7 +232,7 @@ Invoke-Step 'tests-release' {
 
 # 6
 Invoke-Step 'package' {
-    & (Join-Path $scripts 'Package-PortableRelease.ps1') -RepoRoot $RepoRoot -Configuration Release
+    Invoke-ChildScript (Join-Path $scripts 'Package-PortableRelease.ps1') @('-RepoRoot', $RepoRoot, '-Configuration', 'Release')
     Assert-ExitCode 'Package-PortableRelease'
 }
 
@@ -223,7 +240,7 @@ Invoke-Step 'package' {
 Invoke-Step 'package-smoke' {
     $zip = Join-Path $RepoRoot "artifacts\PizzaExpress-$version-portable.zip"
     if (-not (Test-Path $zip)) { throw "Portable package not found: $zip" }
-    & (Join-Path $scripts 'Test-PortablePackage.ps1') -PackagePath $zip
+    Invoke-ChildScript (Join-Path $scripts 'Test-PortablePackage.ps1') @('-PackagePath', $zip)
     Assert-ExitCode 'Test-PortablePackage'
     "DETAILS: $zip"
 }
@@ -234,9 +251,9 @@ Invoke-Step 'screenshots' {
     $previousDir = $env:PE_SCREENSHOT_DIR
     $env:PE_SCREENSHOT_DIR = $ScreenshotDirectory
     try {
-        & (Join-Path $scripts 'Run-Tests.ps1') -RepoRoot $RepoRoot -Configuration Debug `
-            -ResultsDirectory (Join-Path $LogDirectory 'results-screenshots') -LogFileName 'results.trx' `
-            -TestCaseFilter 'FullyQualifiedName~Screenshots_AreWrittenWhenDirectoryIsSet' -VsTestPath $VsTestPath
+        Invoke-ChildScript (Join-Path $scripts 'Run-Tests.ps1') (@('-RepoRoot', $RepoRoot, '-Configuration', 'Debug',
+            '-ResultsDirectory', (Join-Path $LogDirectory 'results-screenshots'), '-LogFileName', 'results.trx',
+            '-TestCaseFilter', 'FullyQualifiedName~Screenshots_AreWrittenWhenDirectoryIsSet') + $vsTestArguments)
         Assert-ExitCode 'Run-Tests (screenshots)'
     } finally {
         $env:PE_SCREENSHOT_DIR = $previousDir

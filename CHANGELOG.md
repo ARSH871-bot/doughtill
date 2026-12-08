@@ -26,10 +26,12 @@ receipt change, and no schema change. Local and unpushed (see below); shipping i
 
 ### Changed
 - The owner toolbar (Order History, Sales Report, End of Day, Settings, About) moved from the Confirm tab to a
-  header strip beside the logo, so it shows on every tab. The window has a minimum size of 1000x640 and starts
-  maximized.
+  header strip beside the logo, so it shows on every tab. The window has a minimum size of 1000x640 (smaller
+  where the screen's working area is smaller, so the action bar stays on screen) and starts maximized.
 - Status bar with an empty cart reads "Cart is empty - current pizza $X" (or "current selection $X" when drinks
-  or sides are also pending) instead of a bare amount.
+  or sides are also pending) instead of just "Cart is empty". The live total is refreshed after an order is
+  submitted so it agrees with that text, and Enter in the promo code box applies the promo instead of pressing
+  Pay.
 - Contrast: the zero live total is darker, and the status strip has an explicit light background so the total
   and the backup warning are readable.
 - Tab order follows reading order on Place Your Order (size, crust, toppings, drinks, other items, then the

@@ -258,6 +258,118 @@ namespace PizzaExpress.Tests.Tests
             });
         }
 
+        // ---- Status and live total agree after an order is finished or cleared -----------------
+
+        // Two pizzas, so the cart total differs from the single default pizza the next order starts with.
+        private static void AddDefaultPizzaToCart(Form1 form)
+        {
+            WinFormsTestHelper.FindByName<NumericUpDown>(form, "nudPizzaQty").Value = 2;
+            using (new WinFormsTestHelper.DialogAutoCloser("Pizza Added"))
+                WinFormsTestHelper.FindByName<Button>(form, "btnAddPizzaToCart").PerformClick();
+            WinFormsTestHelper.PumpEvents();
+        }
+
+        private static void AssertStatusAndLiveTotalAgree(Form1 form, string expectedAmount, string when)
+        {
+            string status = StatusText(form);
+            Assert.AreEqual(expectedAmount, LiveAmount(form), "The live total after " + when);
+            Assert.AreEqual("Cart is empty - current pizza " + expectedAmount, status,
+                "The status text after " + when + " must quote the same amount as the live total.");
+        }
+
+        [TestMethod]
+        public void LiveTotal_AfterTheFormIsResetForTheNextOrder_AgreesWithTheStatusText()
+        {
+            WithForm(form =>
+            {
+                string freshAmount = LiveAmount(form);
+                AddDefaultPizzaToCart(form);
+                Assert.AreNotEqual(freshAmount, LiveAmount(form), "Test setup: the cart total differs from the default pizza.");
+
+                // The reset that runs after a submitted order and "place another order?" = Yes.
+                var reset = typeof(Form1).GetMethod("ResetFullForm",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                reset.Invoke(form, null);
+                WinFormsTestHelper.PumpEvents();
+
+                AssertStatusAndLiveTotalAgree(form, freshAmount, "the form is reset after Submit");
+            });
+        }
+
+        [TestMethod]
+        public void LiveTotal_AfterClearOrder_AgreesWithTheStatusText()
+        {
+            WithForm(form =>
+            {
+                string freshAmount = LiveAmount(form);
+                AddDefaultPizzaToCart(form);
+
+                using (new WinFormsTestHelper.DialogAutoCloser("Clear Order"))
+                {
+                    var clear = typeof(Form1).GetMethod("btnClearOrder_Click",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    clear.Invoke(form, new object[] { form, EventArgs.Empty });
+                }
+                WinFormsTestHelper.PumpEvents();
+
+                AssertStatusAndLiveTotalAgree(form, freshAmount, "Clear Order");
+            });
+        }
+
+        // ---- Enter in the promo box applies the promo, never presses Pay -----------------------
+
+        [TestMethod]
+        public void EnterInThePromoBox_AppliesThePromoAndDoesNotPressPay()
+        {
+            WithForm(form =>
+            {
+                AddDefaultPizzaToCart(form);
+                var tabs = WinFormsTestHelper.FindByName<TabControl>(form, "tabControl1");
+                tabs.SelectedIndex = 2;
+                WinFormsTestHelper.PumpEvents();
+                var promo = WinFormsTestHelper.FindByName<TextBox>(form, "txtPromoCode");
+                promo.Text = "PIZZA10";
+                promo.Focus();
+                Assert.IsTrue(promo.Focused, "Test setup: the promo box must have the focus.");
+
+                int payClicks = 0;
+                var pay = WinFormsTestHelper.FindByName<Button>(form, "btnPay");
+                pay.Click += (s, e) => payClicks++;
+
+                var processCmdKey = typeof(Form1).GetMethod("ProcessCmdKey",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                var msg = new Message();
+                var args = new object[] { msg, Keys.Enter };
+                bool handled = (bool)processCmdKey.Invoke(form, args);
+                WinFormsTestHelper.PumpEvents();
+
+                Assert.IsTrue(handled, "Enter in the promo box must be consumed by the promo handler.");
+                Assert.AreEqual("PIZZA10", WinFormsTestHelper.GetPrivateField<string>(form, "_appliedPromoCode"));
+                Assert.AreEqual(0, payClicks, "Enter in the promo box must not press Pay.");
+                Assert.IsFalse(WinFormsTestHelper.FindByName<Button>(form, "btnSubmitOrder").Enabled,
+                    "Nothing was paid, so Submit stays disabled.");
+            });
+        }
+
+        [TestMethod]
+        public void EnterElsewhereOnThePaymentTab_StillFollowsTheAcceptButton()
+        {
+            WithForm(form =>
+            {
+                var tabs = WinFormsTestHelper.FindByName<TabControl>(form, "tabControl1");
+                tabs.SelectedIndex = 2;
+                WinFormsTestHelper.PumpEvents();
+                WinFormsTestHelper.FindByName<TextBox>(form, "txtFirstName").Focus();
+
+                var processCmdKey = typeof(Form1).GetMethod("ProcessCmdKey",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                bool handled = (bool)processCmdKey.Invoke(form, new object[] { new Message(), Keys.Enter });
+
+                Assert.IsFalse(handled, "Only the promo box takes Enter itself; other fields keep the AcceptButton behaviour.");
+                Assert.AreEqual("btnPay", ((Control)form.AcceptButton).Name);
+            });
+        }
+
         // ---- Promo controls ----------------------------------------------------------------
 
         [TestMethod]

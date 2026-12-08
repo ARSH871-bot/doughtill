@@ -354,6 +354,29 @@ namespace PizzaExpress.Tests.Tests
 
         // ── Criterion: minimum window size ────────────────────────────────────
 
+        [TestMethod]
+        public void MinimumSize_IsCappedToASmallWorkingArea_AndKeptWhereItFits()
+        {
+            WinFormsTestHelper.RunInSta(() =>
+            {
+                using (var form = new Form1(showReceiptDialogs: false))
+                {
+                    Size normal = form.MinimumSize;
+
+                    // 1366x768 at 125%: about 1093x574 logical pixels of working area.
+                    form.CapMinimumSizeToWorkingArea(new Rectangle(0, 0, 1093, 574));
+                    Assert.AreEqual(Math.Min(normal.Width, 1093), form.MinimumSize.Width);
+                    Assert.AreEqual(Math.Min(normal.Height, 574), form.MinimumSize.Height);
+                    Assert.IsTrue(form.MinimumSize.Height <= 574, "The minimum height must fit the working area.");
+
+                    // A roomy screen leaves the minimum alone.
+                    form.MinimumSize = normal;
+                    form.CapMinimumSizeToWorkingArea(new Rectangle(0, 0, 4000, 3000));
+                    Assert.AreEqual(normal, form.MinimumSize);
+                }
+            });
+        }
+
         [DataTestMethod]
         [DataRow(100)]
         [DataRow(125)]

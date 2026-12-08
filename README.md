@@ -40,7 +40,7 @@ For maintainers or AI coding agents resuming from lost context, start with [`PRO
 - Multi-pizza orders built straight into the order list before checkout
 - Edit a pizza already in the order (size, crust, toppings, quantity) with a live price difference
 - Settings-backed drink, water, side, and delivery pricing
-- Layout fits any screen from 1024x689 to a 1920x1200 display at 125%: action buttons stay pinned in view and text stays crisp (System DPI aware)
+- Layout built for window sizes from 1024x689 up to a 1920x1200 display at 125% (smaller work areas scroll, with the action buttons pinned in view); System DPI aware
 
 ### Checkout
 - GST at 15%

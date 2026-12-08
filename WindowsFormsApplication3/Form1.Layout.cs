@@ -14,6 +14,18 @@ namespace WindowsFormsApplication3
         /// of construction. Controls built here are not auto-scaled, so any pixel size goes
         /// through <see cref="ScaleToDpi"/>.
         /// </summary>
+        /// <summary>
+        /// A minimum size larger than the screen's working area (a 1366x768 laptop at 125% has about
+        /// 1093x574 logical pixels) would push the pinned action bar and status strip off screen. Caps
+        /// the minimum size to the area; where 1000x640 (scaled) fits it is left alone.
+        /// </summary>
+        internal void CapMinimumSizeToWorkingArea(Rectangle area)
+        {
+            if (area.Width <= 0 || area.Height <= 0)
+                return;
+            MinimumSize = ScaledForm.FitSize(MinimumSize, area);
+        }
+
         private void BuildResponsiveLayout()
         {
             SuspendLayout();
