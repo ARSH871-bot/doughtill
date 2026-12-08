@@ -47,7 +47,7 @@ Branch: `feat/demo-video` (local commits only).
 
 1. Text that leaks a protected detail or an AI tool: `Test-BannedText` (Task 6) fails the build on the whole
    words `Claude`, `Anthropic`, `Copilot`, `ChatGPT`, `GPT`, `AI`, `PBKDF2`, `iteration`, `iterations`, `Form1`
-   (case-insensitive), on code-style names matching `[A-Za-z]+(Service|Repository|Mapper|Builder)b`
+   (case-insensitive), on code-style names matching `[A-Za-z]+(Service|Repository|Mapper|Builder)\b`
    (case-sensitive, so plain "service" passes), and on `.cs`, `orders.db`, `:\` in narration, cards or diagrams.
 2. A clip shorter than its narration: it plays at real time, then holds its last frame (selftest
    `Plan_ClipShorterThanNarration_HoldsLastFrame`); a longer one is cut, never sped up.
