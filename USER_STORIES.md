@@ -2,7 +2,7 @@
 
 **Project:** Pizza Express Ordering System
 **Platform:** C# Windows Forms (.NET Framework 4.8)
-**Last Updated:** 2026-03-30
+**Last Updated:** 2026-12-08
 
 ---
 
@@ -864,6 +864,33 @@ As a shop owner, I want to count the drawer at close and see whether it is over 
 
 ---
 
+### US-38 — Every Screen Fits
+
+| Field | Detail |
+|---|---|
+| **ID** | US-38 |
+| **Priority** | High |
+| **Status** | Implemented |
+| **Story Points** | 3 |
+
+**User Story**
+As a shop owner on any counter screen, I want every button and field visible without scrolling or overlapping, so that I can take an order on a small laptop or a scaled display without hunting for controls.
+
+**Acceptance Criteria**
+- [x] On Place Your Order, Confirm Order and Payment, the action buttons are always visible above the status strip at window sizes from 1024x689 to 1536x881 (and a 1920x1200 display at 125% scaling)
+- [x] No visible control overlaps another or is cut off by its container; no horizontal scrollbar at 1024 wide or more
+- [x] Place Your Order needs no scrolling at 1280x641 or larger; at smaller sizes the content scrolls while the action bar stays pinned
+- [x] The owner toolbar (Order History, Sales Report, End of Day, Settings, About) is in a header on every tab
+- [x] Text is crisp on scaled displays (System DPI aware)
+- [x] Settings, history, reports, End of Day, PIN login and the dialogs open scaled and inside the working area of the screen
+- [x] Tab order follows reading order, and Enter/Esc never submit or discard an order unexpectedly
+
+**Notes**
+- Display only (v2.82.0): no change to pricing, cart, checkout, promo, persistence or receipts.
+- Not yet done (backlog): drink quantities as number boxes, 44 px touch targets, an always-visible order summary on Place Your Order, per-monitor DPI, a WCAG AA contrast pass.
+
+---
+
 ## Summary Table
 
 | ID | Title | Priority | Status | Points |
@@ -905,7 +932,8 @@ As a shop owner, I want to count the drawer at close and see whether it is over 
 | US-35 | See Whether Backups Are Working | High | Implemented | 2 |
 | US-36 | Promo Code Is a Discount, Paid By a Real Method | High | Implemented | 3 |
 | US-37 | End-of-Day Cash-Up | High | Implemented | 3 |
+| US-38 | Every Screen Fits | High | Implemented | 3 |
 
-**Total Story Points: 74**
-**Total User Stories: 37**
+**Total Story Points: 77**
+**Total User Stories: 38**
 **All stories: Implemented**

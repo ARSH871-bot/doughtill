@@ -5,6 +5,55 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [v2.82.0] - 2026-12-08
+
+Screen fit: every screen fits the window without clipped or overlapping controls, from 1024x689 up to a
+1920x1200 display at 125% scaling. Display-only release: no money, cart, checkout, promo, persistence or
+receipt change, and no schema change. Local and unpushed (see below); shipping is owner-gated.
+
+### Fixed
+- **Buttons and fields cut off on small or scaled screens.** The main window used fixed positions and a
+  fixed-size layout, so on a 1920x1200 display at 125% (and on 1366x768 / 1280x720 laptops) the action buttons
+  fell below the visible area. The three tabs now lay out responsively: content flows and scrolls inside its
+  own area, and the action buttons are pinned to a bar at the bottom of each tab, always visible above the
+  status strip.
+- **Blurry text on scaled displays.** The app is now System DPI aware (new `app.manifest`) so Windows no longer
+  bitmap-stretches the window; WinForms scales the controls instead (`AutoScaleMode.Dpi`). Sizes built in code
+  go through one helper (`ScaleToDpi`) so they scale with the designer controls.
+- **Secondary windows could open off-screen or oversized.** Settings, Order History, Sales Report, End of Day,
+  PIN login, Edit Pizza, notes, reason, receipt options and the keyboard help dialog now share a `ScaledForm`
+  base: scaled for the display, capped to the working area (centred on the owner when shrunk) and kept inside it.
+
+### Changed
+- The owner toolbar (Order History, Sales Report, End of Day, Settings, About) moved from the Confirm tab to a
+  header strip beside the logo, so it shows on every tab. The window has a minimum size of 1000x640 and starts
+  maximized.
+- Status bar with an empty cart reads "Cart is empty - current pizza $X" (or "current selection $X" when drinks
+  or sides are also pending) instead of a bare amount.
+- Contrast: the zero live total is darker, and the status strip has an explicit light background so the total
+  and the backup warning are readable.
+- Tab order follows reading order on Place Your Order (size, crust, toppings, drinks, other items, then the
+  action bar) and the promo box comes after the payment fields. Closing a toolbar dialog returns focus to the
+  tab so Enter still uses that tab's default button. Promo text uses the payment card's font.
+- Cart columns on the Confirm tab share the list width (Quantity 120, Price 150, item takes the rest) with no
+  horizontal scrollbar on long orders.
+
+### Tests
+- `LayoutFitTests` (every action button visible, nothing clipped or overlapping, no horizontal scroll, pinned
+  action bar) across five window sizes and three tabs at 100%, 125% and 150% simulated scaling;
+  `DpiAwarenessTests`; `SecondaryWindowFitTests` (ten windows at 100/125/150%); `UxPolishTests` (status text,
+  contrast, tab order, Enter/Esc safety, focus return). An opt-in screenshot test writes PNGs when
+  `PE_SCREENSHOT_DIR` is set. TBD-TESTS tests in total, coverage TBD-COVERAGE (75% gate).
+
+### Release state
+- `v2.81.0` (cash-up) and `v2.82.0` (screen fit) are both local commits on branch `feat/v2.82-screen-fit`:
+  not pushed, no PR, no tag. Shipping either is owner-gated. `scripts/Validate-Release.ps1` runs the whole
+  validation (builds, tests with coverage, package smoke, screenshots) in one go.
+- Not yet verified: 150% scaling on real hardware (simulated in tests only), per-monitor DPI (deliberately not
+  enabled; System aware only), and the owner's manual look at the three tabs.
+
+---
+
 ## [v2.81.0] - 2026-12-08
 
 End-of-day cash-up you can trust. One idempotent migration (`0007_AddCashUps`); legacy databases load.

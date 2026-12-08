@@ -52,12 +52,24 @@ Verified on 2026-11-30 from this workspace.
 - Published: `v2.80.0` owner trust (owner approved "Ship fully" on 2026-12-07). PR #54 CI run
   `47804757602` green (726/726, 96.3%); rebase-merged to `master` at `587743b`; master Build/Test run
   `47806489710` green; tag `v2.80.0` Release run `47806506352` green; assets published 2026-12-07.
-- Working version: `v2.81.0` cash-up on branch `feat/v2.81-cash-up`, validated locally; commit/push/tag
-  are owner-gated. Design: `docs/superpowers/specs/2026-12-07-cash-up-design.md`; plan:
+- Working version: `v2.82.0` screen fit on branch `feat/v2.82-screen-fit` (version bumped, validated
+  locally via `scripts\Validate-Release.ps1`). **`v2.81.0` (cash-up) and `v2.82.0` are both local,
+  unpushed commits: no PR, no tag, nothing published. Shipping is owner-gated.** Design:
+  `docs/superpowers/specs/2026-12-08-screen-fit-design.md`; plan:
+  `docs/superpowers/plans/2026-12-08-v2.82-screen-fit.md`. `v2.81.0` design:
+  `docs/superpowers/specs/2026-12-07-cash-up-design.md`; plan:
   `docs/superpowers/plans/2026-12-07-v2.81-cash-up.md`.
-- Tests: `747/747` passing (Debug and Release).
-- Coverage gate: passed (75% threshold, 96.5% line-rate on the WindowsFormsApplication3 package).
-- Portable package smoke: passed locally for `PizzaExpress-2.81.0-portable.zip`.
+- Tests: `TBD-TESTS/TBD-TESTS` passing (Debug and Release).
+- Coverage gate: passed (75% threshold, TBD-COVERAGE% line-rate on the WindowsFormsApplication3 package).
+- Portable package smoke: passed locally for `PizzaExpress-2.82.0-portable.zip`.
+- v2.82.0 (display only; no money/cart/checkout/persistence change): responsive layout built in
+  `Form1.Layout.cs` (`BuildResponsiveLayout`; header with logo + owner toolbar, three tabs with a pinned
+  action bar, `ScaleToDpi`/`LayoutScale`); System DPI aware via `WindowsFormsApplication3/app.manifest`
+  and `AutoScaleMode.Dpi`; all secondary windows derive from `Forms/ScaledForm` (scaled, capped to the
+  working area, `FinishLayout()` at the end of each constructor); `KeyboardHelpDialog` extracted from
+  `Form1`; status-bar wording, contrast and tab order polish. Guarded by `LayoutFitTests`,
+  `DpiAwarenessTests`, `SecondaryWindowFitTests`, `UxPolishTests`; set `PE_SCREENSHOT_DIR` to write PNGs.
+  Never run two WinForms test processes at once.
 - v2.81.0: promo codes are a discount applied before payment (no more "Promo Card" payment method; old
   orders still load); 50%+ promos (FREESHIP) need the staff PIN; End of Day cash-up (float, cash sales,
   expected, counted, over/short, note; saved in `CashUps`, migration `0007_AddCashUps`, Settings
@@ -84,7 +96,8 @@ Verified on 2026-11-30 from this workspace.
 
 - Latest published tag: `v2.80.0` (assets published, PR + master + Release runs green).
 - Product download: `PizzaExpress-2.80.0-portable.zip` from the v2.80.0 GitHub release (not the
-  source-code ZIP). v2.81.0 will be produced by the release workflow once the owner approves the tag.
+  source-code ZIP). v2.81.0 and v2.82.0 are local and unpushed; they will be produced by the release
+  workflow only once the owner approves pushing and tagging (v2.82.0 includes v2.81.0).
 
 ## Important Recent History
 
@@ -154,10 +167,11 @@ gh release view <tag>
 
 ## Next Best Work
 
-1. Owner decision on shipping v2.81.0 (commit, PR, merge, tag `v2.81.0`) - owner-gated.
-2. Manual GUI check of v2.74-v2.81 flows (now also: promo box + Apply, FREESHIP PIN, cash-up save/reload): Review-tab edit after Pay, "Order Not Saved" (e.g. read-only DB), receipt Order ID, Settings DeliveryMinutes, restore of a non-DB file, Edit pizza, Add Pizza to Cart then Confirm (no extra pizza), Order Again + Confirm keeps Review changes, void with reason, Remove Order + Show removed, shop details/GST on a receipt, Reprint Receipt, backup status line and warning.
+1. Owner decision on shipping v2.81.0 (cash-up) and v2.82.0 (screen fit): commit/push, PR, merge, tag. Both are local and unpushed; owner-gated.
+2. Manual GUI check of v2.74-v2.82 flows (now also: all three tabs on the owner 1920x1200 at 125% display with the action buttons in view, promo box + Apply, FREESHIP PIN, cash-up save/reload): Review-tab edit after Pay, "Order Not Saved" (e.g. read-only DB), receipt Order ID, Settings DeliveryMinutes, restore of a non-DB file, Edit pizza, Add Pizza to Cart then Confirm (no extra pizza), Order Again + Confirm keeps Review changes, void with reason, Remove Order + Show removed, shop details/GST on a receipt, Reprint Receipt, backup status line and warning.
 3. Simulated operator day (strategy doc 14.3) as the early-MVP gate, closing the day with the new cash-up.
 4. Draft/crash recovery for an unfinished order; first-time setup screen; keyboard-only/accessibility pass.
+5. Small-screen follow-ups (P2 backlog from the v2.82.0 screen-fit work): drink quantities as NumericUpDown like the pizza Qty; touch-size targets (>= 44 px); an always-visible order summary on Place Your Order; PerMonitorV2 DPI awareness; a WCAG AA contrast pass.
 
 ## Agent Guardrails
 

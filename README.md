@@ -1,9 +1,9 @@
 # Pizza Express - New Zealand
 
 [![Build and Test](https://github.com/ARSH871-bot/pizza-ordering-system/actions/workflows/build-and-test.yml/badge.svg)](https://github.com/ARSH871-bot/pizza-ordering-system/actions/workflows/build-and-test.yml)
-![Version](https://img.shields.io/badge/version-2.81.0-brightgreen)
-![Tests](https://img.shields.io/badge/tests-747%20passing-success)
-![Coverage](https://img.shields.io/badge/coverage-96.5%25%20line%20(75%25%20gate)-brightgreen)
+![Version](https://img.shields.io/badge/version-2.82.0-brightgreen)
+![Tests](https://img.shields.io/badge/tests-TBD-TESTS%20passing-success)
+![Coverage](https://img.shields.io/badge/coverage-TBD-COVERAGE%25%20line%20(75%25%20gate)-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows-lightgrey)
 ![Framework](https://img.shields.io/badge/.NET-4.8-purple)
@@ -37,9 +37,10 @@ For maintainers or AI coding agents resuming from lost context, start with [`PRO
 - Normal, Cheesy, and Sausage crusts
 - Toppings priced per item
 - Quantity selector per pizza
-- Multi-pizza staging before checkout
+- Multi-pizza orders built straight into the order list before checkout
 - Edit a pizza already in the order (size, crust, toppings, quantity) with a live price difference
 - Settings-backed drink, water, side, and delivery pricing
+- Layout fits any screen from 1024x689 to a 1920x1200 display at 125%: action buttons stay pinned in view and text stays crisp (System DPI aware)
 
 ### Checkout
 - GST at 15%
@@ -151,6 +152,17 @@ dotnet build WindowsFormsApplication3.sln --configuration Release
 .\scripts\Test-PortablePackage.ps1 -PackagePath .\artifacts\PizzaExpress-<version>-portable.zip
 ```
 
+### One-Command Release Validation
+
+```powershell
+.\scripts\Validate-Release.ps1 -LogDirectory .\TestResults\validate
+```
+
+Runs the Debug and Release builds (`--no-incremental -warnaserror`), Debug tests with coverage and the 75%
+gate, Release tests, portable packaging and package smoke test, and renders the layout screenshots. Each step
+writes its own log plus a `summary.txt` (step, result, duration, test counts, coverage) and the script stops at
+the first failure. `-DebugBuildOnly` runs just the Debug build as a quick self-check.
+
 ## Local Data
 
 - Database: `%APPDATA%\PizzaExpress\orders.db`
@@ -198,11 +210,14 @@ scripts/
 - Payment handling is reference-based only.
 - `Form1.cs` still owns more workflow orchestration than an ideal long-term design.
 - Accessibility has improved, but it is not yet verified with full assistive-tech testing.
+- The window is System DPI aware, not per-monitor aware: moving it between displays of different scaling may look soft until restart. Touch-size (44 px) targets are not yet applied.
 - Coverage is gated in CI for the `WindowsFormsApplication3` package with a 75% line-rate threshold.
 
 ## Roadmap
 
-- Manual GUI check of the v2.74-v2.81 flows (notes, checkout fixes, edit pizza, owner trust, cash-up).
+- Owner decision on shipping v2.81.0 (cash-up) and v2.82.0 (screen fit); both are local and unpushed.
+- Manual GUI check of the v2.74-v2.82 flows (notes, checkout fixes, edit pizza, owner trust, cash-up, screen fit).
+- Small-screen follow-ups: drink quantities as number boxes, touch-size (44 px) targets, an always-visible order summary on Place Your Order, per-monitor DPI, a contrast pass.
 - Recover an unfinished order after a crash; first-time setup screen; keyboard-only/accessibility pass.
 - Run a simulated operator day before any early-MVP claim.
 - Improve install experience beyond the portable ZIP when distribution becomes the priority.
@@ -211,6 +226,7 @@ scripts/
 
 | Version | Highlights |
 |---|---|
+| `v2.82.0` | Screen fit (local, not yet shipped): every tab fits from 1024x689 up to 1920x1200 at 125% with the action buttons pinned in view; System DPI aware (crisp text on scaled displays); owner toolbar in a header on every tab; secondary windows scaled and kept on screen; clearer status bar, tab order and contrast |
 | `v2.81.0` | End-of-day cash-up with over/short and saved history; voids and discounts summary on End of Day and the Z-report; promo codes become a discount (no more "Promo Card" payment); 50%+ promos need the PIN |
 | `v2.80.0` | Owner trust: voids and removals need a reason and keep the order (no hard delete); shop details and GST number on receipts; reprint from history; backup status with stale warning |
 | `v2.79.0` | The order list is the single record: no uninvited default pizza after "Add Pizza to Cart"; Review-tab changes survive going back and confirming again; repeat drinks/sides merge |
