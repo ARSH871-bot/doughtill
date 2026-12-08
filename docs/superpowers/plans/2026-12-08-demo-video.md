@@ -1,5 +1,28 @@
 # Demo Video Implementation Plan
 
+## Resume here (2026-12-09)
+
+1. Tasks 1-5 are complete and reviewed on branch `feat/demo-video` (commits `72384ac..d6ed2a3`); Task 3 (ffmpeg 9.1) is done.
+2. Read the SDD ledger first: `.superpowers/sdd/2026-12-08-demo-video/progress.md` (rulings R1-R13, deferred minors, the real-DB baseline).
+3. The driver's command line, the `timeline.json` shape and the pacing evidence are in `.superpowers/sdd/2026-12-08-demo-video/task-5-report.md`.
+4. Rehearsal capture for building the compose step without taking over the desktop: `artifacts/demo/rehearsal-20261209-0100`.
+   - It holds `raw.mkv` (1920x1140, yuv444p, 1.9% dropped frames), `timeline.json` and the narration WAVs.
+   - Capture stops after scene 8 (`captureEnd`); cards 0, 9 and 10 are composed from the timeline.
+5. Next is Task 6. Run `bash <sdd skill>/scripts/task-brief <this plan> 6`, then dispatch one fresh sonnet implementer with:
+   - the brief path, task-5-report.md and the rehearsal folder;
+   - the instruction to develop and verify with `-ComposeOnly` on the rehearsal;
+   - then a task review.
+6. Then Task 7:
+   - Run `Validate-Release.ps1` in the background, with no driver runs meanwhile; its numbers go on the trust card.
+   - One opus whole-branch review.
+   - Owner prep (<= 6 lines), then ask once "Ready to record?" together with the TTS voice choice (Zira or David, ruling R5).
+   - The real run needs about 9.2 minutes hands off.
+   - Then the spec section 6 checks and the report to the owner.
+7. Owner decisions this session:
+   - Cover the whole product at a natural pace (Pacing constraint).
+   - Do not trim for length ("let it be 7:06"). The rehearsal is 7:34 because of the enforced 1.2 s holds; the owner was told and offered tightening. Accept up to 7:45 (R13).
+8. Context rule: this session stopped at about 70 tool calls by the spec's budget rule. Keep the controller lean: subagent reports go to files, and you read only tails.
+
 > For agentic workers: executed with superpowers:subagent-driven-development (one sonnet subagent at a time).
 > Steps use checkbox (`- [ ]`) syntax.
 
@@ -32,7 +55,7 @@ is also an end-to-end validation.
 - Find controls by AutomationId (= the WinForms control Name); code-built buttons without a Name by text.
 - The driver process must be DPI aware (the owner's screen is 1920x1200 at 125%), so UIA bounding
   rectangles, `SendInput` coordinates and ffmpeg `gdigrab` coordinates are all physical pixels.
-- Video: 1920x1080, 30 fps, H.264 yuv420p CRF ~20 + AAC, 5-7 minutes. The recorded app is scaled to fit
+- Video: 1920x1080, 30 fps, H.264 yuv420p CRF ~20 + AAC, 5-7.5 minutes (owner accepted 7:06 on 2026-12-09). The recorded app is scaled to fit
   above a dark caption band about 120 px tall; captions never cover the app.
 - Output: `artifacts/demo/<yyyyMMdd-HHmm>/` (git-ignored). Never commit video, audio or images.
 - Pacing (owner request 2026-12-08: cover the whole product at a natural speed, neither rushed nor slow).
@@ -43,7 +66,7 @@ is also an end-to-end validation.
   after every visible result (a total changes, a dialog or tab opens, a row appears) hold >= 1.2 s before
   the next action so a viewer can read it; 0.4-0.6 s gap after each narration line; no dead air longer
   than 2.5 s (no narration and no motion). Every storyboard scene appears; each scene's recorded length
-  stays within +-30% of its target (5,20,60,60,60,45,45,30,30,15,5 s) and the whole video within 5-7 min.
+  stays within +-30% of its target (5,20,60,60,60,45,45,30,30,15,5 s) and the whole video within 5-7.5 min (owner accepted 7:06 on 2026-12-09).
   The driver writes a pacing summary to `driver.log` at the end (per-scene actual vs target, longest dead
   air); the compose step refuses to call a run good if a scene is out of range, and says which.
 - No non-ASCII characters in `.ps1`/`.yml` files. No `Co-Authored-By` trailer in commit messages. Never
