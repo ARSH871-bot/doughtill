@@ -12,6 +12,8 @@
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <!-- Required for non-string (image) resources in SDK-style net48 builds -->
     <GenerateResourceUsePreserializedResources>true</GenerateResourceUsePreserializedResources>
+    <!-- Embeds app.manifest: System DPI awareness (crisp text on scaled displays) -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- LangVersion, Nullable, Deterministic, and analyzer packages
          are inherited from Directory.Build.props -->
 

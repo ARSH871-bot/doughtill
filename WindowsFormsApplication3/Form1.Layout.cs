@@ -439,10 +439,31 @@ namespace WindowsFormsApplication3
             return button;
         }
 
-        /// <summary>Converts a 96-DPI pixel size to this window's DPI.</summary>
+        // How far this window is scaled from its 96-DPI design: by WinForms auto-scaling when it
+        // is created on a scaled display (AutoScaleMode.Dpi, so 1.25 at 125%), times any later
+        // Scale call. Control.DeviceDpi cannot be used for this: a System DPI aware .NET Framework
+        // app reports 96 there whatever the display scaling.
+        private float _layoutScale = 1f;
+
+        /// <summary>The factor sizes built in code are scaled by (1 at 96 DPI).</summary>
+        internal float LayoutScale => _layoutScale;
+
+        protected override void ScaleControl(SizeF factor, BoundsSpecified specified)
+        {
+            // One scaling pass can call this twice, for different bounds; the width is in one only.
+            if ((specified & BoundsSpecified.Width) != 0)
+                _layoutScale *= factor.Width;
+
+            base.ScaleControl(factor, specified);
+        }
+
+        /// <summary>
+        /// Converts a 96-DPI pixel size to this window's scale, so that sizes built in code match
+        /// the auto-scaled designer controls.
+        /// </summary>
         private int ScaleToDpi(int pixels)
         {
-            return (int)Math.Round(pixels * DeviceDpi / 96f);
+            return (int)Math.Round(pixels * _layoutScale);
         }
     }
 }
