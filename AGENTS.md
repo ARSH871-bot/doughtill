@@ -134,7 +134,7 @@ strategy. Trust fresh git/test/CI evidence over any summary here.
 - Published `v2.80.0` (owner trust; PR #54, master build `47806489710`, Release `47806506352` green):
   reasoned void, "Remove Order" instead of hard delete, shop details/GST on receipts, reprint, backup status.
 - Working version `v2.82.0` (screen fit, display only) on branch `feat/v2.82-screen-fit`, validated
-  locally with `scripts/Validate-Release.ps1` (TBD-TESTS/TBD-TESTS tests; coverage TBD-COVERAGE%).
+  locally with `scripts/Validate-Release.ps1` (867/867 tests; coverage 96.6%).
   `v2.81.0` and `v2.82.0` are both local, unpushed commits (no PR, no tag); shipping is owner-gated.
   Responsive layout lives in `Form1.Layout.cs`; the app is System DPI aware (`app.manifest`); secondary
   windows derive from `Forms/ScaledForm`. Never run two WinForms test processes at once.

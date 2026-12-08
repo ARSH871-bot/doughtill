@@ -59,8 +59,8 @@ Verified on 2026-11-30 from this workspace.
   `docs/superpowers/plans/2026-12-08-v2.82-screen-fit.md`. `v2.81.0` design:
   `docs/superpowers/specs/2026-12-07-cash-up-design.md`; plan:
   `docs/superpowers/plans/2026-12-07-v2.81-cash-up.md`.
-- Tests: `TBD-TESTS/TBD-TESTS` passing (Debug and Release).
-- Coverage gate: passed (75% threshold, TBD-COVERAGE% line-rate on the WindowsFormsApplication3 package).
+- Tests: `867/867` passing (Debug and Release).
+- Coverage gate: passed (75% threshold, 96.6% line-rate on the WindowsFormsApplication3 package).
 - Portable package smoke: passed locally for `PizzaExpress-2.82.0-portable.zip`.
 - v2.82.0 (display only; no money/cart/checkout/persistence change): responsive layout built in
   `Form1.Layout.cs` (`BuildResponsiveLayout`; header with logo + owner toolbar, three tabs with a pinned

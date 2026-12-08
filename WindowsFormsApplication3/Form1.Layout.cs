@@ -10,11 +10,6 @@ namespace WindowsFormsApplication3
     public partial class Form1
     {
         /// <summary>
-        /// Re-parents the designer controls into the responsive skeleton. Called once, at the end
-        /// of construction. Controls built here are not auto-scaled, so any pixel size goes
-        /// through <see cref="ScaleToDpi"/>.
-        /// </summary>
-        /// <summary>
         /// A minimum size larger than the screen's working area (a 1366x768 laptop at 125% has about
         /// 1093x574 logical pixels) would push the pinned action bar and status strip off screen. Caps
         /// the minimum size to the area; where 1000x640 (scaled) fits it is left alone.
@@ -26,6 +21,11 @@ namespace WindowsFormsApplication3
             MinimumSize = ScaledForm.FitSize(MinimumSize, area);
         }
 
+        /// <summary>
+        /// Re-parents the designer controls into the responsive skeleton. Called once, at the end
+        /// of construction. Controls built here are not auto-scaled, so any pixel size goes
+        /// through <see cref="ScaleToDpi"/>.
+        /// </summary>
         private void BuildResponsiveLayout()
         {
             SuspendLayout();

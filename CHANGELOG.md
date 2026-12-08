@@ -45,7 +45,7 @@ receipt change, and no schema change. Local and unpushed (see below); shipping i
   action bar) across five window sizes and three tabs at 100%, 125% and 150% simulated scaling;
   `DpiAwarenessTests`; `SecondaryWindowFitTests` (ten windows at 100/125/150%); `UxPolishTests` (status text,
   contrast, tab order, Enter/Esc safety, focus return). An opt-in screenshot test writes PNGs when
-  `PE_SCREENSHOT_DIR` is set. TBD-TESTS tests in total, coverage TBD-COVERAGE (75% gate).
+  `PE_SCREENSHOT_DIR` is set. 867 tests in total, coverage 96.6% (75% gate).
 
 ### Release state
 - `v2.81.0` (cash-up) and `v2.82.0` (screen fit) are both local commits on branch `feat/v2.82-screen-fit`:
