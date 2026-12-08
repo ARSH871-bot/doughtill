@@ -28,14 +28,30 @@ namespace DemoDriver
         public double GapAfterLineSeconds;    // after each narration line (0.4-0.6 s at full pace)
         public double MaxDeadAirSeconds;      // longest stretch with neither narration nor motion
         public double PostActionSettleSeconds; // small settle after an action so the app can repaint
+        public double MoveStepSeconds;        // time between two cursor positions of an eased move
+        public double MoveSettleMs;           // pause after the last cursor position of a move
+        public double ScrollSettleMs;         // pause after a scroll step
+        public double LaunchSettleMs;         // pause after the app window is up and in front
+        public double PreviewHoldSeconds;     // how long a print preview stays up when nothing is said about it
+        public double HoverOverSeconds;       // how long the cursor rests on something the narration points at
 
         // Narration
         public int TtsRate;                   // System.Speech rate, -10..10
-        public double StubMsPerChar;          // narration stub: pretend duration per character
+        public double EstimateWordsPerSecond; // no-voice estimate of a line: words / this + EstimateExtraSeconds
+        public double EstimateExtraSeconds;
+        public double AudioTimeoutSlackSeconds; // an audio wait that takes longer than duration + this is an error
 
         // Waits
         public double WaitTimeoutSeconds;
         public double ForegroundGraceSeconds;
+        public int PollMs;                    // polling interval while waiting for a window or control
+        public int ForegroundPollMs;
+        public int DialogPollMs;
+        public double DialogGraceSeconds;     // a dialog that is closing may still be listed for this long
+        public double OptionalDialogWaitSeconds; // how long to wait for a dialog that may or may not appear (the PIN prompt)
+        public double TypeSettleSeconds;      // how long a typed text may take to show in its box
+        public double AssertWaitSeconds;      // how long an assertion keeps re-reading the screen before it fails
+        public double ProcessExitSeconds;     // wait for the app to exit after Exit / Yes
 
         public static Pacing Full()
         {
@@ -54,10 +70,26 @@ namespace DemoDriver
                 GapAfterLineSeconds = 0.5,
                 MaxDeadAirSeconds = 2.5,
                 PostActionSettleSeconds = 0.12,
+                MoveStepSeconds = 0.008,
+                MoveSettleMs = 15,
+                ScrollSettleMs = 150,
+                LaunchSettleMs = 300,
+                HoverOverSeconds = 0.8,
+                PreviewHoldSeconds = 2.0,
                 TtsRate = -1,
-                StubMsPerChar = 62,
+                EstimateWordsPerSecond = 2.5,
+                EstimateExtraSeconds = 0.4,
+                AudioTimeoutSlackSeconds = 10,
                 WaitTimeoutSeconds = 20,
                 ForegroundGraceSeconds = 2.0,
+                PollMs = 50,
+                ForegroundPollMs = 40,
+                DialogPollMs = 60,
+                DialogGraceSeconds = 0.6,
+                OptionalDialogWaitSeconds = 1.5,
+                TypeSettleSeconds = 1.0,
+                AssertWaitSeconds = 4,
+                ProcessExitSeconds = 15,
             };
         }
 
@@ -78,10 +110,26 @@ namespace DemoDriver
                 GapAfterLineSeconds = 0.0,
                 MaxDeadAirSeconds = 2.5,
                 PostActionSettleSeconds = 0.05,
+                MoveStepSeconds = 0.008,
+                MoveSettleMs = 15,
+                ScrollSettleMs = 150,
+                LaunchSettleMs = 300,
+                HoverOverSeconds = 0.1,
+                PreviewHoldSeconds = 0.2,
                 TtsRate = -1,
-                StubMsPerChar = 0.5,
+                EstimateWordsPerSecond = 2.5,
+                EstimateExtraSeconds = 0.4,
+                AudioTimeoutSlackSeconds = 10,
                 WaitTimeoutSeconds = 20,
                 ForegroundGraceSeconds = 2.0,
+                PollMs = 50,
+                ForegroundPollMs = 40,
+                DialogPollMs = 60,
+                DialogGraceSeconds = 0.6,
+                OptionalDialogWaitSeconds = 1.5,
+                TypeSettleSeconds = 1.0,
+                AssertWaitSeconds = 4,
+                ProcessExitSeconds = 15,
             };
         }
 

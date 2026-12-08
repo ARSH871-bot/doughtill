@@ -106,6 +106,9 @@ namespace DemoDriver
         public List<MainStep> MainOrder = new List<MainStep>();
         public Dictionary<string, string> Expected = new Dictionary<string, string>(StringComparer.Ordinal);
 
+        /// <summary>Every Expected key the recorded pass reads; a missing one is a load error, not a skipped assertion.</summary>
+        public static readonly string[] RecordPassExpectedKeys = RecordPass.ExpectedKeys;
+
         public string Brand { get { return Look["brand"]; } }
 
         public NarrationLine Line(string id)
@@ -149,7 +152,7 @@ namespace DemoDriver
                 }
             }
 
-            List<MdTable> tables = ReadTables(lines);
+            List<MdTable> tables = ReadTables(lines, errors);
             var sb = new Storyboard();
 
             foreach (MdTable t in tables.Where(x => x.Section == "Look" && x.HeaderIs("Key", "Value")))
@@ -224,7 +227,20 @@ namespace DemoDriver
             foreach (string key in new[] { "ShopName", "ShopAddress", "ShopPhone", "GstNumber", "StaffPin", "CashFloat" })
                 if (!SeedSettings.ContainsKey(key)) errors.Add("Seed: setting '" + key + "' is missing");
 
+            // A required table that is empty or missing must fail the run, not silently skip its steps or assertions.
+            if (Look.Count == 0) errors.Add("Look: table is missing or empty");
+            if (Scenes.Count == 0) errors.Add("Scenes: table is missing or empty");
+            for (int sc = 0; sc <= 10; sc++)
+                if (Scenes.Count > 0 && Scenes.All(x => x.Scene != sc)) errors.Add("Scenes: scene " + sc + " is missing");
+            if (Cards.Count == 0) errors.Add("Cards: table is missing or empty");
+            if (MainOrder.Count == 0) errors.Add("Main order: table is missing or empty");
             if (Expected.Count == 0) errors.Add("Expected: no keys found");
+            foreach (var kv in Expected.Where(k => string.IsNullOrWhiteSpace(k.Value)))
+                errors.Add("Expected: key '" + kv.Key + "' has an empty value");
+            foreach (string key in RecordPassExpectedKeys)
+                if (!Expected.ContainsKey(key)) errors.Add("Expected: key '" + key + "' (used by the recorded pass) is missing");
+            foreach (SceneInfo sc in Scenes)
+                if (sc.Seconds <= 0) errors.Add("Scenes: scene " + sc.Scene + " has no positive Seconds value");
             foreach (MainStep step in MainOrder.Where(s => s.Action == "assert"))
             {
                 foreach (string key in step.Value.Split(',').Select(k => k.Trim()).Where(k => k.Length > 0))
@@ -235,7 +251,7 @@ namespace DemoDriver
 
         // ---------------------------------------------------------------- table reader
 
-        private static List<MdTable> ReadTables(string[] lines)
+        private static List<MdTable> ReadTables(string[] lines, List<string> errors)
         {
             var tables = new List<MdTable>();
             string section = string.Empty;
@@ -265,6 +281,13 @@ namespace DemoDriver
                     tables.Add(current);
                     // The separator row follows; skip it.
                     if (i + 1 < lines.Length && Regex.IsMatch(lines[i + 1].Trim(), @"^\|[\s:\-|]+\|?$")) i++;
+                    continue;
+                }
+
+                if (cells.Length > current.Headers.Length)
+                {
+                    errors.Add("line " + (i + 1) + ": table '" + current.Section + "' has " + cells.Length + " cells but " + current.Headers.Length +
+                               " columns (an unescaped '|' in a cell?)");
                     continue;
                 }
 

@@ -19,6 +19,7 @@ namespace DemoDriver
         public const uint MOUSEEVENTF_VIRTUALDESK = 0x4000;
         public const uint MOUSEEVENTF_ABSOLUTE = 0x8000;
 
+        public const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
         public const uint KEYEVENTF_KEYUP = 0x0002;
         public const uint KEYEVENTF_UNICODE = 0x0004;
 
@@ -132,6 +133,30 @@ namespace DemoDriver
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         public static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int count);
+
+        public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        public static extern bool IsWindowVisible(IntPtr hWnd);
+
+        /// <summary>
+        /// Visible top-level windows (including owned dialogs) of one process, as handle and title. A plain Win32
+        /// enumeration: much cheaper than a UI Automation query, so it can run before every action.
+        /// </summary>
+        public static System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<IntPtr, string>> VisibleWindowsOfProcess(int pid)
+        {
+            var list = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<IntPtr, string>>();
+            EnumWindows((h, l) =>
+            {
+                if (IsWindowVisible(h) && WindowProcessId(h) == (uint)pid)
+                    list.Add(new System.Collections.Generic.KeyValuePair<IntPtr, string>(h, WindowTitle(h)));
+                return true;
+            }, IntPtr.Zero);
+            return list;
+        }
 
         public static Point CursorPosition()
         {

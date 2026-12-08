@@ -78,7 +78,7 @@ namespace DemoDriver
                     throw new GuardAbortException("Foreground window is not the app (it is '" + title + "', pid " +
                                                   Native.WindowProcessId(fg) + ") before: " + what);
                 }
-                Thread.Sleep(40);
+                Thread.Sleep(_pacing.ForegroundPollMs);
                 CheckCursor(what);
             }
         }
@@ -96,14 +96,22 @@ namespace DemoDriver
                 foreach (string title in lister())
                 {
                     bool ok;
-                    lock (_expected) { ok = _expected.Any(e => title.StartsWith(e, StringComparison.Ordinal)); }
+                    lock (_expected) { ok = _expected.Any(e => TitleMatches(title, e)); }
                     if (!ok) { offender = title; break; }
                 }
                 if (offender == null) return;
-                if (sw.Elapsed.TotalSeconds >= 0.6)
+                if (sw.Elapsed.TotalSeconds >= _pacing.DialogGraceSeconds)
                     throw new DriverFailure("Unexpected dialog '" + offender + "' is open before: " + what);
-                Thread.Sleep(60);
+                Thread.Sleep(_pacing.DialogPollMs);
             }
+        }
+
+        /// <summary>A declared title is a prefix, or a pattern with * wildcards (matched against the whole title) for titles with a variable middle.</summary>
+        internal static bool TitleMatches(string title, string pattern)
+        {
+            if (pattern.IndexOf('*') < 0) return title.StartsWith(pattern, StringComparison.Ordinal);
+            string rx = "^" + string.Join(".*", pattern.Split('*').Select(System.Text.RegularExpressions.Regex.Escape)) + "$";
+            return System.Text.RegularExpressions.Regex.IsMatch(title, rx, System.Text.RegularExpressions.RegexOptions.Singleline);
         }
 
         public void CheckCursor(string what)
@@ -148,7 +156,7 @@ namespace DemoDriver
             if (dist >= 1)
             {
                 double seconds = _pacing.MoveSeconds(dist);
-                int steps = Math.Max(2, (int)(seconds / 0.008));
+                int steps = Math.Max(2, (int)(seconds / _pacing.MoveStepSeconds));
                 var sw = Stopwatch.StartNew();
                 Point prev = start;
                 for (int i = 1; i <= steps; i++)
@@ -174,7 +182,7 @@ namespace DemoDriver
                 SendAbsoluteMove(target.X, target.Y);
             }
 
-            Thread.Sleep(15);
+            Thread.Sleep((int)_pacing.MoveSettleMs);
             _guard.LastDriverPosition = Native.CursorPosition();
         }
 
@@ -208,6 +216,27 @@ namespace DemoDriver
             Thread.Sleep((int)_pacing.DoubleClickGapMs);
             _guard.CheckQuick("press double-click (2nd) on " + what);
             ButtonPress(Native.MOUSEEVENTF_LEFTDOWN, Native.MOUSEEVENTF_LEFTUP);
+            Settle();
+        }
+
+        /// <summary>Presses the left button at one point, moves (eased, visible) to another and releases there.</summary>
+        public void Drag(Point from, Point to, string what)
+        {
+            MoveTo(from, what + " (grab)");
+            Hover();
+            _guard.Check("press drag on " + what);
+            _log.Action("drag " + what + " " + from.X + "," + from.Y + " -> " + to.X + "," + to.Y);
+            Send(MouseEvent(Native.MOUSEEVENTF_LEFTDOWN));
+            Thread.Sleep((int)_pacing.ClickHoldMs);
+            _guard.LastDriverPosition = Native.CursorPosition();
+            try
+            {
+                MoveTo(to, what + " (drag)");
+            }
+            finally
+            {
+                Send(MouseEvent(Native.MOUSEEVENTF_LEFTUP));
+            }
             Settle();
         }
 
@@ -272,6 +301,22 @@ namespace DemoDriver
             Thread.Sleep((int)_pacing.KeyHoldMs);
             foreach (ushort vk in vks.Reverse()) Send(VkKey(vk, true));
             Thread.Sleep((int)(_pacing.PostActionSettleSeconds * 1000));
+        }
+
+        /// <summary>
+        /// Selects the whole line of the focused single-line text box (Home, then Shift+End). A WinForms TextBox does not
+        /// handle Ctrl+A, so typing over existing text would append to it.
+        /// </summary>
+        public void SelectLine()
+        {
+            PressChord("Home");
+            PressChord("Shift+End");
+        }
+
+        private static bool IsExtendedKey(ushort vk)
+        {
+            // Navigation keys are "extended" keys; without the flag Windows may treat them as the numeric keypad.
+            return vk == 0x24 || vk == 0x23 || vk == 0x25 || vk == 0x26 || vk == 0x27 || vk == 0x28 || vk == 0x2E || vk == 0x2D || vk == 0x21 || vk == 0x22;
         }
 
         internal static ushort VirtualKey(string name)
@@ -350,7 +395,7 @@ namespace DemoDriver
         {
             var inp = new Native.INPUT { type = Native.INPUT_KEYBOARD };
             inp.u.ki.wVk = vk;
-            inp.u.ki.dwFlags = up ? Native.KEYEVENTF_KEYUP : 0;
+            inp.u.ki.dwFlags = (up ? Native.KEYEVENTF_KEYUP : 0) | (IsExtendedKey(vk) ? Native.KEYEVENTF_EXTENDEDKEY : 0);
             return inp;
         }
 

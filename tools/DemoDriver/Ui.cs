@@ -13,7 +13,7 @@ namespace DemoDriver
     /// UI Automation helpers over the app process: find by AutomationId (= WinForms control Name) or by text,
     /// wait with timeouts, read values, and click through the visible-mouse <see cref="InputDriver"/>.
     /// </summary>
-    internal sealed class Ui
+    internal sealed partial class Ui
     {
         private readonly Process _app;
         private readonly Pacing _pacing;
@@ -35,21 +35,22 @@ namespace DemoDriver
             return _input.Guard.Expect(titles);
         }
 
-        /// <summary>Titles of the app's visible windows other than the main window (menus, list popups and shadows are not windows).</summary>
+        /// <summary>The main window handle (excluded from the dialog list); set once the window exists.</summary>
+        public IntPtr MainHandle;
+
+        /// <summary>
+        /// Titles of the app's visible, titled top-level windows other than the main window. A plain Win32 enumeration
+        /// filtered by process id (menus, combo popups, tooltips and shadows have no title and are skipped).
+        /// </summary>
         private List<string> OpenDialogTitles()
         {
             var titles = new List<string>();
-            foreach (AutomationElement w in TopWindows())
+            foreach (var w in Native.VisibleWindowsOfProcess(_app.Id))
             {
-                try
-                {
-                    AutomationElement.AutomationElementInformation c = w.Current;
-                    if (c.ControlType != ControlType.Window) continue;
-                    if (c.Name.StartsWith("Pizza Express New Zealand", StringComparison.Ordinal)) continue;
-                    if (c.IsOffscreen) continue;
-                    titles.Add(string.IsNullOrEmpty(c.Name) ? "(untitled window)" : c.Name);
-                }
-                catch (ElementNotAvailableException) { /* closed while enumerating */ }
+                if (w.Key == MainHandle) continue;
+                if (string.IsNullOrEmpty(w.Value)) continue;
+                if (w.Value.StartsWith("Pizza Express New Zealand", StringComparison.Ordinal)) continue;
+                titles.Add(w.Value);
             }
             return titles;
         }
@@ -122,7 +123,7 @@ namespace DemoDriver
             {
                 AutomationElement w = TopWindows().FirstOrDefault(x => SafeName(x).StartsWith(titleStart, StringComparison.Ordinal));
                 if (w != null) return w;
-                Thread.Sleep(50);
+                Thread.Sleep(_pacing.PollMs);
             }
             while (sw.Elapsed.TotalSeconds < timeoutSeconds);
             return null;
@@ -134,7 +135,7 @@ namespace DemoDriver
             do
             {
                 if (!TopWindows().Any(x => SafeName(x).StartsWith(titleStart, StringComparison.Ordinal))) return true;
-                Thread.Sleep(50);
+                Thread.Sleep(_pacing.PollMs);
             }
             while (sw.Elapsed.TotalSeconds < timeoutSeconds);
             return false;
@@ -319,7 +320,7 @@ namespace DemoDriver
                 catch (ElementNotAvailableException ex) { last = ex; }
                 catch (InvalidOperationException ex) { last = ex; }
                 catch (System.Runtime.InteropServices.COMException ex) { last = ex; }
-                Thread.Sleep(50);
+                Thread.Sleep(_pacing.PollMs);
             }
             while (sw.Elapsed.TotalSeconds < timeoutSeconds);
 
@@ -394,7 +395,7 @@ namespace DemoDriver
             if (e.TryGetCurrentPattern(ScrollItemPattern.Pattern, out p))
             {
                 ((ScrollItemPattern)p).ScrollIntoView();
-                Thread.Sleep(150);
+                Thread.Sleep((int)_pacing.ScrollSettleMs);
                 if (!IsOffscreen(e)) return;
             }
             throw new DriverFailure("'" + what + "' is off screen and cannot be scrolled into view.");
@@ -424,7 +425,7 @@ namespace DemoDriver
                 int notches = below ? -1 : 1;
                 _log.Action("scroll " + (below ? "down" : "up") + " to reach " + what);
                 _input.Wheel(new Point(c.X + c.Width / 3, c.Y + topInset + (c.Height - topInset) / 2), notches, "scroll area of " + what);
-                Thread.Sleep(150);
+                Thread.Sleep((int)_pacing.ScrollSettleMs);
             }
             throw new DriverFailure("Could not scroll '" + what + "' into view.");
         }
@@ -465,7 +466,7 @@ namespace DemoDriver
         {
             AutomationElement e = FindId(root, id, DefaultTimeout);
             Click(e, id);
-            _input.PressChord("Ctrl+A");
+            _input.SelectLine(); // not Ctrl+A: a WinForms TextBox ignores it and the new text would be appended
             if (text.Length == 0) _input.PressChord("Delete");
             else _input.TypeText(text, id);
             if (commitWithTab) _input.PressChord("Tab");
@@ -503,7 +504,7 @@ namespace DemoDriver
                 AutomationElement popup = TopWindows().FirstOrDefault(w => w.Current.ClassName == "ComboLBox");
                 AutomationElement cand = popup == null ? null : TryFindName(popup, item, ControlType.ListItem);
                 if (cand != null && !IsOffscreen(cand)) li = cand;
-                else Thread.Sleep(50);
+                else Thread.Sleep(_pacing.PollMs);
             }
 
             if (li != null)

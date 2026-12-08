@@ -75,17 +75,30 @@ namespace DemoDriver
 
         public void Error(string message) { Write("ERROR", message); }
 
+        public int Passed { get; private set; }
+
+        public int Failed { get; private set; }
+
         /// <summary>Records an assertion; throws <see cref="DriverFailure"/> when it does not hold.</summary>
         public void Assert(string key, string expected, string actual)
         {
-            if (string.Equals(expected, actual, StringComparison.Ordinal))
+            AssertThat(key, string.Equals(expected, actual, StringComparison.Ordinal), expected, actual, "equals");
+        }
+
+        /// <summary>Records an assertion whose success is decided by the caller (substring, prefix, numeric range ...).</summary>
+        public void AssertThat(string key, bool ok, string expected, string actual, string how)
+        {
+            string what = how == "equals" ? string.Empty : " (" + how + ")";
+            if (ok)
             {
-                Write("PASS", key + " | " + expected + " | " + actual);
+                Passed++;
+                Write("PASS", key + " | " + expected + " | " + actual + what);
                 return;
             }
 
-            Write("FAIL", key + " | expected: " + expected + " | actual: " + actual);
-            throw new DriverFailure("Assertion failed: " + key + " expected '" + expected + "' but was '" + actual + "'");
+            Failed++;
+            Write("FAIL", key + " | expected" + what + ": " + expected + " | actual: " + actual);
+            throw new DriverFailure("Assertion failed: " + key + " expected" + what + " '" + expected + "' but was '" + actual + "'");
         }
 
         public void Dispose()

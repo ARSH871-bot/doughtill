@@ -270,7 +270,7 @@ namespace DemoDriver
                 _ui.ClickId(_main, "btnExit");
                 _ui.DismissMessageBox("Exit", "Yes");
             }
-            if (!_app.Process.WaitForExit(15000)) throw new DriverFailure("The app did not exit after Exit/Yes.");
+            if (!_app.Process.WaitForExit((int)(_pacing.ProcessExitSeconds * 1000))) throw new DriverFailure("The app did not exit after Exit/Yes.");
             _log.Info("app exited with code " + _app.Process.ExitCode);
         }
     }

@@ -54,8 +54,21 @@ namespace DemoDriver
                 throw new RefusedException("The data folder resolves to the real shop data (" + RealDataDir + "). Refusing to run.");
             if (real.StartsWith(d + "\\", StringComparison.Ordinal) || d == appData || d == root)
                 throw new RefusedException("The data folder '" + dataDir + "' contains the real shop data. Refusing to run.");
-            if (d.IndexOf("pizzaexpressdemo", StringComparison.Ordinal) < 0)
+            // The folder is deleted recursively every run: a path segment must be named exactly PizzaExpressDemo
+            // (a substring such as "MyPizzaExpressDemoBackup" is not enough) and nothing on the way may be a reparse point.
+            string full = Path.GetFullPath(dataDir).TrimEnd('\\', '/');
+            string[] segments = full.Split('\\', '/');
+            int demoIndex = Array.FindIndex(segments, sg => string.Equals(sg, "PizzaExpressDemo", StringComparison.OrdinalIgnoreCase));
+            if (demoIndex < 0)
                 throw new RefusedException("The data folder '" + dataDir + "' is not under a folder named PizzaExpressDemo; it is deleted at the start of every run, so the driver refuses it.");
+
+            int depth = segments.Length - demoIndex - 1; // how many levels below the PizzaExpressDemo folder the data folder sits
+            DirectoryInfo di = new DirectoryInfo(full);
+            for (int level = 0; level <= depth && di != null; level++, di = di.Parent)
+            {
+                if (di.Exists && (di.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new RefusedException("The data folder path passes through a reparse point (junction or symbolic link) at '" + di.FullName + "'. Refusing to delete through it.");
+            }
         }
 
         public static void RecreateDataDir(string dataDir)

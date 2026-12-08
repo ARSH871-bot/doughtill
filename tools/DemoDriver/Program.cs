@@ -31,7 +31,7 @@ namespace DemoDriver
         }
     }
 
-    /// <summary>One driver run: safety checks, stage, launch, the requested pass, real-DB guard, exit code.</summary>
+    /// <summary>One driver run: safety checks, stage, launch, the requested pass(es), real-DB guard, exit code.</summary>
     internal sealed class Runner
     {
         private readonly Options _opts;
@@ -39,7 +39,13 @@ namespace DemoDriver
         private readonly RealDbGuard _dbGuard;
         private readonly FailureReporter _reporter;
         private readonly StageWindow _stage = new StageWindow();
+        private readonly Timeline _timeline = new Timeline();
         private AppSession _app;
+        private ScreenRecorder _recorder;
+        private SpeechVoice _speech;
+        private bool _recordPassStarted;
+        private bool _recordPassFinished;
+        private Pacing _recordPacing;
 
         public Runner(Options opts, DriverLog log)
         {
@@ -56,9 +62,12 @@ namespace DemoDriver
             _dbGuard.Begin();
 
             int code;
+            bool dbUnchanged = true;
+            bool aborted = true;
             try
             {
                 code = RunPasses();
+                aborted = code != ExitCodes.Ok;
             }
             catch (UsageException ex)
             {
@@ -90,14 +99,51 @@ namespace DemoDriver
             }
             finally
             {
-                _stage.Dispose();
+                // The real-DB guard runs first on every exit path (success, failure, abort, exception); only then the
+                // recorder, the timeline and the stage are wound up, and a failure in one of them cannot skip the others.
+                try
+                {
+                    dbUnchanged = _dbGuard.End();
+                }
+                finally
+                {
+                    try { FinishRecorderAndTimeline(aborted); }
+                    finally { _stage.Dispose(); }
+                }
             }
 
-            // The real-DB guard runs on every exit path, including aborts.
-            if (!_dbGuard.End()) code = ExitCodes.RealDbChanged;
+            if (!dbUnchanged) code = ExitCodes.RealDbChanged;
 
             _log.Info("DemoDriver exit code " + code);
             return code;
+        }
+
+        private void FinishRecorderAndTimeline(bool aborted)
+        {
+            try
+            {
+                if (_recorder != null) _recorder.Stop();
+            }
+            catch (Exception ex)
+            {
+                _log.Error("recorder stop failed: " + ex.Message);
+            }
+
+            if (_recordPassStarted)
+            {
+                try
+                {
+                    bool abortedRun = aborted || !_recordPassFinished;
+                    string path = Path.Combine(_opts.OutDir, "timeline.json");
+                    _timeline.WriteJson(path, abortedRun, _speech != null ? _speech.VoiceName : null, _recordPacing != null ? _recordPacing.TtsRate : 0,
+                        _recorder != null, _recorder != null ? Path.GetFileName(_recorder.OutPath) : null);
+                    _log.Info("timeline written: timeline.json" + (abortedRun ? " (aborted: true)" : string.Empty));
+                }
+                catch (Exception ex)
+                {
+                    _log.Error("timeline write failed: " + ex.Message);
+                }
+            }
         }
 
         private int RunPasses()
@@ -118,36 +164,112 @@ namespace DemoDriver
             string dataDir = string.IsNullOrEmpty(_opts.DataDir) ? DemoPaths.ResolveDefaultDataDir() : _opts.DataDir;
             DemoPaths.EnsureSafeDemoDataDir(dataDir);
             DemoPaths.StopStaleApp(_opts.ExePath, _log);
-            DemoPaths.RecreateDataDir(dataDir);
-            _log.Info("demo data folder re-created (fresh)");
-
-            bool fast = _opts.DryRun || _opts.Mode == RunMode.Seed || _opts.Mode == RunMode.Dump;
-            Pacing pacing = fast ? Pacing.Fast() : Pacing.Full();
-            if (_opts.Rate.HasValue) pacing.TtsRate = _opts.Rate.Value;
-
-            var guard = new InputGuard(pacing, _log);
-            guard.LastDriverPosition = Native.CursorPosition();
-            var input = new InputDriver(pacing, guard, _log);
+            if (_opts.KeepData)
+            {
+                if (!Directory.Exists(dataDir)) throw new RefusedException("--keep-data needs an existing demo data folder (" + dataDir + ").");
+                _log.Warn("--keep-data: the demo data folder is NOT re-created (development run).");
+            }
+            else if (_opts.Mode != RunMode.RecorderTest)
+            {
+                DemoPaths.RecreateDataDir(dataDir);
+                _log.Info("demo data folder re-created (fresh)");
+            }
 
             _stage.Start(storyboard.Brand);
             _log.Info("stage window up over work area " + _stage.WorkArea);
 
+            if (_opts.Mode == RunMode.RecorderTest)
+                return RecorderSelfTest();
+
+            // The seed pass always runs at fast pacing; only the recorded pass runs at full pace (unless --dry-run).
             if (_opts.Mode == RunMode.Dump)
-                return DumpMode(dataDir, pacing, guard, input);
+            {
+                Pacing dumpPacing = Pacing.Fast();
+                var dumpGuard = new InputGuard(dumpPacing, _log);
+                dumpGuard.LastDriverPosition = Native.CursorPosition();
+                return DumpMode(dataDir, dumpPacing, dumpGuard, new InputDriver(dumpPacing, dumpGuard, _log));
+            }
 
             if (_opts.Mode == RunMode.Seed || _opts.Mode == RunMode.All)
             {
-                var seed = new SeedPass(storyboard, pacing, guard, input, _log, _stage, _reporter, _opts, dataDir);
-                seed.Run();
+                Pacing fast = Pacing.Fast();
+                var guard = new InputGuard(fast, _log);
+                guard.LastDriverPosition = Native.CursorPosition();
+                var input = new InputDriver(fast, guard, _log);
+                new SeedPass(storyboard, fast, guard, input, _log, _stage, _reporter, _opts, dataDir).Run();
             }
 
             if (_opts.Mode == RunMode.Record || _opts.Mode == RunMode.All)
-            {
-                _log.Warn("The recorded pass is Task 5; nothing recorded.");
-                if (_opts.Mode == RunMode.Record) return ExitCodes.BadArguments;
-            }
+                RunRecordPass(storyboard, dataDir);
 
             return ExitCodes.Ok;
+        }
+
+        private void RunRecordPass(Storyboard storyboard, string dataDir)
+        {
+            Pacing pacing = _opts.DryRun ? Pacing.Fast() : Pacing.Full();
+            if (_opts.Rate.HasValue) pacing.TtsRate = _opts.Rate.Value;
+            _recordPacing = pacing;
+
+            // Narration is rendered before anything is captured, so TTS time never shows up in the video.
+            IVoice voice;
+            if (_opts.DryRun || _opts.NoVoice)
+            {
+                voice = new EstimateVoice(pacing, wait: !_opts.DryRun);
+                _log.Info("narration: no TTS; durations estimated as words / " + pacing.EstimateWordsPerSecond + " + " + pacing.EstimateExtraSeconds + " s" +
+                          (_opts.DryRun ? " (dry run: nothing waits)" : string.Empty));
+            }
+            else
+            {
+                _speech = new SpeechVoice(storyboard.Narration, _opts.Voice, pacing.TtsRate, _opts.OutDir, _opts.PlayAudio, _log);
+                voice = _speech;
+            }
+
+            var guard = new InputGuard(pacing, _log);
+            var input = new InputDriver(pacing, guard, _log);
+            input.Acted += what => _timeline.Motion();
+
+            _recordPassStarted = true;
+            if (!string.IsNullOrEmpty(_opts.RecordPath))
+            {
+                _recorder = new ScreenRecorder(ScreenRecorder.FindFfmpeg(_opts.FfmpegPath), _opts.RecordPath,
+                    Path.Combine(_opts.OutDir, "ffmpeg.log"), _stage.WorkArea, pacing, _log);
+                _recorder.Start();
+                _timeline.SetRecordingStart(_recorder.StartUtc);
+            }
+            else
+            {
+                _log.Info("recorder: no --record path, nothing is captured (timeline starts with the pass)");
+            }
+
+            guard.LastDriverPosition = Native.CursorPosition();
+            var narrator = new Narrator(storyboard, voice, pacing, _log, _timeline);
+            var pass = new RecordPass(storyboard, pacing, guard, input, _log, _stage, _reporter, _opts, dataDir, narrator);
+            pass.Run();
+            _recordPassFinished = true;
+
+            if (pacing.IsFast) _log.Info("dry run: the pacing summary below only shows the fast pace (it is meaningful at full pace)");
+            _timeline.WriteSummary(_log, storyboard, pacing);
+            _log.Info("assertions so far: " + _log.Passed + " PASS, " + _log.Failed + " FAIL");
+        }
+
+        /// <summary>--mode recorder: capture the stage for a few seconds, stop with q, report the recording start reference.</summary>
+        private int RecorderSelfTest()
+        {
+            Pacing pacing = Pacing.Full();
+            string raw = string.IsNullOrEmpty(_opts.RecordPath) ? Path.Combine(_opts.OutDir, "recorder-test.mkv") : _opts.RecordPath;
+            var rec = new ScreenRecorder(ScreenRecorder.FindFfmpeg(_opts.FfmpegPath), raw, Path.Combine(_opts.OutDir, "ffmpeg.log"), _stage.WorkArea, pacing, _log);
+            _recorder = rec;
+            DateTime launched = DateTime.UtcNow;
+            rec.Start();
+            double lag = (rec.StartUtc - launched).TotalSeconds;
+            _log.Info("recorder self-test: first frame " + lag.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s after ffmpeg was launched");
+            DateTime t0 = DateTime.UtcNow;
+            Thread.Sleep(8000);
+            double captured = (DateTime.UtcNow - rec.StartUtc).TotalSeconds;
+            rec.Stop();
+            _log.Info("recorder self-test: expected video duration about " + captured.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s (start reference to the q)");
+            return File.Exists(raw) ? ExitCodes.Ok : ExitCodes.Failure;
         }
 
         private int DumpMode(string dataDir, Pacing pacing, InputGuard guard, InputDriver input)

@@ -23,6 +23,14 @@ namespace DemoDriver
         /// </summary>
         public static AppSession Launch(string exePath, string dataDir, Pacing pacing, InputGuard guard, InputDriver input, DriverLog log, StageWindow stage)
         {
+            AppSession s = Begin(exePath, dataDir, pacing, guard, input, log);
+            s.AwaitMain(pacing, guard, log, stage);
+            return s;
+        }
+
+        /// <summary>Starts the process only (the recorded pass meets the PIN login dialog before the main window exists).</summary>
+        public static AppSession Begin(string exePath, string dataDir, Pacing pacing, InputGuard guard, InputDriver input, DriverLog log)
+        {
             var psi = new ProcessStartInfo(exePath)
             {
                 UseShellExecute = false,
@@ -37,9 +45,17 @@ namespace DemoDriver
             var s = new AppSession { Process = p };
             guard.AppPid = p.Id;
             s.Ui = new Ui(p, pacing, input, log);
+            return s;
+        }
 
+        /// <summary>Waits for the main window, maximizes it, brings it to the front and sends the stage behind it.</summary>
+        public void AwaitMain(Pacing pacing, InputGuard guard, DriverLog log, StageWindow stage)
+        {
+            AppSession s = this;
+            Process p = Process;
             s.Main = s.Ui.MainWindow(45);
             s.MainHandle = new IntPtr(s.Main.Current.NativeWindowHandle);
+            s.Ui.MainHandle = s.MainHandle;
             log.Info("main window found: '" + Ui.SafeName(s.Main) + "' (pid " + p.Id + ")");
 
             // The window must not be left minimized or half-sized: maximize it through UI Automation, then foreground.
@@ -59,11 +75,10 @@ namespace DemoDriver
                 return b.Width >= stage.WorkArea.Width - 20 && b.Height >= stage.WorkArea.Height - 20;
             }, 10, "the app window to fill the work area");
             stage.SendToBack();
-            Thread.Sleep(300);
+            Thread.Sleep((int)pacing.LaunchSettleMs);
             log.Info("app window bounds " + Ui.Bounds(s.Main) + " (work area " + stage.WorkArea + ")");
 
             guard.LastDriverPosition = Native.CursorPosition();
-            return s;
         }
 
         /// <summary>Ends the app the polite way only when the caller says so; otherwise leaves it for inspection.</summary>
