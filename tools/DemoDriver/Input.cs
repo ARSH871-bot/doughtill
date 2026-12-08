@@ -1,0 +1,301 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+namespace DemoDriver
+{
+    /// <summary>
+    /// Safety guard: before every action the cursor must still be where the driver left it (+-3 px) and the
+    /// foreground window must belong to the app (main window or one of its dialogs). Otherwise the run aborts.
+    /// </summary>
+    internal sealed class InputGuard
+    {
+        public const int CursorTolerancePx = 3;
+
+        private readonly Pacing _pacing;
+        private readonly DriverLog _log;
+
+        public int AppPid;
+        public Point? LastDriverPosition;
+
+        public InputGuard(Pacing pacing, DriverLog log)
+        {
+            _pacing = pacing;
+            _log = log;
+        }
+
+        /// <summary>Throws <see cref="GuardAbortException"/> when the cursor moved or the app lost the foreground.</summary>
+        public void Check(string what)
+        {
+            CheckCursor(what);
+            if (AppPid == 0) return;
+
+            var sw = Stopwatch.StartNew();
+            while (true)
+            {
+                IntPtr fg = Native.GetForegroundWindow();
+                if (fg != IntPtr.Zero && Native.WindowProcessId(fg) == (uint)AppPid) return;
+                if (sw.Elapsed.TotalSeconds >= _pacing.ForegroundGraceSeconds)
+                {
+                    string title = fg == IntPtr.Zero ? "(none)" : Native.WindowTitle(fg);
+                    throw new GuardAbortException("Foreground window is not the app (it is '" + title + "', pid " +
+                                                  Native.WindowProcessId(fg) + ") before: " + what);
+                }
+                Thread.Sleep(40);
+                CheckCursor(what);
+            }
+        }
+
+        public void CheckCursor(string what)
+        {
+            if (LastDriverPosition == null) return;
+            Point now = Native.CursorPosition();
+            Point was = LastDriverPosition.Value;
+            if (Math.Abs(now.X - was.X) > CursorTolerancePx || Math.Abs(now.Y - was.Y) > CursorTolerancePx)
+                throw new GuardAbortException("The mouse was moved by someone (driver left it at " + was.X + "," + was.Y +
+                                              ", it is at " + now.X + "," + now.Y + ") before: " + what);
+        }
+    }
+
+    /// <summary>Visible, human-paced mouse and keyboard input through SendInput.</summary>
+    internal sealed class InputDriver
+    {
+        private readonly Pacing _pacing;
+        private readonly InputGuard _guard;
+        private readonly DriverLog _log;
+
+        /// <summary>Raised for every input action so the timeline can track "motion" for dead-air accounting.</summary>
+        public event Action<string> Acted;
+
+        public InputDriver(Pacing pacing, InputGuard guard, DriverLog log)
+        {
+            _pacing = pacing;
+            _guard = guard;
+            _log = log;
+        }
+
+        // ------------------------------------------------------------ mouse
+
+        public void MoveTo(Point target, string what)
+        {
+            _guard.Check("move to " + what);
+            RaiseActed();
+
+            Point start = Native.CursorPosition();
+            double dist = Math.Sqrt(Math.Pow(target.X - start.X, 2) + Math.Pow(target.Y - start.Y, 2));
+            if (dist >= 1)
+            {
+                double seconds = _pacing.MoveSeconds(dist);
+                int steps = Math.Max(2, (int)(seconds / 0.008));
+                var sw = Stopwatch.StartNew();
+                Point prev = start;
+                for (int i = 1; i <= steps; i++)
+                {
+                    // somebody grabbing the mouse mid-move: the cursor is not where the previous step left it
+                    Point now = Native.CursorPosition();
+                    if (Math.Abs(now.X - prev.X) > InputGuard.CursorTolerancePx || Math.Abs(now.Y - prev.Y) > InputGuard.CursorTolerancePx)
+                        throw new GuardAbortException("The mouse was moved by someone during a move to " + what);
+
+                    double t = (double)i / steps;
+                    double eased = t * t * (3 - 2 * t); // smoothstep
+                    int x = (int)Math.Round(start.X + (target.X - start.X) * eased);
+                    int y = (int)Math.Round(start.Y + (target.Y - start.Y) * eased);
+                    SendAbsoluteMove(x, y);
+                    prev = new Point(x, y);
+                    // wait until the step's share of the duration has elapsed
+                    double due = seconds * t;
+                    while (sw.Elapsed.TotalSeconds < due) Thread.Sleep(1);
+                }
+            }
+            else
+            {
+                SendAbsoluteMove(target.X, target.Y);
+            }
+
+            Thread.Sleep(15);
+            _guard.LastDriverPosition = Native.CursorPosition();
+        }
+
+        public void Click(Point target, string what)
+        {
+            MoveTo(target, what);
+            Hover();
+            _log.Action("click " + what + " @" + target.X + "," + target.Y);
+            ButtonPress(Native.MOUSEEVENTF_LEFTDOWN, Native.MOUSEEVENTF_LEFTUP);
+            Settle();
+        }
+
+        public void RightClick(Point target, string what)
+        {
+            MoveTo(target, what);
+            Hover();
+            _log.Action("right-click " + what + " @" + target.X + "," + target.Y);
+            ButtonPress(Native.MOUSEEVENTF_RIGHTDOWN, Native.MOUSEEVENTF_RIGHTUP);
+            Settle();
+        }
+
+        public void DoubleClick(Point target, string what)
+        {
+            MoveTo(target, what);
+            Hover();
+            _log.Action("double-click " + what + " @" + target.X + "," + target.Y);
+            ButtonPress(Native.MOUSEEVENTF_LEFTDOWN, Native.MOUSEEVENTF_LEFTUP);
+            Thread.Sleep((int)_pacing.DoubleClickGapMs);
+            ButtonPress(Native.MOUSEEVENTF_LEFTDOWN, Native.MOUSEEVENTF_LEFTUP);
+            Settle();
+        }
+
+        /// <summary>Turns the mouse wheel over a point (negative notches scroll down).</summary>
+        public void Wheel(Point at, int notches, string what)
+        {
+            MoveTo(at, what);
+            _log.Action("wheel " + notches + " over " + what);
+            var inp = new Native.INPUT { type = Native.INPUT_MOUSE };
+            inp.u.mi.dwFlags = Native.MOUSEEVENTF_WHEEL;
+            inp.u.mi.mouseData = notches * 120;
+            Send(inp);
+            Settle();
+        }
+
+        private void ButtonPress(uint down, uint up)
+        {
+            Send(MouseEvent(down));
+            Thread.Sleep((int)_pacing.ClickHoldMs);
+            Send(MouseEvent(up));
+        }
+
+        private void Hover()
+        {
+            Thread.Sleep((int)(_pacing.HoverBeforeClickSeconds * 1000));
+        }
+
+        private void Settle()
+        {
+            Thread.Sleep((int)(_pacing.PostActionSettleSeconds * 1000));
+            _guard.LastDriverPosition = Native.CursorPosition();
+        }
+
+        // ------------------------------------------------------------ keyboard
+
+        /// <summary>Types text character by character at human pace (never pastes).</summary>
+        public void TypeText(string text, string what)
+        {
+            _guard.Check("type into " + what);
+            RaiseActed();
+            _log.Action("type '" + text + "' into " + what);
+            int n = 0;
+            foreach (char c in text)
+            {
+                if (++n % 6 == 0) _guard.Check("typing into " + what);
+                Send(UnicodeKey(c, false), UnicodeKey(c, true));
+                Thread.Sleep((int)_pacing.TypeMsPerChar);
+            }
+            Thread.Sleep((int)(_pacing.PostActionSettleSeconds * 1000));
+        }
+
+        /// <summary>Sends a key chord such as "F1", "Ctrl+A", "Alt+R", "Tab", "Enter".</summary>
+        public void PressChord(string chord)
+        {
+            _guard.Check("press " + chord);
+            RaiseActed();
+            _log.Action("press " + chord);
+            string[] parts = chord.Split('+');
+            var vks = parts.Select(VirtualKey).ToArray();
+            foreach (ushort vk in vks) Send(VkKey(vk, false));
+            Thread.Sleep((int)_pacing.KeyHoldMs);
+            foreach (ushort vk in vks.Reverse()) Send(VkKey(vk, true));
+            Thread.Sleep((int)(_pacing.PostActionSettleSeconds * 1000));
+        }
+
+        internal static ushort VirtualKey(string name)
+        {
+            switch (name.Trim().ToLowerInvariant())
+            {
+                case "ctrl": case "control": return 0x11;
+                case "alt": return 0x12;
+                case "shift": return 0x10;
+                case "tab": return 0x09;
+                case "enter": case "return": return 0x0D;
+                case "esc": case "escape": return 0x1B;
+                case "space": return 0x20;
+                case "delete": case "del": return 0x2E;
+                case "back": case "backspace": return 0x08;
+                case "home": return 0x24;
+                case "end": return 0x23;
+                case "up": return 0x26;
+                case "down": return 0x28;
+                case "left": return 0x25;
+                case "right": return 0x27;
+            }
+
+            string n = name.Trim();
+            if (n.Length >= 2 && (n[0] == 'F' || n[0] == 'f'))
+            {
+                int f;
+                if (int.TryParse(n.Substring(1), out f) && f >= 1 && f <= 12) return (ushort)(0x6F + f);
+            }
+            if (n.Length == 1)
+            {
+                char c = char.ToUpperInvariant(n[0]);
+                if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) return c;
+            }
+            throw new UsageException("Unknown key '" + name + "'");
+        }
+
+        // ------------------------------------------------------------ SendInput plumbing
+
+        private void RaiseActed()
+        {
+            Action<string> h = Acted;
+            if (h != null) h("input");
+        }
+
+        private static void SendAbsoluteMove(int x, int y)
+        {
+            int vx = Native.GetSystemMetrics(Native.SM_XVIRTUALSCREEN);
+            int vy = Native.GetSystemMetrics(Native.SM_YVIRTUALSCREEN);
+            int vw = Native.GetSystemMetrics(Native.SM_CXVIRTUALSCREEN);
+            int vh = Native.GetSystemMetrics(Native.SM_CYVIRTUALSCREEN);
+            var inp = new Native.INPUT { type = Native.INPUT_MOUSE };
+            inp.u.mi.dx = (int)Math.Round((x - vx) * 65535.0 / (vw - 1));
+            inp.u.mi.dy = (int)Math.Round((y - vy) * 65535.0 / (vh - 1));
+            inp.u.mi.dwFlags = Native.MOUSEEVENTF_MOVE | Native.MOUSEEVENTF_ABSOLUTE | Native.MOUSEEVENTF_VIRTUALDESK;
+            Send(inp);
+        }
+
+        private static Native.INPUT MouseEvent(uint flags)
+        {
+            var inp = new Native.INPUT { type = Native.INPUT_MOUSE };
+            inp.u.mi.dwFlags = flags;
+            return inp;
+        }
+
+        private static Native.INPUT UnicodeKey(char c, bool up)
+        {
+            var inp = new Native.INPUT { type = Native.INPUT_KEYBOARD };
+            inp.u.ki.wVk = 0;
+            inp.u.ki.wScan = c;
+            inp.u.ki.dwFlags = Native.KEYEVENTF_UNICODE | (up ? Native.KEYEVENTF_KEYUP : 0);
+            return inp;
+        }
+
+        private static Native.INPUT VkKey(ushort vk, bool up)
+        {
+            var inp = new Native.INPUT { type = Native.INPUT_KEYBOARD };
+            inp.u.ki.wVk = vk;
+            inp.u.ki.dwFlags = up ? Native.KEYEVENTF_KEYUP : 0;
+            return inp;
+        }
+
+        private static void Send(params Native.INPUT[] inputs)
+        {
+            uint sent = Native.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(Native.INPUT)));
+            if (sent != inputs.Length)
+                throw new DriverFailure("SendInput sent " + sent + " of " + inputs.Length + " events (error " + Marshal.GetLastWin32Error() + "). Is another process blocking input?");
+        }
+    }
+}

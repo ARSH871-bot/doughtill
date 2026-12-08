@@ -1,0 +1,123 @@
+using System;
+using System.IO;
+
+namespace DemoDriver
+{
+    internal enum RunMode
+    {
+        Seed,
+        Record,
+        All,
+        GuardTest, // diagnostic: proves the abort guard fires (moves only the cursor, no clicks, no app)
+        Dump, // diagnostic: launch, dump the UI Automation tree of the main window, close the app we started
+    }
+
+    /// <summary>Command line of the driver.</summary>
+    internal sealed class Options
+    {
+        public string ExePath;
+        public string DataDir;
+        public string StoryboardPath;
+        public string OutDir;
+        public RunMode Mode = RunMode.Seed;
+        public bool DryRun;
+        public bool NoVoice;
+        public string Voice;
+        public int? Rate;
+        public string RecordPath;
+        public string FfmpegPath;
+
+        public const string Usage =
+            "DemoDriver --exe <app.exe> [--data <dir>] [--storyboard <file>] [--out <dir>]\r\n" +
+            "           [--mode seed|record|all] [--dry-run] [--no-voice] [--voice <name>] [--rate <n>]\r\n" +
+            "           [--record <rawVideoPath>] [--ffmpeg <ffmpeg.exe>]\r\n" +
+            "  --dry-run   fast pacing and no voice (still moves the real mouse and types)\r\n" +
+            "  --record / --ffmpeg are accepted now and used by the recorded pass (Task 5)";
+
+        public static Options Parse(string[] args)
+        {
+            var o = new Options();
+            for (int i = 0; i < args.Length; i++)
+            {
+                string a = args[i];
+                switch (a)
+                {
+                    case "--exe": o.ExePath = Next(args, ref i, a); break;
+                    case "--data": o.DataDir = Next(args, ref i, a); break;
+                    case "--storyboard": o.StoryboardPath = Next(args, ref i, a); break;
+                    case "--out": o.OutDir = Next(args, ref i, a); break;
+                    case "--voice": o.Voice = Next(args, ref i, a); break;
+                    case "--record": o.RecordPath = Next(args, ref i, a); break;
+                    case "--ffmpeg": o.FfmpegPath = Next(args, ref i, a); break;
+                    case "--rate":
+                        int rate;
+                        if (!int.TryParse(Next(args, ref i, a), out rate) || rate < -10 || rate > 10)
+                            throw new UsageException("--rate must be an integer from -10 to 10");
+                        o.Rate = rate;
+                        break;
+                    case "--mode":
+                        string m = Next(args, ref i, a).ToLowerInvariant();
+                        if (m == "seed") o.Mode = RunMode.Seed;
+                        else if (m == "record") o.Mode = RunMode.Record;
+                        else if (m == "all") o.Mode = RunMode.All;
+                        else if (m == "dump") o.Mode = RunMode.Dump;
+                        else if (m == "guardtest") o.Mode = RunMode.GuardTest;
+                        else throw new UsageException("--mode must be seed, record or all (got '" + m + "')");
+                        break;
+                    case "--dry-run": o.DryRun = true; break;
+                    case "--no-voice": o.NoVoice = true; break;
+                    case "--help":
+                    case "-h":
+                    case "/?":
+                        throw new UsageException("Usage:\r\n" + Usage);
+                    default:
+                        throw new UsageException("Unknown argument '" + a + "'.\r\n" + Usage);
+                }
+            }
+
+            string repo = FindRepoRoot();
+            if (string.IsNullOrEmpty(o.ExePath) && repo != null)
+                o.ExePath = Path.Combine(repo, "WindowsFormsApplication3", "bin", "Release", "net48", "WindowsFormsApplication3.exe");
+            if (string.IsNullOrEmpty(o.StoryboardPath) && repo != null)
+                o.StoryboardPath = Path.Combine(repo, "docs", "demo", "storyboard.md");
+            if (string.IsNullOrEmpty(o.OutDir) && repo != null)
+            {
+                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmm");
+                o.OutDir = Path.Combine(repo, "artifacts", "demo", (o.DryRun ? "dryrun-" : string.Empty) + stamp);
+            }
+
+            if (string.IsNullOrEmpty(o.ExePath)) throw new UsageException("--exe is required (repo root not found).");
+            if (string.IsNullOrEmpty(o.StoryboardPath)) throw new UsageException("--storyboard is required (repo root not found).");
+            if (string.IsNullOrEmpty(o.OutDir)) throw new UsageException("--out is required (repo root not found).");
+
+            o.ExePath = Path.GetFullPath(o.ExePath);
+            o.StoryboardPath = Path.GetFullPath(o.StoryboardPath);
+            o.OutDir = Path.GetFullPath(o.OutDir);
+            if (!string.IsNullOrEmpty(o.DataDir)) o.DataDir = Path.GetFullPath(o.DataDir);
+            return o;
+        }
+
+        private static string Next(string[] args, ref int i, string name)
+        {
+            if (i + 1 >= args.Length) throw new UsageException(name + " needs a value.");
+            i++;
+            return args[i];
+        }
+
+        /// <summary>Walks up from the current directory and the exe directory looking for the solution file.</summary>
+        internal static string FindRepoRoot()
+        {
+            foreach (string start in new[] { Directory.GetCurrentDirectory(), AppDomain.CurrentDomain.BaseDirectory })
+            {
+                var dir = new DirectoryInfo(start);
+                while (dir != null)
+                {
+                    if (File.Exists(Path.Combine(dir.FullName, "WindowsFormsApplication3.sln")))
+                        return dir.FullName;
+                    dir = dir.Parent;
+                }
+            }
+            return null;
+        }
+    }
+}
