@@ -58,7 +58,11 @@ namespace DemoDriver
                 _n.Line("s7-04", () =>
                 {
                     AutomationElement status = _ui.FindId(_settings, "lblBackupStatus", _ui.DefaultTimeout);
-                    _ui.HoverOver(status, "backup status");
+                    // Never rest the cursor on this label: its tooltip shows the backups folder path. The cursor waits on
+                    // empty panel space beside the Save/Cancel buttons instead (below the label, no tooltip there).
+                    AutomationElement save = _ui.FindButton(_settings, "Save Changes", false, _ui.DefaultTimeout);
+                    Rectangle sbnd = Ui.Bounds(save);
+                    _ui.HoverAt(new Point(sbnd.Left - 220, sbnd.Y + sbnd.Height / 2), "empty space beside the buttons (not the backup label: tooltip shows a path)");
                     Eq("settings.backupStatus", () => Ui.TextOf(status));
                 });
 

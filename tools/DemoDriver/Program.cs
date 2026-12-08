@@ -46,6 +46,9 @@ namespace DemoDriver
         private bool _recordPassStarted;
         private bool _recordPassFinished;
         private Pacing _recordPacing;
+        private ResultGate _recordGate;
+        private int _wound;           // 1 once the real-DB guard, recorder, timeline and stage have been wound up
+        private bool _dbUnchanged = true;
 
         public Runner(Options opts, DriverLog log)
         {
@@ -61,8 +64,25 @@ namespace DemoDriver
             _log.Info("out folder: " + _opts.OutDir);
             _dbGuard.Begin();
 
+            // Ctrl+C or a closed console must not leave ffmpeg capturing: wind everything down from the handler too.
+            Console.CancelKeyPress += (sender, e) =>
+            {
+                e.Cancel = true;
+                _log.Error("INTERRUPTED (Ctrl+C): winding down");
+                WindDown(true);
+                _log.Info("DemoDriver exit code 130");
+                Environment.Exit(130);
+            };
+            AppDomain.CurrentDomain.ProcessExit += (sender, e) =>
+            {
+                if (Volatile.Read(ref _wound) == 0)
+                {
+                    _log.Error("PROCESS EXIT before the run finished: winding down");
+                    WindDown(true);
+                }
+            };
+
             int code;
-            bool dbUnchanged = true;
             bool aborted = true;
             try
             {
@@ -99,23 +119,38 @@ namespace DemoDriver
             }
             finally
             {
-                // The real-DB guard runs first on every exit path (success, failure, abort, exception); only then the
+                // The real-DB guard runs first on every exit path (success, failure, abort, exception, Ctrl+C); only then the
                 // recorder, the timeline and the stage are wound up, and a failure in one of them cannot skip the others.
-                try
-                {
-                    dbUnchanged = _dbGuard.End();
-                }
-                finally
-                {
-                    try { FinishRecorderAndTimeline(aborted); }
-                    finally { _stage.Dispose(); }
-                }
+                WindDown(aborted);
             }
 
-            if (!dbUnchanged) code = ExitCodes.RealDbChanged;
+            if (!_dbUnchanged) code = ExitCodes.RealDbChanged;
 
             _log.Info("DemoDriver exit code " + code);
             return code;
+        }
+
+        /// <summary>Real-DB guard, then recorder stop, timeline, stage; runs once (normal end, failure, Ctrl+C or process exit).</summary>
+        private void WindDown(bool aborted)
+        {
+            if (Interlocked.Exchange(ref _wound, 1) != 0) return;
+            try
+            {
+                _dbUnchanged = _dbGuard.End();
+            }
+            finally
+            {
+                try { FinishRecorderAndTimeline(aborted); }
+                finally { _stage.Dispose(); }
+            }
+        }
+
+        /// <summary>The app has exited (end of scene 8): stop the capture; the cards of scenes 9 and 10 are composed from the timeline.</summary>
+        private void StopCaptureAfterApp()
+        {
+            _timeline.CaptureEnd = _timeline.Now;
+            _log.Info("capture ends here (scenes 9 and 10 are cards, composed from timeline.json)");
+            if (_recorder != null) _recorder.Stop();
         }
 
         private void FinishRecorderAndTimeline(bool aborted)
@@ -227,13 +262,15 @@ namespace DemoDriver
 
             var guard = new InputGuard(pacing, _log);
             var input = new InputDriver(pacing, guard, _log);
-            input.Acted += what => _timeline.Motion();
+            input.Busy += seconds => { double end = _timeline.Now; _timeline.Cover(end - seconds, end); };
+            _recordGate = input.Gate;
 
             _recordPassStarted = true;
             if (!string.IsNullOrEmpty(_opts.RecordPath))
             {
                 _recorder = new ScreenRecorder(ScreenRecorder.FindFfmpeg(_opts.FfmpegPath), _opts.RecordPath,
                     Path.Combine(_opts.OutDir, "ffmpeg.log"), _stage.WorkArea, pacing, _log);
+                _stage.BringToFront(false); // scene 0: nothing but the stage may be on screen before the app starts
                 _recorder.Start();
                 _timeline.SetRecordingStart(_recorder.StartUtc);
             }
@@ -246,11 +283,12 @@ namespace DemoDriver
             guard.LastDriverPosition = Native.CursorPosition();
             var narrator = new Narrator(storyboard, voice, pacing, _log, _timeline);
             var pass = new RecordPass(storyboard, pacing, guard, input, _log, _stage, _reporter, _opts, dataDir, narrator);
+            pass.AppExited = StopCaptureAfterApp;
             pass.Run();
             _recordPassFinished = true;
 
             if (pacing.IsFast) _log.Info("dry run: the pacing summary below only shows the fast pace (it is meaningful at full pace)");
-            _timeline.WriteSummary(_log, storyboard, pacing);
+            _timeline.WriteSummary(_log, storyboard, pacing, _recordGate);
             _log.Info("assertions so far: " + _log.Passed + " PASS, " + _log.Failed + " FAIL");
         }
 
@@ -266,6 +304,12 @@ namespace DemoDriver
             double lag = (rec.StartUtc - launched).TotalSeconds;
             _log.Info("recorder self-test: first frame " + lag.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s after ffmpeg was launched");
             DateTime t0 = DateTime.UtcNow;
+            if (_opts.TestExitAfter > 0)
+            {
+                Thread.Sleep(_opts.TestExitAfter * 1000);
+                _log.Warn("self-test: ending the process abruptly now (the ProcessExit handler must stop ffmpeg with q)");
+                Environment.Exit(7);
+            }
             Thread.Sleep(8000);
             double captured = (DateTime.UtcNow - rec.StartUtc).TotalSeconds;
             rec.Stop();

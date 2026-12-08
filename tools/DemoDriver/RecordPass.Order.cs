@@ -191,7 +191,7 @@ namespace DemoDriver
                     if (!_ui.WindowGone("Clear Order", _pacing.DialogWaitSeconds)) throw new DriverFailure("The Clear Order box did not close.");
                 }
                 EqId("scene3.finalTotal", "txtTotalDue");
-                _ui.ClickId(_main, "btnCheckOut");
+                ClickResult("btnCheckOut");
                 _ui.FindId(_main, "txtFirstName", _ui.DefaultTimeout); // the payment tab is showing
             });
         }
@@ -238,7 +238,7 @@ namespace DemoDriver
                 TypeInto("txtPostalCode", V("4.7"));
                 TypeInto("txtContactNo", V("4.8"));
                 TypeInto("txtPromoCode", V("4.9"));
-                _ui.ClickId(_main, "btnApplyPromo");
+                ClickResult("btnApplyPromo");
                 EqId("scene4.promoStatus", "lblPromoStatus");
             });
 
@@ -254,11 +254,11 @@ namespace DemoDriver
                 TypeInto("txtAmountPaid", V("4.14"));
                 using (_ui.Expect("Payment Error"))
                 {
-                    _ui.ClickId(_main, "btnPay");
+                    ClickResult("btnPay");
                     ReadAndDismiss("Payment Error", "OK", TextMatch.Contains, "scene4.shortPayError");
                 }
                 TypeInto("txtAmountPaid", V("4.18"));
-                _ui.ClickId(_main, "btnPay");
+                ClickResult("btnPay");
                 EqId("scene4.change", "txtChange");
             });
 
@@ -274,10 +274,10 @@ namespace DemoDriver
                 ClosePreview();
                 CompleteOrder(assertText: true);
                 EqStatus("scene4.quickStatus");
-                _ui.ClickId(_main, "btnConfirmOrder");
+                ClickResult("btnConfirmOrder");
                 _ui.FindId(_main, "txtTotalDue", _ui.DefaultTimeout);
                 EqTotals("scene4.quickSubtotal", "scene4.quickGst", "scene4.quickTotal");
-                _ui.ClickId(_main, "btnCheckOut");
+                ClickResult("btnCheckOut");
                 _ui.FindId(_main, "txtFirstName", _ui.DefaultTimeout);
                 TypeInto("txtFirstName", V("4.30"));
                 TypeInto("txtLastName", V("4.31"));
@@ -290,7 +290,7 @@ namespace DemoDriver
                 _ui.SelectCombo(_main, "cboPaymentMethod", V("4.34"));
                 TypeInto("txtCardOrPromo", V("4.35"));
                 TypeInto("txtAmountPaid", V("4.36"));
-                _ui.ClickId(_main, "btnPay");
+                ClickResult("btnPay");
                 EqId("scene4.quickTotal", "txtAmountDue");
                 EqId("scene4.quickChange", "txtChange");
             });

@@ -112,8 +112,10 @@ namespace DemoDriver
         /// <summary>Waits for a top-level window of the app whose title starts with the given text.</summary>
         public AutomationElement Window(string titleStart, double timeoutSeconds)
         {
-            return WaitFor(() => TopWindows().FirstOrDefault(x => SafeName(x).StartsWith(titleStart, StringComparison.Ordinal)),
+            AutomationElement w = WaitFor(() => TopWindows().FirstOrDefault(x => SafeName(x).StartsWith(titleStart, StringComparison.Ordinal)),
                 timeoutSeconds, "window '" + titleStart + "...'");
+            _input.Gate.Mark(); // a window opening is a visible result
+            return w;
         }
 
         public AutomationElement TryWindow(string titleStart, double timeoutSeconds)
@@ -237,6 +239,7 @@ namespace DemoDriver
             _input.TypeText(value.ToString(), id);
             _input.PressChord("Tab");
             AutomationElement readBack = edit ?? spin;
+            _input.Gate.Mark();
             WaitUntil(() => string.Equals(Collapse(TextOf(readBack)), value.ToString(), StringComparison.Ordinal), _pacing.ShortWaitSeconds, id + " to read " + value);
         }
 
@@ -479,6 +482,7 @@ namespace DemoDriver
             if (IsToggledOn(e) == wanted) return;
             Click(e, id);
             WaitUntil(() => IsToggledOn(e) == wanted, _pacing.ShortWaitSeconds, "'" + id + "' to become " + (wanted ? "checked" : "unchecked"));
+            _input.Gate.Mark(); // the live total changes
         }
 
         /// <summary>Selects a radio button (clicks only when it is not selected yet).</summary>
@@ -488,6 +492,7 @@ namespace DemoDriver
             if (IsToggledOn(e)) return;
             Click(e, id);
             WaitUntil(() => IsToggledOn(e), _pacing.ShortWaitSeconds, "'" + id + "' to become selected");
+            _input.Gate.Mark();
         }
 
         /// <summary>Drop-down list: open it with the mouse and click the item by name.</summary>
@@ -545,6 +550,7 @@ namespace DemoDriver
                 Click(b, "'" + buttonText + "' of '" + title + "'");
             }
             if (!WindowGone(title, _pacing.DialogWaitSeconds)) throw new DriverFailure("Message box '" + title + "' did not close after clicking '" + buttonText + "'.");
+            _input.Gate.Mark();
         }
 
         // ------------------------------------------------------------------ dumping

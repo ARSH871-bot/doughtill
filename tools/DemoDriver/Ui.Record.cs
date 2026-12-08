@@ -265,7 +265,9 @@ namespace DemoDriver
         /// <summary>Waits for a window of the app whose title matches the pattern (prefix, or * wildcards).</summary>
         public AutomationElement WindowLike(string pattern, double timeoutSeconds)
         {
-            return WaitFor(() => TopWindows().FirstOrDefault(x => InputGuard.TitleMatches(SafeName(x), pattern)), timeoutSeconds, "window '" + pattern + "'");
+            AutomationElement w = WaitFor(() => TopWindows().FirstOrDefault(x => InputGuard.TitleMatches(SafeName(x), pattern)), timeoutSeconds, "window '" + pattern + "'");
+            _input.Gate.Mark(); // a window opening is a visible result
+            return w;
         }
 
         public AutomationElement TryWindowLike(string pattern, double timeoutSeconds)

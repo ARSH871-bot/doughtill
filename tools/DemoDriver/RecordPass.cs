@@ -115,6 +115,7 @@ namespace DemoDriver
             if (start <= 7) _n.Scene(7, Scene7);
             if (stop < 8) { FinishEarly(); return; }
             if (start <= 8) _n.Scene(8, Scene8);
+            if (AppExited != null) AppExited();
             _n.Scene(9, () => { _n.Line("s9-01"); _n.Line("s9-02"); }, holdToTarget: true);
             _n.Scene(10, () => _n.Line("s10-01"), holdToTarget: true);
 
@@ -155,7 +156,18 @@ namespace DemoDriver
             }
             string actual = _ui.ReadUntil(read, ok, _pacing.AssertWaitSeconds);
             _log.AssertThat(key, ok(actual), expected, actual, how.ToString().ToLowerInvariant());
+            _input.Gate.Mark(); // the asserted text is on screen now: the next action waits out the hold
         }
+
+        /// <summary>Clicks a button whose result is visible (a tab opens, a total changes) and starts the hold.</summary>
+        private void ClickResult(string id)
+        {
+            _ui.ClickId(_main, id);
+            _input.Gate.Mark();
+        }
+
+        /// <summary>Called once the app has exited and the capture can stop (scenes 9 and 10 are cards composed later).</summary>
+        public Action AppExited;
 
         private void EqId(string key, string id, TextMatch how = TextMatch.Equals)
         {
@@ -265,6 +277,8 @@ namespace DemoDriver
                 _ui.ClickId(_main, "btnExit");
                 _ui.DismissMessageBox("Exit", "Yes");
             }
+            // Safety net: the capture must never show anything but the app or the stage, so the stage goes on top as the app closes.
+            _stage.BringToFront(true);
             if (!_app.Process.WaitForExit((int)(_pacing.ProcessExitSeconds * 1000))) throw new DriverFailure("The app did not exit after Exit/Yes.");
             _log.Info("app exited with code " + _app.Process.ExitCode);
         }
@@ -408,7 +422,7 @@ namespace DemoDriver
 
             _n.Line("s2-09", () =>
             {
-                _ui.ClickId(_main, "btnConfirmOrder");
+                ClickResult("btnConfirmOrder");
                 _ui.FindId(_main, "txtTotalDue", _ui.DefaultTimeout); // the Review tab is showing
             });
         }

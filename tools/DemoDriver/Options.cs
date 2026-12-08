@@ -33,7 +33,7 @@ namespace DemoDriver
         public int StartScene = 1; // --start-scene N: record mode, skip scenes before N (needs --keep-data when N > 1)
         public int StopAfter = 10; // --stop-after N: record mode, exit the app cleanly after scene N (development)
         public bool DumpUi;       // --dump-ui: write a UIA dump of every window the recorded pass opens (development)
-        public bool SelfTestRecorder; // --mode recorder: record the stage for a few seconds and stop
+        public int TestExitAfter;     // --test-exit-after <s>: --mode recorder only; ends the process abruptly (Environment.Exit) to prove the recorder is stopped with q
 
         public const string Usage =
             "DemoDriver --exe <app.exe> [--data <dir>] [--storyboard <file>] [--out <dir>]\r\n" +
@@ -79,6 +79,11 @@ namespace DemoDriver
                         break;
                     case "--dry-run": o.DryRun = true; break;
                     case "--play-audio": o.PlayAudio = true; break;
+                    case "--test-exit-after":
+                        int te;
+                        if (!int.TryParse(Next(args, ref i, a), out te) || te < 1) throw new UsageException("--test-exit-after must be a number of seconds");
+                        o.TestExitAfter = te;
+                        break;
                     case "--keep-data": o.KeepData = true; break;
                     case "--dump-ui": o.DumpUi = true; break;
                     case "--start-scene":
@@ -101,6 +106,8 @@ namespace DemoDriver
                 }
             }
 
+            if (o.TestExitAfter > 0 && o.Mode != RunMode.RecorderTest)
+                throw new UsageException("--test-exit-after is only allowed with --mode recorder.");
             if (o.Mode == RunMode.Record && !o.KeepData)
                 throw new UsageException("--mode record plays on an already seeded demo folder: add --keep-data, or use --mode all (seed pass first).");
             if ((o.KeepData || o.StartScene != 1 || o.StopAfter != 10) && o.Mode != RunMode.Record)

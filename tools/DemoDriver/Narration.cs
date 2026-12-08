@@ -221,6 +221,9 @@ namespace DemoDriver
 
         public bool HasRecordingStart { get; private set; }
 
+        /// <summary>Timeline seconds at which the screen capture stopped (scenes 9 and 10 are cards composed afterwards); null when never stopped early.</summary>
+        public double? CaptureEnd;
+
         /// <summary>Re-bases every time to the moment the recorder's first frame was captured.</summary>
         public void SetRecordingStart(DateTime startUtc)
         {
@@ -295,7 +298,7 @@ namespace DemoDriver
         }
 
         /// <summary>Writes per-scene actual vs target (+-30 %) and the longest dead air; returns true when everything is in range.</summary>
-        public bool WriteSummary(DriverLog log, Storyboard sb, Pacing pacing)
+        public bool WriteSummary(DriverLog log, Storyboard sb, Pacing pacing, ResultGate gate = null)
         {
             bool ok = true;
             double actualTotal = 0, targetTotal = 0;
@@ -318,6 +321,13 @@ namespace DemoDriver
             bool deadOk = dead <= pacing.MaxDeadAirSeconds;
             if (!deadOk) ok = false;
             log.Info(string.Format("longest dead air {0:F1} s (limit {1:F1} s) {2}", dead, pacing.MaxDeadAirSeconds, deadOk ? "ok" : "TOO LONG"));
+            if (gate != null && gate.Results > 0)
+            {
+                bool holdOk = gate.ShortestHold >= pacing.HoldAfterResultSeconds - 0.05;
+                if (!holdOk) ok = false;
+                log.Info(string.Format("shortest hold after a visible result {0:F2} s over {1} results (minimum {2:F1} s) {3}", gate.ShortestHold, gate.Results,
+                    pacing.HoldAfterResultSeconds, holdOk ? "ok" : "TOO SHORT"));
+            }
             if (!ok) log.Warn("pacing summary: at least one scene is out of range or dead air is too long");
             return ok;
         }
@@ -370,6 +380,7 @@ namespace DemoDriver
                 sb.AppendLine("  \"recorded\": " + (recorded ? "true" : "false") + ",");
                 sb.AppendLine("  \"recordingStartUtc\": " + Q(_wallStartUtc.AddSeconds(_origin).ToString("o", CultureInfo.InvariantCulture)) + ",");
                 sb.AppendLine("  \"rawVideo\": " + Q(rawVideo) + ",");
+                sb.AppendLine("  \"captureEnd\": " + (CaptureEnd.HasValue ? N(CaptureEnd.Value) : "null") + ",");
                 sb.AppendLine("  \"voice\": " + Q(voice) + ",");
                 sb.AppendLine("  \"rate\": " + rate.ToString(CultureInfo.InvariantCulture) + ",");
                 sb.AppendLine("  \"scenes\": [");
@@ -475,7 +486,7 @@ namespace DemoDriver
             }
 
             double end = _timeline.Now;
-            _timeline.Cover(start, end);
+            _timeline.Cover(start, start + clip.Seconds); // the voice; the actions mark their own motion (InputDriver.Busy)
             _timeline.AddLine(new LineEvent
             {
                 Id = id, Scene = line.Scene, Text = line.Text, Wav = clip.WavPath,

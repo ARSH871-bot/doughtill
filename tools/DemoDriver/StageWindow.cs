@@ -73,6 +73,18 @@ namespace DemoDriver
             Native.SetWindowPos(h, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         }
 
+        /// <summary>
+        /// Raises the stage above every other window without activating it, so the capture can never show the desktop behind it.
+        /// <paramref name="topmost"/> keeps it above even other topmost windows (used when the app has exited).
+        /// </summary>
+        public void BringToFront(bool topmost)
+        {
+            if (_form == null) return;
+            IntPtr h = IntPtr.Zero;
+            _form.Invoke((Action)(() => h = _form.Handle));
+            Native.SetWindowPos(h, topmost ? Native.HWND_TOPMOST : Native.HWND_TOP, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+        }
+
         public void Dispose()
         {
             Form f = _form;

@@ -125,6 +125,51 @@ namespace DemoDriver
         }
     }
 
+    /// <summary>
+    /// Enforces the pacing rule "hold at least HoldAfterResultSeconds after every visible result": the pass marks a result
+    /// (a total changes, a dialog or tab opens, a row appears); the next input action waits until the hold has passed, and the
+    /// shortest hold actually given is kept for the pacing summary.
+    /// </summary>
+    internal sealed class ResultGate
+    {
+        private readonly Pacing _pacing;
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private double _lastResult;
+        private bool _pending;
+
+        public double ShortestHold = double.MaxValue;
+        public int Results;
+
+        public ResultGate(Pacing pacing)
+        {
+            _pacing = pacing;
+        }
+
+        public void Mark()
+        {
+            lock (this) { _lastResult = _clock.Elapsed.TotalSeconds; _pending = true; }
+        }
+
+        public void BeforeAction()
+        {
+            double wait;
+            lock (this)
+            {
+                if (!_pending) return;
+                wait = _pacing.HoldAfterResultSeconds - (_clock.Elapsed.TotalSeconds - _lastResult);
+            }
+            if (wait > 0) Thread.Sleep(TimeSpan.FromSeconds(wait));
+            lock (this)
+            {
+                if (!_pending) return;
+                double held = _clock.Elapsed.TotalSeconds - _lastResult;
+                if (held < ShortestHold) ShortestHold = held;
+                Results++;
+                _pending = false;
+            }
+        }
+    }
+
     /// <summary>Visible, human-paced mouse and keyboard input through SendInput.</summary>
     internal sealed class InputDriver
     {
@@ -134,19 +179,94 @@ namespace DemoDriver
 
         public InputGuard Guard { get { return _guard; } }
 
-        /// <summary>Raised for every input action so the timeline can track "motion" for dead-air accounting.</summary>
-        public event Action<string> Acted;
+        private readonly ResultGate _gate;
+        private readonly Stopwatch _busyClock = Stopwatch.StartNew();
 
         public InputDriver(Pacing pacing, InputGuard guard, DriverLog log)
         {
             _pacing = pacing;
             _guard = guard;
             _log = log;
+            _gate = new ResultGate(pacing);
+        }
+
+        public void MoveTo(Point target, string what)
+        {
+            double t0 = Begin();
+            MoveToImpl(target, what);
+            End(t0);
+        }
+
+        public void Click(Point target, string what)
+        {
+            double t0 = Begin();
+            ClickImpl(target, what);
+            End(t0);
+        }
+
+        public void RightClick(Point target, string what)
+        {
+            double t0 = Begin();
+            RightClickImpl(target, what);
+            End(t0);
+        }
+
+        public void DoubleClick(Point target, string what)
+        {
+            double t0 = Begin();
+            DoubleClickImpl(target, what);
+            End(t0);
+        }
+
+        public void Drag(Point from, Point to, string what)
+        {
+            double t0 = Begin();
+            DragImpl(from, to, what);
+            End(t0);
+        }
+
+        public void Wheel(Point at, int notches, string what)
+        {
+            double t0 = Begin();
+            WheelImpl(at, notches, what);
+            End(t0);
+        }
+
+        public void TypeText(string text, string what)
+        {
+            double t0 = Begin();
+            TypeTextImpl(text, what);
+            End(t0);
+        }
+
+        public void PressChord(string chord)
+        {
+            double t0 = Begin();
+            PressChordImpl(chord);
+            End(t0);
+        }
+
+        /// <summary>Visible-result gate: an action that follows a visible result waits until the hold has passed.</summary>
+        public ResultGate Gate { get { return _gate; } }
+
+        /// <summary>Raised after every input action with how long the cursor or keyboard was busy (seconds); feeds the dead-air metric.</summary>
+        public event Action<double> Busy;
+
+        private double Begin()
+        {
+            _gate.BeforeAction();
+            return _busyClock.Elapsed.TotalSeconds;
+        }
+
+        private void End(double t0)
+        {
+            Action<double> h = Busy;
+            if (h != null) h(_busyClock.Elapsed.TotalSeconds - t0);
         }
 
         // ------------------------------------------------------------ mouse
 
-        public void MoveTo(Point target, string what)
+        private void MoveToImpl(Point target, string what)
         {
             MoveTo(target, what, false);
         }
@@ -159,7 +279,6 @@ namespace DemoDriver
         {
             if (dragging) _guard.CheckCursor("move to " + what);
             else _guard.Check("move to " + what);
-            RaiseActed();
 
             Point start = Native.CursorPosition();
             double dist = Math.Sqrt(Math.Pow(target.X - start.X, 2) + Math.Pow(target.Y - start.Y, 2));
@@ -196,7 +315,7 @@ namespace DemoDriver
             _guard.LastDriverPosition = Native.CursorPosition();
         }
 
-        public void Click(Point target, string what)
+        private void ClickImpl(Point target, string what)
         {
             MoveTo(target, what);
             Hover();
@@ -206,7 +325,7 @@ namespace DemoDriver
             Settle();
         }
 
-        public void RightClick(Point target, string what)
+        private void RightClickImpl(Point target, string what)
         {
             MoveTo(target, what);
             Hover();
@@ -216,7 +335,7 @@ namespace DemoDriver
             Settle();
         }
 
-        public void DoubleClick(Point target, string what)
+        private void DoubleClickImpl(Point target, string what)
         {
             MoveTo(target, what);
             Hover();
@@ -230,7 +349,7 @@ namespace DemoDriver
         }
 
         /// <summary>Presses the left button at one point, moves (eased, visible) to another and releases there.</summary>
-        public void Drag(Point from, Point to, string what)
+        private void DragImpl(Point from, Point to, string what)
         {
             MoveTo(from, what + " (grab)");
             Hover();
@@ -251,7 +370,7 @@ namespace DemoDriver
         }
 
         /// <summary>Turns the mouse wheel over a point (negative notches scroll down).</summary>
-        public void Wheel(Point at, int notches, string what)
+        private void WheelImpl(Point at, int notches, string what)
         {
             MoveTo(at, what);
             _guard.Check("wheel over " + what);
@@ -284,10 +403,9 @@ namespace DemoDriver
         // ------------------------------------------------------------ keyboard
 
         /// <summary>Types text character by character at human pace (never pastes).</summary>
-        public void TypeText(string text, string what)
+        private void TypeTextImpl(string text, string what)
         {
             _guard.Check("type into " + what);
-            RaiseActed();
             _log.Action("type '" + text + "' into " + what);
             int n = 0;
             foreach (char c in text)
@@ -300,10 +418,9 @@ namespace DemoDriver
         }
 
         /// <summary>Sends a key chord such as "F1", "Ctrl+A", "Alt+R", "Tab", "Enter".</summary>
-        public void PressChord(string chord)
+        private void PressChordImpl(string chord)
         {
             _guard.Check("press " + chord);
-            RaiseActed();
             _log.Action("press " + chord);
             string[] parts = chord.Split('+');
             var vks = parts.Select(VirtualKey).ToArray();
@@ -365,12 +482,6 @@ namespace DemoDriver
         }
 
         // ------------------------------------------------------------ SendInput plumbing
-
-        private void RaiseActed()
-        {
-            Action<string> h = Acted;
-            if (h != null) h("input");
-        }
 
         private static void SendAbsoluteMove(int x, int y)
         {

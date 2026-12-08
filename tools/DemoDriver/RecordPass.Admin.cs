@@ -89,6 +89,23 @@ namespace DemoDriver
             _ui.WaitUntil(() => Ui.IsToggledOn(cb) == wanted, _pacing.ShortWaitSeconds, "'" + name + "' to be " + (wanted ? "ticked" : "cleared"));
         }
 
+        /// <summary>
+        /// Keeps a print preview on screen for PreviewHoldSeconds with the cursor drifting slowly across the page, so the hold is
+        /// motion (not dead air) and the cursor never rests on anything with a tooltip.
+        /// </summary>
+        private void HoldOnPreview()
+        {
+            AutomationElement preview = _ui.Window("Print Preview", _ui.DefaultTimeout);
+            System.Drawing.Rectangle b = Ui.Bounds(preview);
+            int cx = b.X + b.Width / 2, cy = b.Y + b.Height / 2;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            int step = 0;
+            while (sw.Elapsed.TotalSeconds < _pacing.PreviewHoldSeconds)
+            {
+                _ui.HoverAt(new System.Drawing.Point(cx + (step++ % 2 == 0 ? -150 : 150), cy), "print preview page");
+            }
+        }
+
         private void Scene5()
         {
             IDisposable histScope = _ui.Expect(HistoryTitle);
@@ -123,7 +140,7 @@ namespace DemoDriver
                     Thread.Sleep((int)(_pacing.PostActionSettleSeconds * 1000));
                     _ui.ClickButton(dlg, "Print");
                     _ui.Window("Print Preview", _ui.DefaultTimeout);
-                    Thread.Sleep(TimeSpan.FromSeconds(_pacing.PreviewHoldSeconds));
+                    HoldOnPreview();
                 });
 
                 _n.Line("s5-04", () =>
@@ -276,6 +293,7 @@ namespace DemoDriver
                 _ui.Click(counted, "counted cash");
                 _input.SelectLine();
                 _input.TypeText(V("6.15"), "counted cash");
+                Eq("eod.counted", () => Ui.TextOf(counted));
                 Eq("eod.overShort", () => Ui.TextOf(_ui.TextRightOf(_report, "Over / short")));
             });
 
@@ -290,7 +308,7 @@ namespace DemoDriver
                 _dialogScope = _ui.Expect(EndOfDayTitle, "Print Preview");
                 _ui.ClickButton(_report, "Print Report");
                 _ui.Window("Print Preview", _ui.DefaultTimeout);
-                Thread.Sleep(TimeSpan.FromSeconds(_pacing.PreviewHoldSeconds));
+                HoldOnPreview();
                 ClosePreview();
                 _ui.ClickButton(_report, "Close");
                 if (!_ui.WindowLikeGone(EndOfDayTitle, _pacing.WindowWaitSeconds)) throw new DriverFailure("The End of Day window did not close.");
