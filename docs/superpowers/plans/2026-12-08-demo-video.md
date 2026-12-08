@@ -35,6 +35,17 @@ is also an end-to-end validation.
 - Video: 1920x1080, 30 fps, H.264 yuv420p CRF ~20 + AAC, 5-7 minutes. The recorded app is scaled to fit
   above a dark caption band about 120 px tall; captions never cover the app.
 - Output: `artifacts/demo/<yyyyMMdd-HHmm>/` (git-ignored). Never commit video, audio or images.
+- Pacing (owner request 2026-12-08: cover the whole product at a natural speed, neither rushed nor slow).
+  The final video plays at real time: no speed-up or slow-down in post (no `setpts`/`atempo` on the app
+  footage). Full-pace defaults, all in one `Pacing` settings class so they can be tuned in one place:
+  TTS rate -1 (calm, clear; `--rate` overrides); mouse moves eased over 0.35-0.8 s by distance, then
+  ~0.15 s hover before a click; typing ~70 ms per character (names and short fields), never paste text;
+  after every visible result (a total changes, a dialog or tab opens, a row appears) hold >= 1.2 s before
+  the next action so a viewer can read it; 0.4-0.6 s gap after each narration line; no dead air longer
+  than 2.5 s (no narration and no motion). Every storyboard scene appears; each scene's recorded length
+  stays within +-30% of its target (5,20,60,60,60,45,45,30,30,15,5 s) and the whole video within 5-7 min.
+  The driver writes a pacing summary to `driver.log` at the end (per-scene actual vs target, longest dead
+  air); the compose step refuses to call a run good if a scene is out of range, and says which.
 - No non-ASCII characters in `.ps1`/`.yml` files. No `Co-Authored-By` trailer in commit messages. Never
   push, tag, merge or upload.
 - Every build, test, recording and ffmpeg command writes to a log file; inspect only its tail (<= 15 lines).
