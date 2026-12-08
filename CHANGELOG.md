@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [Unreleased]
+
+### Added
+- Training/demo mode: set `PIZZAEXPRESS_DATA_DIR` to keep the database, backups and logs in another folder.
+
+---
+
 ## [v2.82.0] - 2026-12-08
 
 Screen fit: every screen fits the window without clipped or overlapping controls, from 1024x689 up to a

@@ -15,9 +15,7 @@ namespace WindowsFormsApplication3.Services
 
         /// <summary>Uses the default log directory under %APPDATA%\PizzaExpress\Logs.</summary>
         public FileLogger()
-            : this(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "PizzaExpress", "Logs"))
+            : this(Path.Combine(Program.DefaultDataDirectory(), "Logs"))
         {
         }
 
