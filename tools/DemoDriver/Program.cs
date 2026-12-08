@@ -49,6 +49,7 @@ namespace DemoDriver
         private ResultGate _recordGate;
         private int _wound;           // 1 once the real-DB guard, recorder, timeline and stage have been wound up
         private bool _dbUnchanged = true;
+        private readonly ManualResetEvent _windDownDone = new ManualResetEvent(false); // set when the first wind-down has finished
 
         public Runner(Options opts, DriverLog log)
         {
@@ -133,15 +134,29 @@ namespace DemoDriver
         /// <summary>Real-DB guard, then recorder stop, timeline, stage; runs once (normal end, failure, Ctrl+C or process exit).</summary>
         private void WindDown(bool aborted)
         {
-            if (Interlocked.Exchange(ref _wound, 1) != 0) return;
+            if (Interlocked.Exchange(ref _wound, 1) != 0)
+            {
+                // Someone else is already winding down (main thread, Ctrl+C handler or ProcessExit): wait for it to finish, so
+                // the process cannot end while the timeline or the guard report is still being written.
+                _windDownDone.WaitOne(TimeSpan.FromSeconds(Pacing.Full().RecorderStopSeconds + 30));
+                return;
+            }
+
             try
             {
-                _dbUnchanged = _dbGuard.End();
+                try
+                {
+                    _dbUnchanged = _dbGuard.End();
+                }
+                finally
+                {
+                    try { FinishRecorderAndTimeline(aborted); }
+                    finally { _stage.Dispose(); }
+                }
             }
             finally
             {
-                try { FinishRecorderAndTimeline(aborted); }
-                finally { _stage.Dispose(); }
+                _windDownDone.Set();
             }
         }
 
@@ -278,6 +293,19 @@ namespace DemoDriver
             {
                 _timeline.SetRecordingStart(DateTime.UtcNow); // no capture: time zero is the start of the recorded pass
                 _log.Info("recorder: no --record path, nothing is captured (timeline starts with the pass)");
+            }
+
+            if (_opts.TestExitAfter > 0)
+            {
+                // Development proof of the wind-down: end the process abruptly in the middle of the pass.
+                var killer = new Thread(() =>
+                {
+                    Thread.Sleep(_opts.TestExitAfter * 1000);
+                    _log.Warn("self-test: ending the process abruptly now");
+                    Environment.Exit(7);
+                });
+                killer.IsBackground = true;
+                killer.Start();
             }
 
             guard.LastDriverPosition = Native.CursorPosition();

@@ -317,6 +317,7 @@ namespace DemoDriver
             _n.Line("s1-03", () =>
             {
                 EqStatus("scene1.status");
+                LogBackupWarning();
                 foreach (string name in new[] { "Order History", "Sales Report", "End of Day" })
                     _ui.HoverOver(_ui.FindButton(_main, name, false, _ui.DefaultTimeout), "toolbar " + name);
                 _ui.HoverOver(_ui.FindButton(_main, "Settings", true, _ui.DefaultTimeout), "toolbar Settings");
@@ -436,20 +437,61 @@ namespace DemoDriver
             }
         }
 
-        /// <summary>Rests the cursor on the status bar text and the live total (the narration is about them).</summary>
+        /// <summary>
+        /// Status bar texts other than the cart text and the live total. The only such label is Form1's stale-backup warning
+        /// (dark red, shown only when backups are missing or stale); its tooltip shows the backups folder path.
+        /// </summary>
+        private List<AutomationElement> StatusBarOthers()
+        {
+            AutomationElement bar = _ui.StatusBarElement(_main);
+            var others = new List<AutomationElement>();
+            foreach (AutomationElement t in bar.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)))
+            {
+                string n = Ui.Collapse(Ui.SafeName(t));
+                bool cart = n.StartsWith("Cart is empty", StringComparison.Ordinal) || n.IndexOf(" in cart", StringComparison.Ordinal) >= 0;
+                bool live = n.StartsWith("Live total (incl. GST):", StringComparison.Ordinal);
+                if (!cart && !live && n.Length > 0) others.Add(t);
+            }
+            return others;
+        }
+
+        /// <summary>Logs whether the stale-backup warning is visible (it must not be in the demo: red text and a path tooltip).</summary>
+        private void LogBackupWarning()
+        {
+            List<AutomationElement> others = StatusBarOthers();
+            if (others.Count == 0) _log.Info("stale-backup warning label in the status bar: not visible");
+            else _log.Warn("stale-backup warning label IS visible in the status bar: '" + Ui.Collapse(Ui.SafeName(others[0])) + "' (its tooltip shows a path; the cursor stays away from it)");
+        }
+
+        /// <summary>
+        /// Rests the cursor on the status bar cart text and on the left end of the live total (the narration is about them).
+        /// A rest point is never within 250 px of any other status bar label (the backup warning's tooltip shows a path).
+        /// </summary>
         private void PointAtStatusBar()
         {
             AutomationElement bar = _ui.StatusBarElement(_main);
+            List<System.Drawing.Rectangle> avoid = StatusBarOthers().Select(Ui.Bounds).ToList();
+            Action<System.Drawing.Point, string> rest = (p, what) =>
+            {
+                if (avoid.Any(r => p.X > r.Left - 250 && p.X < r.Right + 250 && p.Y > r.Top - 40 && p.Y < r.Bottom + 40))
+                {
+                    _log.Warn("not resting on " + what + ": too close to another status bar label (possible path tooltip)");
+                    return;
+                }
+                _ui.HoverAt(p, what);
+            };
             foreach (AutomationElement t in bar.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)))
             {
                 string name = Ui.Collapse(Ui.SafeName(t));
+                System.Drawing.Rectangle r = Ui.Bounds(t);
                 if (name.StartsWith("Cart is empty", StringComparison.Ordinal) || name.IndexOf(" in cart", StringComparison.Ordinal) >= 0)
-                    _ui.HoverAt(new System.Drawing.Point(Ui.Bounds(t).X + 120, Ui.Center(t).Y), "status bar text");
+                    rest(new System.Drawing.Point(r.X + 120, Ui.Center(t).Y), "status bar text");
             }
             foreach (AutomationElement t in bar.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text)))
             {
-                if (Ui.Collapse(Ui.SafeName(t)).StartsWith("Live total (incl. GST):", StringComparison.Ordinal))
-                    _ui.HoverOver(t, "live total");
+                if (!Ui.Collapse(Ui.SafeName(t)).StartsWith("Live total (incl. GST):", StringComparison.Ordinal)) continue;
+                System.Drawing.Rectangle r = Ui.Bounds(t);
+                rest(new System.Drawing.Point(r.X + 40, Ui.Center(t).Y), "live total");
             }
         }
     }

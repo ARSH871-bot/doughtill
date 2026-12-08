@@ -33,7 +33,7 @@ namespace DemoDriver
         public int StartScene = 1; // --start-scene N: record mode, skip scenes before N (needs --keep-data when N > 1)
         public int StopAfter = 10; // --stop-after N: record mode, exit the app cleanly after scene N (development)
         public bool DumpUi;       // --dump-ui: write a UIA dump of every window the recorded pass opens (development)
-        public int TestExitAfter;     // --test-exit-after <s>: --mode recorder only; ends the process abruptly (Environment.Exit) to prove the recorder is stopped with q
+        public int TestExitAfter;     // --test-exit-after <s>: --mode recorder or record; ends the process abruptly (Environment.Exit) to prove the recorder is stopped with q
 
         public const string Usage =
             "DemoDriver --exe <app.exe> [--data <dir>] [--storyboard <file>] [--out <dir>]\r\n" +
@@ -106,8 +106,8 @@ namespace DemoDriver
                 }
             }
 
-            if (o.TestExitAfter > 0 && o.Mode != RunMode.RecorderTest)
-                throw new UsageException("--test-exit-after is only allowed with --mode recorder.");
+            if (o.TestExitAfter > 0 && o.Mode != RunMode.RecorderTest && o.Mode != RunMode.Record)
+                throw new UsageException("--test-exit-after is only allowed with --mode recorder or --mode record.");
             if (o.Mode == RunMode.Record && !o.KeepData)
                 throw new UsageException("--mode record plays on an already seeded demo folder: add --keep-data, or use --mode all (seed pass first).");
             if ((o.KeepData || o.StartScene != 1 || o.StopAfter != 10) && o.Mode != RunMode.Record)
