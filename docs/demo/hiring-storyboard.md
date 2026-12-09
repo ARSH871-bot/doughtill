@@ -68,9 +68,9 @@ never goes into narration.
 | h2-06 | 2 | diagram:layers#3 | The real one uses Dapper: I write each database query in SQL, and it fills in C# objects. |
 | h2-07 | 2 | diagram:layers#4 | At the bottom is one SQLite database file on the PC itself. Nothing needs the internet. |
 | h2-08 | 2 | diagram:layers#4 | Each layer has one job, and every tool in this stack is free. |
-| h3-01 | 3 | diagram:money#1 | Money must never be wrong, so every total comes from one place, the cart: one source of truth. |
+| h3-01 | 3 | diagram:money#1 | Money must never be wrong, so every charge comes from one place, the cart: one source of truth. |
 | h3-02 | 3 | clip:review | When I change a quantity or remove a line, the cart works out all of its totals again, at once. |
-| h3-03 | 3 | clip:review | The review screen only displays the cart's totals. It never does any sums of its own. |
+| h3-03 | 3 | clip:review | On the review screen, the three totals only show the cart's figures. They do no sums of their own. |
 | h3-04 | 3 | clip:promo | A promo code gives a discount, and sales tax, GST, is charged on the discounted price. |
 | h3-05 | 3 | clip:promo | The payment is checked against that exact total, and any later change means checking again. |
 | h3-06 | 3 | diagram:money#2 | When I submit, the order is saved first, exactly as charged. Only then is a receipt made. |
@@ -82,7 +82,7 @@ never goes into narration.
 | h4-03 | 4 | clip:backup | It also makes a backup each day, and Settings shows when the last one was made. |
 | h4-04 | 4 | diagram:safety#2 | If backups stop, the main screen warns me. Restoring first checks the file is a real database. |
 | h4-05 | 4 | clip:void | Mistakes are fixed, not erased. Cancelling a sale needs a reason. |
-| h4-06 | 4 | clip:void | It stays, marked Voided, and keeps its reason. |
+| h4-06 | 4 | clip:void | The sale stays, marked Voided, with its reason. |
 | h4-07 | 4 | clip:removed | Removing an order only hides it. Show removed brings it back into view. |
 | h4-08 | 4 | diagram:safety#3 | Voided and removed orders leave the totals, but nothing in the history is ever deleted. |
 | h4-09 | 4 | diagram:safety#4 | Staff PINs are never stored as typed, only as a scrambled one-way code: a salted, slow hash. |
@@ -93,13 +93,13 @@ never goes into narration.
 | h6-02 | 6 | diagram:ci#2 | GitHub Actions builds the app and runs every test. That is continuous integration. |
 | h6-03 | 6 | diagram:ci#3 | It also measures how much code the tests run. Below {gate} percent, it fails: a coverage gate. |
 | h6-04 | 6 | diagram:release#1 | Before I ship, one command builds, tests, checks coverage and packages the app: my release check. |
-| h6-05 | 6 | diagram:release#2 | Marking the version in git, a version tag, builds the release in the cloud and reruns every test. |
+| h6-05 | 6 | diagram:release#2 | A version tag in git, my code's history, builds the release in the cloud and reruns every test. |
 | h6-06 | 6 | diagram:release#3 | If anything fails, nothing ships. What ships is one zip that runs without installing. |
 | h6-07 | 6 | diagram:release#3 | Next to it sits a fingerprint of the file, a SHA256 checksum, so anyone can check the download. |
 | h7-01 | 7 | diagram:robot#1 | The product demo was not recorded by hand. I wrote down every step and the values to expect. |
 | h7-02 | 7 | diagram:robot#2 | A robot I built played it on the real app, finding each button as screen readers do: UI Automation. |
 | h7-03 | 7 | clip:typing | It moved the real mouse and sent real key presses, at a human pace, while it recorded. |
-| h7-04 | 7 | clip:cashup | As it went, it read the screen back and checked the values: {checks} checks, all passed. |
+| h7-04 | 7 | clip:cashup | Across the whole run, it read the screen back and checked the values: {checks} checks, all passed. |
 | h7-05 | 7 | diagram:robot#3 | It ran on separate demo data, and a guard checked my real database stayed unchanged. |
 | h7-06 | 7 | diagram:robot#3 | If any value had been wrong, the robot would have stopped. So the demo is a test as well. |
 | h8-01 | 8 | card:work | How I work: small steps. Each release is marked in git, with a changelog listing what changed. |
@@ -110,8 +110,9 @@ never goes into narration.
 
 ## Clips
 
-Anchors are the `start`/`end` of demo narration lines in `artifacts/demo/20261209-0902/timeline.json`. The
-demo's own voice and captions are not used. No clip comes from demo scene 1 (launch and PIN).
+Anchors are the `start`/`end` of demo narration lines in `artifacts/demo/20261209-0902/timeline.json`,
+optionally shifted by seconds (`s8-01.start+1.4`, `s8-04.start-0.3`) to cut on a clean moment. The demo's own
+voice and captions are not used. No clip comes from demo scene 1 (launch and PIN).
 
 | Clip | From | To |
 |---|---|---|
@@ -125,8 +126,8 @@ demo's own voice and captions are not used. No clip comes from demo scene 1 (lau
 | backup | s7-03.start | s7-04.end |
 | void | s5-04.end | s5-05.end |
 | removed | s5-07.start | s5-07.end |
-| resize | s8-01.start | s8-04.end |
-| typing | s4-01.start | s4-01.end |
+| resize | s8-01.start+1.4 | s8-03.start+1.4 |
+| typing | s4-01.start+2.0 | s4-01.start+8.5 |
 | cashup | s6-06.start | s6-06.end |
 
 What each clip shows (checked on frames of the raw capture):
@@ -145,9 +146,14 @@ What each clip shows (checked on frames of the raw capture):
 - void: the Void Order dialog needs a reason (its button stays grey until one is chosen); the order turns
   Voided and its details show the reason and the time. Ends before the Remove step (which asks the PIN).
 - removed: Show removed is ticked and the removed order reappears, greyed.
-- resize: the window shrinks to its minimum, the content scrolls, the action bar and toolbar stay visible,
-  then the window is maximized again.
-- typing: the customer's name and address are typed into the checkout form.
+- resize: the restored window shrinks to its minimum, the content scrolls down and back, the action bar and
+  toolbar stay visible. It starts 1.4 s into s8-01, after the Windows restore animation has settled (a
+  see-through ghost window at +0.9 to +1.2 s), and ends 1.4 s into s8-03, while the pointer rests on the
+  toppings, before it moves over the buttons (tooltips from about +1.9 s) and before the maximize animation;
+  the last frame is held under the rest of the narration.
+- typing: an empty checkout form; the first name, last name and street address are typed. It starts 2.0 s
+  into s4-01 (before the first click) and ends 8.5 s in, on the finished "20 Example Street", before the
+  city is typed (cutting at the narration length would stop mid-word).
 - cashup: the counted cash is typed into the cash-up and the over/short result ("Short $0.50") appears. It
   ends at s6-06.end, before the note, the save and the Z-report print preview, so it is safe for any voice
   (a longer line holds the "Short $0.50" frame).
@@ -169,7 +175,7 @@ Grid: 6 columns x 4 rows. Cell is `col,row` or `col,row,span`. An arrow goes fro
 | layers | 4 | box | database | 2,4,2 | Local database |  |
 | layers | 4 | chip | sqlite | 4,4,2 | SQLite |  |
 | layers | 4 | arrow | storage |  |  | database |
-| money | 1 | heading | head | 1,1,6 | One source of truth for money |  |
+| money | 1 | heading | head | 1,1,6 | One source of truth for every charge |  |
 | money | 1 | box | cart | 1,2,2 | Cart totals |  |
 | money | 1 | chip | cartuse | 1,3,2 | Review and payment |  |
 | money | 2 | box | saved | 3,2,2 | Saved order |  |
@@ -185,7 +191,7 @@ Grid: 6 columns x 4 rows. Cell is `col,row` or `col,row,span`. An arrow goes fro
 | safety | 3 | box | voids | 1,3,2 | Voids keep a reason |  |
 | safety | 3 | box | removed | 3,3,2 | Hidden, never deleted |  |
 | safety | 4 | box | pins | 5,3,2 | Hashed staff PINs |  |
-| ci | 1 | heading | head | 1,1,6 | On every change |  |
+| ci | 1 | heading | head | 1,1,6 | On every pull request |  |
 | ci | 1 | box | change | 1,2,2 | Pull request |  |
 | ci | 1 | chip | proposed | 1,3,2 | Every proposed change |  |
 | ci | 2 | box | build | 3,2,2 | Build and test |  |
@@ -194,7 +200,7 @@ Grid: 6 columns x 4 rows. Cell is `col,row` or `col,row,span`. An arrow goes fro
 | ci | 3 | box | gate | 5,2,2 | Coverage gate |  |
 | ci | 3 | chip | below | 5,3,2 | Fails below {gate}% |  |
 | ci | 3 | arrow | build |  |  | gate |
-| release | 1 | heading | head | 1,1,6 | Before I ship |  |
+| release | 1 | heading | head | 1,1,6 | How I ship |  |
 | release | 1 | box | check | 1,2,2 | Release check |  |
 | release | 1 | chip | counts | 1,3,2 | {tests} tests, {coverage}% covered |  |
 | release | 2 | box | tag | 3,2,2 | Version tag |  |
@@ -221,13 +227,13 @@ Source column is for reviewers only and never appears in the video.
 
 | Key | Kind | Source |
 |---|---|---|
-| version | measured | file version of the app exe that was recorded (2.82.0, AssemblyInfo.cs AssemblyFileVersion) |
-| tests | measured | newest all-PASS TestResults/validate-*/summary.txt, tests-debug passed count |
-| coverage | measured | same summary.txt, coverage-gate line rate |
-| gate | measured | same summary.txt gate; build-and-test.yml MinLineRate 0.75 |
-| checks | measured | artifacts/demo/20261209-0902/driver.log, last "assertions so far: N PASS, 0 FAIL" |
-| upgrades | measured | number of Migration entries in Infrastructure/DatabaseMigrator.cs |
-| minsize | measured | MinimumSize in Form1.Layout.cs (ScaleToDpi(1000), ScaleToDpi(640)); not used in the text today |
+| version | measured | the recorded build: app window title in the demo run's driver.log ("main window found: ... v2.82.0.0", every launch the same). Compose refuses when the Release exe's file version differs, so every fact describes the build on screen |
+| tests | measured | newest TestResults/validate-*/summary.txt, which must have all 8 steps PASS and name the package of the recorded version (PizzaExpress-2.82.0-portable.zip); tests-debug passed count. Refused when the package version differs |
+| coverage | measured | same summary.txt (same refusal), coverage-gate line rate |
+| gate | measured | same summary.txt (same refusal), gate; build-and-test.yml MinLineRate 0.75 |
+| checks | measured | artifacts/demo/20261209-0902/driver.log, last "assertions so far: N PASS, 0 FAIL"; it counts the whole run: 16 of the 105 (seed1-8 amount due and change) ran in the unrecorded seed pass, so h7-04 says "Across the whole run" |
+| upgrades | measured | number of Migration entries in Infrastructure/DatabaseMigrator.cs; refused unless AssemblyInfo.cs carries the recorded version and the Release exe holds the same upgrade names |
+| minsize | measured | MinimumSize in Form1.Layout.cs (ScaleToDpi(1000), ScaleToDpi(640)); refused unless AssemblyInfo.cs carries the recorded version; not used in the text today |
 | what_it_is | claim | README and CHANGELOG: orders, recorded cash/card payments (payment method + reference only, no card processing: CLAUDE.md "Non-cash checkout uses a reference/promo field only"), receipts, history, sales report, end of day with cash-up; demo footage 20261209-0902 |
 | stack | claim | WindowsFormsApplication3.csproj (net48, Windows Forms, Dapper, System.Data.SQLite); PizzaExpress.Tests.csproj (MSTest); .github/workflows (GitHub Actions) |
 | free_stack | claim | CLAUDE.md "zero-budget, no paid tools/services"; all packages and tools above are free |
@@ -236,7 +242,7 @@ Source column is for reviewers only and never appears in the video.
 | layers | claim | CLAUDE.md Architecture (Forms, Services, Models, Infrastructure); no System.Windows.Forms or MessageBox in WindowsFormsApplication3/Services |
 | repository_fake | claim | OrderHistoryForm and EndOfDayForm take IOrderRepository; 5 test files use Substitute.For IOrderRepository |
 | dapper_sql | claim | OrderRepository.cs: plain SQL strings run with Dapper Query/Execute into model objects |
-| cart_truth | claim | Form1.cs Pay and Submit take money only from the cart (GetTotals, comment "Money comes from the cart only"); RefreshReviewTotals fills the review boxes from GetTotals only; CLAUDE.md v2.77.0 "Review boxes are display-only" |
+| cart_truth | claim | "every charge comes from one place, the cart" and "the three totals only show the cart's figures": Form1.cs Pay (amount due = GetTotals(promo).Total) and Submit (payment re-checked against GetTotals, comment "Money comes from the cart only"; the saved order is assembled from the cart's lines and the cart's discount); RefreshReviewTotals fills the three review boxes from GetTotals only; CLAUDE.md v2.77.0 "Review boxes are display-only". Interview note: the status-bar "Live total (incl. GST)" is NOT from the cart: ComputeLiveTotal previews the cart plus the not-yet-added on-screen selection through LiveTotalService, a separate calculation that ignores a promo. That is why the video says "every charge", never "every total", and never mentions the live total |
 | cart_retotals | claim | CLAUDE.md v2.77.0 (Review-tab edits call OnReviewCartEdited, which re-totals); demo checks scene3.inc*/remove* PASS |
 | gst_after_discount | claim | MoneyTruthService.Calculate: net = subtotal - discount, GST on net (result only; the rounding is not explained) |
 | payment_recheck | claim | Form1.cs btnSubmitOrder_Click: validated total must equal the cart total, else "Payment Changed"; demo footage shows a short payment refused |
@@ -259,16 +265,17 @@ Source column is for reviewers only and never appears in the video.
 | uia_screen_readers | claim | UI Automation (UIAutomationClient) is the Windows accessibility framework that screen readers such as Narrator use; the robot finds controls through it (Ui.cs) |
 | robot_stops | claim | tools/DemoDriver/Log.cs AssertThat throws DriverFailure on a failed check, which ends the run |
 | real_db_guard | claim | 20261209-0902/driver.log "DEMO DATA pre-check PASS ... REAL DB is unchanged" and "REAL DB unchanged" at the end; demo used its own data folder |
-| tags_changelog | claim | git tag --list v* (v1.0.0 .. v2.80.0); CHANGELOG.md has a dated entry for every version incl. v2.81.0 and v2.82.0 (not tagged yet) |
+| tags_changelog | claim | "Each release is marked in git": all 52 published GitHub Releases (gh release list) have their tag. git tag --list v* has 67 tags from v1.0.0 to v2.80.0, but not every version: 26 CHANGELOG versions before 2.81.0 have no tag (2.5.0, 2.8.0-2.20.0, 2.34.0-2.44.0; version bumps that were never released), and 15 tags have no published Release. CHANGELOG.md has a dated entry for every version incl. v2.81.0 and v2.82.0 (not tagged yet) |
 | release_gate | claim | Current practice, not a history: scripts/Validate-Release.ps1 (added 2026-12-08, 28cd168) is the one-command release check; it passed for 2.82.0 (TestResults/validate-v2.82 and validate-20261209-014446/summary.txt, all 8 steps PASS, 875 tests, coverage 96.6% vs 75%). release.yml re-runs the tests on every tag (since v2.2.0); build-and-test.yml holds the coverage gate (since v2.27.0). No published release is claimed to have had the measured test count |
-| numbers_measured | claim | spec section 7 and plan Global Constraints: compose fills every number from these measured facts and refuses to build otherwise; true only once Task 6 compose enforces it - re-verify against facts-check.txt |
+| numbers_measured | claim | spec section 7 and plan Global Constraints: Make-HiringVideo.ps1 fills every number from these measured facts and refuses to build when one cannot be measured or comes from another build than the recorded one; re-verify against the run's facts-check.txt (ALL PASS) |
 
 ## Notes
 
-- "Version {version}" is the build shown in the footage. The video never says it was released or published.
+- "Version {version}" is the build shown in the footage (read from the demo run's window title, cross-checked
+  against the Release exe, the validation summary and the source). The video never says it was released or published.
 - Tests are not claimed to stay away from real data (one unit test opens the default data folder); only the
   demo is, because its guard proved it.
 - Diagram texts are short labels; the narration names each diagram, so the 4-row diagram (layers) has no heading row.
-- Scene 6 uses two diagrams, `ci` (on every change) and `release` (before I ship), each with a heading and
+- Scene 6 uses two diagrams, `ci` (on every pull request) and `release` (how I ship), each with a heading and
   its chips directly under its boxes, so the two flows read as two. This build's measured counts ({tests},
   {coverage}) sit only on the release side: CI on GitHub has not yet run this build (2.81/2.82 are unpushed).
