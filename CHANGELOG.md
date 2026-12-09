@@ -9,7 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 Screen fit: every screen fits the window without clipped or overlapping controls, from 1024x689 up to a
 1920x1200 display at 125% scaling. Display-only release: no money, cart, checkout, promo, persistence or
-receipt change, and no schema change. Local and unpushed (see below); shipping is owner-gated.
+receipt change, and no schema change. Published 2026-12-09 (see below).
 
 ### Fixed
 - **Buttons and fields cut off on small or scaled screens.** The main window used fixed positions and a
@@ -48,9 +48,14 @@ receipt change, and no schema change. Local and unpushed (see below); shipping i
   `PE_SCREENSHOT_DIR` is set. 867 tests in total, coverage 96.6% (75% gate).
 
 ### Release state
-- `v2.81.0` (cash-up) and `v2.82.0` (screen fit) are both local commits on branch `feat/v2.82-screen-fit`:
-  not pushed, no PR, no tag. Shipping either is owner-gated. `scripts/Validate-Release.ps1` runs the whole
-  validation (builds, tests with coverage, package smoke, screenshots) in one go.
+- Published 2026-12-09. `v2.81.0` (cash-up): PR #55 CI run `48209718380` green, fast-forwarded to master
+  `2fb49f9`, master Build and Test `48211670288` green, tag `v2.81.0` Release run `48211674807` green
+  (747/747 tests, coverage 96.5%). `v2.82.0` (screen fit): PR #56 (stacked on #55) CI run `48209724270`
+  green, fast-forwarded to master `5f986bb`, master Build and Test `48211728506` green, tag `v2.82.0`
+  Release run `48211733097` green; GitHub Release marked Latest with `PizzaExpress-2.82.0-portable.zip` +
+  `.sha256` (867/867 tests Debug + Release, coverage 96.6% vs the 75% gate).
+  `scripts/Validate-Release.ps1` runs the whole validation (builds, tests with coverage, package smoke,
+  screenshots) in one go.
 - Not yet verified: 150% scaling on real hardware (simulated in tests only), per-monitor DPI (deliberately not
   enabled; System aware only), and the owner's manual look at the three tabs.
 

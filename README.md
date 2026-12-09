@@ -215,7 +215,6 @@ scripts/
 
 ## Roadmap
 
-- Owner decision on shipping v2.81.0 (cash-up) and v2.82.0 (screen fit); both are local and unpushed.
 - Manual GUI check of the v2.74-v2.82 flows (notes, checkout fixes, edit pizza, owner trust, cash-up, screen fit).
 - Small-screen follow-ups: drink quantities as number boxes, touch-size (44 px) targets, an always-visible order summary on Place Your Order, per-monitor DPI, a contrast pass.
 - Recover an unfinished order after a crash; first-time setup screen; keyboard-only/accessibility pass.
@@ -226,7 +225,7 @@ scripts/
 
 | Version | Highlights |
 |---|---|
-| `v2.82.0` | Screen fit (local, not yet shipped): every tab fits from 1024x689 up to 1920x1200 at 125% with the action buttons pinned in view; System DPI aware (crisp text on scaled displays); owner toolbar in a header on every tab; secondary windows scaled and kept on screen; clearer status bar, tab order and contrast |
+| `v2.82.0` | Screen fit: every tab fits from 1024x689 up to 1920x1200 at 125% with the action buttons pinned in view; System DPI aware (crisp text on scaled displays); owner toolbar in a header on every tab; secondary windows scaled and kept on screen; clearer status bar, tab order and contrast |
 | `v2.81.0` | End-of-day cash-up with over/short and saved history; voids and discounts summary on End of Day and the Z-report; promo codes become a discount (no more "Promo Card" payment); 50%+ promos need the PIN |
 | `v2.80.0` | Owner trust: voids and removals need a reason and keep the order (no hard delete); shop details and GST number on receipts; reprint from history; backup status with stale warning |
 | `v2.79.0` | The order list is the single record: no uninvited default pizza after "Add Pizza to Cart"; Review-tab changes survive going back and confirming again; repeat drinks/sides merge |

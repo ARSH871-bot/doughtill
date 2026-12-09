@@ -52,9 +52,13 @@ Verified on 2026-11-30 from this workspace.
 - Published: `v2.80.0` owner trust (owner approved "Ship fully" on 2026-12-07). PR #54 CI run
   `47804757602` green (726/726, 96.3%); rebase-merged to `master` at `587743b`; master Build/Test run
   `47806489710` green; tag `v2.80.0` Release run `47806506352` green; assets published 2026-12-07.
-- Working version: `v2.82.0` screen fit on branch `feat/v2.82-screen-fit` (version bumped, validated
-  locally via `scripts\Validate-Release.ps1`). **`v2.81.0` (cash-up) and `v2.82.0` are both local,
-  unpushed commits: no PR, no tag, nothing published. Shipping is owner-gated.** Design:
+- Published: `v2.81.0` end-of-day cash-up. PR #55 CI run `48209718380` green (747/747, 96.5%);
+  fast-forwarded to `master` at `2fb49f9`; master Build/Test run `48211670288` green; tag `v2.81.0`
+  Release run `48211674807` green; GitHub Release published 2026-12-09.
+- Published: `v2.82.0` screen fit. PR #56 (stacked on #55) CI run `48209724270` green; fast-forwarded to
+  `master` at `5f986bb`; master Build/Test run `48211728506` green; tag `v2.82.0` Release run
+  `48211733097` green; GitHub Release published 2026-12-09 and marked Latest; assets
+  `PizzaExpress-2.82.0-portable.zip` + `.sha256`. Validated with `scripts\Validate-Release.ps1`. Design:
   `docs/superpowers/specs/2026-12-08-screen-fit-design.md`; plan:
   `docs/superpowers/plans/2026-12-08-v2.82-screen-fit.md`. `v2.81.0` design:
   `docs/superpowers/specs/2026-12-07-cash-up-design.md`; plan:
@@ -94,10 +98,9 @@ Verified on 2026-11-30 from this workspace.
 
 ## Public Release State
 
-- Latest published tag: `v2.80.0` (assets published, PR + master + Release runs green).
-- Product download: `PizzaExpress-2.80.0-portable.zip` from the v2.80.0 GitHub release (not the
-  source-code ZIP). v2.81.0 and v2.82.0 are local and unpushed; they will be produced by the release
-  workflow only once the owner approves pushing and tagging (v2.82.0 includes v2.81.0).
+- Latest published tag: `v2.82.0` (assets published, PR + master + Release runs green).
+- Product download: `PizzaExpress-2.82.0-portable.zip` from the v2.82.0 GitHub release (not the
+  source-code ZIP). v2.81.0 was published as its own release the same day.
 
 ## Important Recent History
 
@@ -167,11 +170,10 @@ gh release view <tag>
 
 ## Next Best Work
 
-1. Owner decision on shipping v2.81.0 (cash-up) and v2.82.0 (screen fit): commit/push, PR, merge, tag. Both are local and unpushed; owner-gated.
-2. Manual GUI check of v2.74-v2.82 flows (now also: all three tabs on the owner 1920x1200 at 125% display with the action buttons in view, promo box + Apply, FREESHIP PIN, cash-up save/reload): Review-tab edit after Pay, "Order Not Saved" (e.g. read-only DB), receipt Order ID, Settings DeliveryMinutes, restore of a non-DB file, Edit pizza, Add Pizza to Cart then Confirm (no extra pizza), Order Again + Confirm keeps Review changes, void with reason, Remove Order + Show removed, shop details/GST on a receipt, Reprint Receipt, backup status line and warning.
-3. Simulated operator day (strategy doc 14.3) as the early-MVP gate, closing the day with the new cash-up.
-4. Draft/crash recovery for an unfinished order; first-time setup screen; keyboard-only/accessibility pass.
-5. Small-screen follow-ups (P2 backlog from the v2.82.0 screen-fit work): drink quantities as NumericUpDown like the pizza Qty; touch-size targets (>= 44 px); an always-visible order summary on Place Your Order; PerMonitorV2 DPI awareness; a WCAG AA contrast pass.
+1. Manual GUI check of v2.74-v2.82 flows (now also: all three tabs on the owner 1920x1200 at 125% display with the action buttons in view, promo box + Apply, FREESHIP PIN, cash-up save/reload): Review-tab edit after Pay, "Order Not Saved" (e.g. read-only DB), receipt Order ID, Settings DeliveryMinutes, restore of a non-DB file, Edit pizza, Add Pizza to Cart then Confirm (no extra pizza), Order Again + Confirm keeps Review changes, void with reason, Remove Order + Show removed, shop details/GST on a receipt, Reprint Receipt, backup status line and warning.
+2. Simulated operator day (strategy doc 14.3) as the early-MVP gate, closing the day with the new cash-up.
+3. Draft/crash recovery for an unfinished order; first-time setup screen; keyboard-only/accessibility pass.
+4. Small-screen follow-ups (P2 backlog from the v2.82.0 screen-fit work): drink quantities as NumericUpDown like the pizza Qty; touch-size targets (>= 44 px); an always-visible order summary on Place Your Order; PerMonitorV2 DPI awareness; a WCAG AA contrast pass.
 
 ## Agent Guardrails
 

@@ -133,15 +133,14 @@ strategy. Trust fresh git/test/CI evidence over any summary here.
   green): the cart is the only record of the order; Confirm appends new selections.
 - Published `v2.80.0` (owner trust; PR #54, master build `47806489710`, Release `47806506352` green):
   reasoned void, "Remove Order" instead of hard delete, shop details/GST on receipts, reprint, backup status.
-- Working version `v2.82.0` (screen fit, display only) on branch `feat/v2.82-screen-fit`, validated
-  locally with `scripts/Validate-Release.ps1` (867/867 tests; coverage 96.6%).
-  `v2.81.0` and `v2.82.0` are both local, unpushed commits (no PR, no tag); shipping is owner-gated.
+- Published `v2.82.0` (screen fit, display only; PR #56, master build `48211728506`, Release
+  `48211733097` green; 867/867 tests; coverage 96.6%; Latest release, assets published 2026-12-09).
   Responsive layout lives in `Form1.Layout.cs`; the app is System DPI aware (`app.manifest`); secondary
   windows derive from `Forms/ScaledForm`. Never run two WinForms test processes at once.
-- Previous working version `v2.81.0` (cash-up), validated locally
-  (747/747 tests; coverage 96.5%): promo codes are a discount (no "Promo Card"
+- Published `v2.81.0` (cash-up; PR #55, master build `48211670288`, Release `48211674807` green;
+  747/747 tests; coverage 96.5%; assets published 2026-12-09): promo codes are a discount (no "Promo Card"
   payment); 50%+ promos need the PIN; End of Day cash-up with saved history (migration 0007) and
-  voids/discounts summary. Commit/push/tag are owner-gated.
+  voids/discounts summary.
 - v2.77.0 fixed checkout money (cart is the only money source; Review-tab edits invalidate a
   validated payment), made save failures visible, made order IDs collision-safe and printed on
   receipts, fixed the DeliveryMinutes setting, report GST, CSV safety, and restore/startup/
