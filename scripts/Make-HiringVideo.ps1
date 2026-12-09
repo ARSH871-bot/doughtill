@@ -5,8 +5,10 @@
 .DESCRIPTION
   Never starts the app and never takes mouse or keyboard input. Steps:
     1. builds tools\DemoDriver (log)
-    2. measures the seven facts shown in the video (version, tests, coverage, gate, checks, upgrades, minsize) and writes
-       facts.json and facts-check.txt; refuses to build when any fact cannot be measured
+    2. measures the seven facts shown in the video (version, tests, coverage, gate, checks, upgrades, minsize) for the
+       build in the footage (the version in the demo run's window title) and writes facts.json and facts-check.txt;
+       refuses to build when a fact cannot be measured or its source is another build (Release exe version, validation
+       summary package, source version or upgrades differ from the recorded build)
     3. scans every narration, card and diagram text for protected details and AI tool names; checks that captions fit
     4. DemoDriver --mode hiring: narration WAVs, diagram PNGs, timeline.json (computed) and segments.json
     5. composes one 1920x1080 30 fps H.264 video: cards, diagrams, real-time clips of the clean demo capture
@@ -77,6 +79,59 @@ function Measure-DemoChecks([string]$logText) {
     return [int]$last.Groups[1].Value
 }
 
+function Measure-RecordedVersion([string]$logText) {
+    # The version of the build in the footage: the app's window title in the demo run's driver.log ("main window found:
+    # '... v2.82.0.0'"). Every launch of the run must show the same version. Returns X.Y.Z.
+    $found = [regex]::Matches($logText, "main window found: '[^'\r\n]*?\bv(\d+\.\d+\.\d+)(?:\.\d+)?'")
+    if ($found.Count -eq 0) { throw 'driver.log has no "main window found: ''... vX.Y.Z''" line, so the recorded version is unknown.' }
+    $versions = @($found | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    if ($versions.Count -gt 1) { throw ('driver.log shows more than one app version (' + ($versions -join ', ') + '), so the recorded build is unclear.') }
+    return $versions[0]
+}
+
+function Get-SourceVersion([string]$assemblyInfoText) {
+    # X.Y.Z of the [assembly: AssemblyFileVersion("X.Y.Z.W")] line; a commented-out line does not count.
+    $m = [regex]::Match($assemblyInfoText, '(?m)^\s*\[assembly:\s*AssemblyFileVersion\("(\d+\.\d+\.\d+)(?:\.\d+)?"\)\]')
+    if (-not $m.Success) { throw 'No [assembly: AssemblyFileVersion("X.Y.Z.W")] line in AssemblyInfo.cs.' }
+    return $m.Groups[1].Value
+}
+
+function Assert-SameBuild([string]$recorded, [string]$other, [string]$what) {
+    # Throws unless $what belongs to the build in the footage: a fact from another build is refused, never mixed in.
+    if ([string]::IsNullOrEmpty($other)) { throw ($what + ' does not say which version it is, so it cannot be matched to the footage (' + $recorded + ').') }
+    if ($other -ne $recorded) {
+        throw ($what + ' is version ' + $other + ', but the footage shows ' + $recorded + '. Every fact must describe the recorded build: ' +
+            're-validate or rebuild that build, or record a new demo.')
+    }
+}
+
+function Get-MigrationNames([string]$migratorText) {
+    # Sorted names of the schema upgrades in the migrator source: new Migration("0001_Name", ...).
+    return @([regex]::Matches($migratorText, 'new Migration\("(\d{4}_[A-Za-z0-9]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+}
+
+function Get-ExeMigrationNames([string]$exePath) {
+    # Sorted names of the schema upgrades compiled into the app exe (its string literals are UTF-16, at an even or an odd
+    # byte offset), so the count can be matched to the build that was recorded.
+    if (-not (Test-Path $exePath)) { throw "Release app not found: $exePath (build the Release solution first)." }
+    $bytes = [System.IO.File]::ReadAllBytes($exePath)
+    $names = @()
+    foreach ($offset in 0, 1) {
+        $text = [System.Text.Encoding]::Unicode.GetString($bytes, $offset, $bytes.Length - $offset)
+        foreach ($m in [regex]::Matches($text, '(?<![A-Za-z0-9_])\d{4}_[A-Za-z][A-Za-z0-9]*')) { $names += $m.Value }
+    }
+    return @($names | Sort-Object -Unique)
+}
+
+function Assert-SameUpgrades([string[]]$sourceNames, [string[]]$exeNames) {
+    $onlySource = @($sourceNames | Where-Object { $exeNames -notcontains $_ })
+    $onlyExe = @($exeNames | Where-Object { $sourceNames -notcontains $_ })
+    if ($onlySource.Count -gt 0 -or $onlyExe.Count -gt 0) {
+        throw ('The Release app exe holds ' + $exeNames.Count + ' upgrades and the source ' + $sourceNames.Count + ' (only in the source: ' + ($onlySource -join ', ') +
+            '; only in the exe: ' + ($onlyExe -join ', ') + '), so the source is not the recorded build.')
+    }
+}
+
 function Measure-SchemaUpgrades([string]$migratorText) {
     # One entry per schema upgrade: new Migration("0001_Name", ...) in the migrator's list.
     $found = [regex]::Matches($migratorText, 'new Migration\("\d{4}_')
@@ -92,29 +147,61 @@ function Measure-MinSize([string]$layoutText) {
 }
 
 function Get-HiringFacts([string]$repoRoot, [string]$demoRun) {
-    # The seven measured facts as strings. A fact that cannot be measured is $null; every attempt is recorded in
-    # $script:HiringFactRows (Key, Value, Source, Status, Note) for facts-check.txt.
+    # The seven measured facts as strings, all describing the build in the footage. The recorded version is the app's
+    # window title in the demo run's driver.log. A source from another build is refused (FAIL), never mixed in: the
+    # Release exe must have the recorded version, the validation summary must name that version's package, and the
+    # source (upgrades, minsize) must carry that version, with the same upgrades compiled into the Release exe.
+    # A fact that cannot be measured or does not match is $null; every attempt is recorded in $script:HiringFactRows
+    # (Key, Value, Source, Status, Note) and the recorded version in $script:HiringRecordedVersion, for facts-check.txt.
     $facts = @{}
     $rows = @()
+    $app = Join-Path $repoRoot 'WindowsFormsApplication3'
+    $exePath = Join-Path $app 'bin\Release\net48\WindowsFormsApplication3.exe'
+    $logText = $null
+    $recorded = $null
+    $recordedError = ''
+    try {
+        $logText = [System.IO.File]::ReadAllText((Join-Path $demoRun 'driver.log'), [System.Text.Encoding]::UTF8)
+        $recorded = Measure-RecordedVersion $logText
+    }
+    catch { $recordedError = $_.Exception.Message }
+    $script:HiringRecordedVersion = $recorded
     $summary = $null
     $summaryError = ''
     try { $summary = Read-ValidationSummary $repoRoot } catch { $summaryError = $_.Exception.Message }
 
+    $needRecorded = { if ($null -eq $recorded) { throw ('the recorded version is unknown: ' + $recordedError) } }
+    $sameSummary = {
+        & $needRecorded
+        if ($null -eq $summary) { throw $summaryError }
+        Assert-SameBuild $recorded $summary.Package ('The package in validation summary ' + (Split-Path (Split-Path $summary.Source -Parent) -Leaf))
+    }
+    $sameSource = {
+        & $needRecorded
+        Assert-SameBuild $recorded (Get-SourceVersion (Get-Content (Join-Path $app 'Properties\AssemblyInfo.cs') -Raw -ErrorAction Stop)) 'The source (AssemblyInfo.cs)'
+    }
+
     $defs = @(
-        @{ Key = 'version'; Source = 'file version of WindowsFormsApplication3\bin\Release\net48\WindowsFormsApplication3.exe'
-           Get = { Get-AppVersion $repoRoot }; Pattern = '^\d+\.\d+\.\d+$' },
-        @{ Key = 'tests'; Source = 'newest all-PASS TestResults\validate-*\summary.txt, tests-debug passed count'
-           Get = { if ($null -eq $summary) { throw $summaryError }; [string]$summary.Tests }; Pattern = '^\d+$' },
-        @{ Key = 'coverage'; Source = 'same summary.txt, coverage-gate line rate'
-           Get = { if ($null -eq $summary) { throw $summaryError }; [string]$summary.Coverage }; Pattern = '^\d+(\.\d+)?$' },
-        @{ Key = 'gate'; Source = 'same summary.txt, coverage-gate threshold'
-           Get = { if ($null -eq $summary) { throw $summaryError }; [string]$summary.Gate }; Pattern = '^\d+$' },
+        @{ Key = 'version'; Source = 'app window title in the demo run driver.log (the recorded build); the Release exe must have the same version'
+           Get = { & $needRecorded; Assert-SameBuild $recorded (Get-AppVersion $repoRoot) 'The Release app exe'; $recorded }; Pattern = '^\d+\.\d+\.\d+$' },
+        @{ Key = 'tests'; Source = 'newest TestResults\validate-*\summary.txt (all 8 steps PASS, package of the recorded version), tests-debug passed count'
+           Get = { & $sameSummary; [string]$summary.Tests }; Pattern = '^\d+$' },
+        @{ Key = 'coverage'; Source = 'same summary.txt (same rule), coverage-gate line rate'
+           Get = { & $sameSummary; [string]$summary.Coverage }; Pattern = '^\d+(\.\d+)?$' },
+        @{ Key = 'gate'; Source = 'same summary.txt (same rule), coverage-gate threshold'
+           Get = { & $sameSummary; [string]$summary.Gate }; Pattern = '^\d+$' },
         @{ Key = 'checks'; Source = 'demo run driver.log, last "assertions so far: N PASS, 0 FAIL"'
-           Get = { [string](Measure-DemoChecks (Get-Content (Join-Path $demoRun 'driver.log') -Raw)) }; Pattern = '^\d+$' },
-        @{ Key = 'upgrades'; Source = 'new Migration entries in WindowsFormsApplication3\Infrastructure\DatabaseMigrator.cs'
-           Get = { [string](Measure-SchemaUpgrades (Get-Content (Join-Path $repoRoot 'WindowsFormsApplication3\Infrastructure\DatabaseMigrator.cs') -Raw)) }; Pattern = '^\d+$' },
-        @{ Key = 'minsize'; Source = 'MinimumSize in WindowsFormsApplication3\Form1.Layout.cs'
-           Get = { Measure-MinSize (Get-Content (Join-Path $repoRoot 'WindowsFormsApplication3\Form1.Layout.cs') -Raw) }; Pattern = '^\d+x\d+$' }
+           Get = { if ($null -eq $logText) { throw $recordedError }; [string](Measure-DemoChecks $logText) }; Pattern = '^\d+$' },
+        @{ Key = 'upgrades'; Source = 'new Migration entries in WindowsFormsApplication3\Infrastructure\DatabaseMigrator.cs (source of the recorded version, same upgrades in the Release exe)'
+           Get = {
+               & $sameSource
+               $migrator = Get-Content (Join-Path $app 'Infrastructure\DatabaseMigrator.cs') -Raw -ErrorAction Stop
+               $count = Measure-SchemaUpgrades $migrator
+               Assert-SameUpgrades (Get-MigrationNames $migrator) (Get-ExeMigrationNames $exePath)
+               [string]$count
+           }; Pattern = '^\d+$' },
+        @{ Key = 'minsize'; Source = 'MinimumSize in WindowsFormsApplication3\Form1.Layout.cs (source of the recorded version)'
+           Get = { & $sameSource; Measure-MinSize (Get-Content (Join-Path $app 'Form1.Layout.cs') -Raw -ErrorAction Stop) }; Pattern = '^\d+x\d+$' }
     )
     foreach ($d in $defs) {
         $value = $null
@@ -132,9 +219,12 @@ function Get-HiringFacts([string]$repoRoot, [string]$demoRun) {
     return $facts
 }
 
-function Format-FactsCheck($rows) {
+function Format-FactsCheck($rows, [string]$recorded) {
     $sb = New-Object System.Text.StringBuilder
-    [void]$sb.Append("Facts measured at compose time (every number in the video comes from here)`r`n`r`n")
+    [void]$sb.Append("Facts measured at compose time (every number in the video comes from here)`r`n")
+    $shown = if ([string]::IsNullOrEmpty($recorded)) { '(unknown)' } else { $recorded }
+    [void]$sb.Append("Recorded build: " + $shown + " (the app window title in the demo run's driver.log). Every fact must describe this`r`n")
+    [void]$sb.Append("build: a Release exe, validation summary package or source version of another build is refused, never mixed in.`r`n`r`n")
     foreach ($r in $rows) {
         $v = if ($null -eq $r.Value) { '(not measured)' } else { $r.Value }
         [void]$sb.Append(($r.Status.PadRight(5)) + ' ' + ($r.Key.PadRight(9)) + ' ' + ($v.PadRight(10)) + ' ' + $r.Source)
@@ -332,12 +422,15 @@ function Invoke-SelfTest([string]$repoRoot) {
         $s = Get-CardSizes @('Pizza Express NZ POS - How I built it that goes on and on and on for a long while', 'short', 'a much longer second line of the list') @(84, 48, 48) 1700
         ($s[0] -lt 84) -and ($s[1] -eq $s[2])
     }
+    $head = "Release validation summary`r`n`r`nstep             result   seconds  details`r`n"
+    $four = $head + "build-debug      PASS         2.2  `r`nbuild-release    PASS         2.3  `r`ntests-debug      PASS       434.4  tests 875/875 passed, 0 failed`r`ncoverage-gate    PASS         0.8  coverage 96.6% line rate (gate 75%)`r`n"
+    function New-SummaryText([string]$packageDetail) {
+        return $four + "tests-release    PASS       434.7  tests 875/875 passed, 0 failed`r`npackage          PASS           3  `r`npackage-smoke    PASS         9.9  " + $packageDetail + "`r`nscreenshots      PASS         6.6  4 png files`r`n"
+    }
     $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('hiring-selftest-' + [guid]::NewGuid().ToString('N'))
     try {
         $d = Join-Path $tmp 'TestResults\validate-x'
         New-Item -ItemType Directory -Path $d -Force | Out-Null
-        $head = "Release validation summary`r`n`r`nstep             result   seconds  details`r`n"
-        $four = $head + "build-debug      PASS         2.2  `r`nbuild-release    PASS         2.3  `r`ntests-debug      PASS       434.4  tests 875/875 passed, 0 failed`r`ncoverage-gate    PASS         0.8  coverage 96.6% line rate (gate 75%)`r`n"
         Set-Content -Path (Join-Path $d 'summary.txt') -Value $four
         Check 'Read-ValidationSummary throws on a 4-step summary' { Throws { Read-ValidationSummary $tmp } 'are missing' }
         Check 'Get-HiringFacts marks tests FAIL (no throw) on a 4-step summary' {
@@ -345,11 +438,97 @@ function Invoke-SelfTest([string]$repoRoot) {
             $rows = $script:HiringFactRows
             ($rows.Count -eq 7) -and (@($rows | Where-Object { $_.Key -eq 'tests' })[0].Status -eq 'FAIL') -and (@($rows | Where-Object { $_.Key -eq 'checks' })[0].Status -eq 'PASS')
         }
-        $full = $four + "tests-release    PASS       434.7  tests 875/875 passed, 0 failed`r`npackage          PASS           3  `r`npackage-smoke    PASS         9.9  x.zip`r`nscreenshots      PASS         6.6  4 png files`r`n"
-        Set-Content -Path (Join-Path $d 'summary.txt') -Value $full
-        Check 'Read-ValidationSummary accepts an 8-step summary' { $s = Read-ValidationSummary $tmp; $s.Tests -eq '875' -and $s.Coverage -eq '96.6' -and $s.Gate -eq '75' }
+        Set-Content -Path (Join-Path $d 'summary.txt') -Value (New-SummaryText 'C:\x\artifacts\PizzaExpress-2.82.0-portable.zip')
+        Check 'Read-ValidationSummary accepts an 8-step summary and reports its package version' {
+            $s = Read-ValidationSummary $tmp; $s.Tests -eq '875' -and $s.Coverage -eq '96.6' -and $s.Gate -eq '75' -and $s.Package -eq '2.82.0'
+        }
+        Set-Content -Path (Join-Path $d 'summary.txt') -Value (New-SummaryText 'C:\x\artifacts\package.zip')
+        Check 'Read-ValidationSummary reports no package version when the smoke line names none' { $s = Read-ValidationSummary $tmp; ($null -eq $s.Package) -and $s.Tests -eq '875' }
     }
     finally { if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force } }
+
+    # ---- the recorded build (I1): facts must describe the build in the footage, never today's tree
+    $dash = [string][char]0x2014
+    Check 'Measure-RecordedVersion reads the app window title' {
+        (Measure-RecordedVersion ("x`nINFO    main window found: 'Pizza Express New Zealand  " + $dash + "  v2.82.0.0' (pid 1)`nINFO    main window found: 'Pizza Express New Zealand  " + $dash + "  v2.82.0.0' (pid 2)")) -eq '2.82.0'
+    }
+    Check 'Measure-RecordedVersion throws when two launches show different versions' { Throws { Measure-RecordedVersion "main window found: 'P - v2.82.0.0' (pid 1)`nmain window found: 'P - v2.83.0.0' (pid 2)" } 'more than one app version' }
+    Check 'Measure-RecordedVersion throws without a window title' { Throws { Measure-RecordedVersion 'nothing here' } 'recorded version is unknown' }
+    Check 'Measure-RecordedVersion reads the real demo run as 2.82.0' { (Measure-RecordedVersion ([System.IO.File]::ReadAllText((Join-Path $demoRunDir 'driver.log'), [System.Text.Encoding]::UTF8))) -eq '2.82.0' }
+    Check 'Get-SourceVersion reads AssemblyFileVersion and skips a commented-out line' {
+        (Get-SourceVersion "// [assembly: AssemblyFileVersion(""9.9.9.9"")]`r`n[assembly: AssemblyVersion(""2.82.0.0"")]`r`n[assembly: AssemblyFileVersion(""2.82.0.0"")]") -eq '2.82.0'
+    }
+    Check 'Assert-SameBuild names both versions on a mismatch' { Throws { Assert-SameBuild '2.82.0' '2.83.0' 'The Release app exe' } 'The Release app exe is version 2.83.0, but the footage shows 2.82.0' }
+    Check 'Get-ExeMigrationNames reads the upgrades compiled into the real Release exe' {
+        $src = Get-MigrationNames (Get-Content (Join-Path $repoRoot 'WindowsFormsApplication3\Infrastructure\DatabaseMigrator.cs') -Raw)
+        $exe = Get-ExeMigrationNames (Join-Path $repoRoot 'WindowsFormsApplication3\bin\Release\net48\WindowsFormsApplication3.exe')
+        ($src.Count -eq 7) -and (($exe -join ',') -eq ($src -join ','))
+    }
+
+    function New-FakeBuild([string]$root, [string]$logVersion, [string]$summaryVersion, [string]$sourceVersion, [bool]$extraUpgrade) {
+        # A repo root and a demo run made of copies of the real build files; each argument can break one match.
+        $repo = Join-Path $root 'repo'
+        $app = Join-Path $repo 'WindowsFormsApplication3'
+        foreach ($sub in 'bin\Release\net48', 'Properties', 'Infrastructure') { New-Item -ItemType Directory -Force -Path (Join-Path $app $sub) | Out-Null }
+        Copy-Item (Join-Path $repoRoot 'WindowsFormsApplication3\bin\Release\net48\WindowsFormsApplication3.exe') (Join-Path $app 'bin\Release\net48\WindowsFormsApplication3.exe')
+        $asm = Get-Content (Join-Path $repoRoot 'WindowsFormsApplication3\Properties\AssemblyInfo.cs') -Raw
+        if ($sourceVersion) { $asm = [regex]::Replace($asm, 'AssemblyFileVersion\("[\d.]+"\)', ('AssemblyFileVersion("' + $sourceVersion + '.0")')) }
+        Write-TextFile (Join-Path $app 'Properties\AssemblyInfo.cs') $asm
+        $mig = Get-Content (Join-Path $repoRoot 'WindowsFormsApplication3\Infrastructure\DatabaseMigrator.cs') -Raw
+        if ($extraUpgrade) { $mig += "`r`n                new Migration(""0099_AddFakeThing"", conn => { }),`r`n" }
+        Write-TextFile (Join-Path $app 'Infrastructure\DatabaseMigrator.cs') $mig
+        Copy-Item (Join-Path $repoRoot 'WindowsFormsApplication3\Form1.Layout.cs') (Join-Path $app 'Form1.Layout.cs')
+        $vd = Join-Path $repo 'TestResults\validate-x'
+        New-Item -ItemType Directory -Force -Path $vd | Out-Null
+        $zip = if ($summaryVersion) { 'C:\x\artifacts\PizzaExpress-' + $summaryVersion + '-portable.zip' } else { 'C:\x\artifacts\package.zip' }
+        Write-TextFile (Join-Path $vd 'summary.txt') (New-SummaryText $zip)
+        $demo = Join-Path $root 'demo'
+        New-Item -ItemType Directory -Force -Path $demo | Out-Null
+        Write-TextFile (Join-Path $demo 'driver.log') ("INFO    main window found: 'Pizza Express New Zealand  " + $dash + "  v" + $logVersion + ".0' (pid 1)`r`nINFO    assertions so far: 105 PASS, 0 FAIL`r`n")
+        return @{ Repo = $repo; Demo = $demo }
+    }
+    function Get-FactRow([string]$key) { return @($script:HiringFactRows | Where-Object { $_.Key -eq $key })[0] }
+    $real = $null
+    try { $real = Get-AppVersion $repoRoot } catch { }
+    $fake = Join-Path ([System.IO.Path]::GetTempPath()) ('hiring-build-' + [guid]::NewGuid().ToString('N'))
+    try {
+        Check 'Get-HiringFacts passes when footage, Release exe, summary and source are one build (control)' {
+            if (-not $real) { throw 'the Release app is not built; this check copies it' }
+            $b = New-FakeBuild (Join-Path $fake 'same') $real $real '' $false
+            $f = Get-HiringFacts $b.Repo $b.Demo
+            (@($script:HiringFactRows | Where-Object { $_.Status -ne 'PASS' }).Count -eq 0) -and ($f['version'] -eq $real) -and ($script:HiringRecordedVersion -eq $real)
+        }
+        Check 'Get-HiringFacts refuses a Release exe of another version than the footage' {
+            $b = New-FakeBuild (Join-Path $fake 'exe') '99.0.0' '99.0.0' '99.0.0' $false
+            $null = Get-HiringFacts $b.Repo $b.Demo
+            $v = Get-FactRow 'version'
+            ($v.Status -eq 'FAIL') -and ($null -eq $v.Value) -and ($v.Note -like ('*The Release app exe is version ' + $real + ', but the footage shows 99.0.0*')) -and
+                ((Get-FactRow 'tests').Status -eq 'PASS') -and ((Get-FactRow 'upgrades').Status -eq 'PASS')
+        }
+        Check 'Get-HiringFacts refuses a validation summary of another build (tests, coverage, gate)' {
+            $b = New-FakeBuild (Join-Path $fake 'summary') $real '1.0.0' '' $false
+            $null = Get-HiringFacts $b.Repo $b.Demo
+            $bad = @('tests', 'coverage', 'gate' | Where-Object { (Get-FactRow $_).Status -eq 'FAIL' -and (Get-FactRow $_).Note -like ('*is version 1.0.0, but the footage shows ' + $real + '*') })
+            ($bad.Count -eq 3) -and ((Get-FactRow 'version').Status -eq 'PASS') -and ((Get-FactRow 'checks').Status -eq 'PASS')
+        }
+        Check 'Get-HiringFacts refuses a validation summary that names no package version' {
+            $b = New-FakeBuild (Join-Path $fake 'nopackage') $real '' '' $false
+            $null = Get-HiringFacts $b.Repo $b.Demo
+            ((Get-FactRow 'tests').Status -eq 'FAIL') -and ((Get-FactRow 'tests').Note -like '*does not say which version*')
+        }
+        Check 'Get-HiringFacts refuses source of another version (upgrades, minsize)' {
+            $b = New-FakeBuild (Join-Path $fake 'source') $real $real '99.0.0' $false
+            $null = Get-HiringFacts $b.Repo $b.Demo
+            ((Get-FactRow 'upgrades').Status -eq 'FAIL') -and ((Get-FactRow 'minsize').Status -eq 'FAIL') -and
+                ((Get-FactRow 'upgrades').Note -like ('*source (AssemblyInfo.cs) is version 99.0.0, but the footage shows ' + $real + '*')) -and ((Get-FactRow 'version').Status -eq 'PASS')
+        }
+        Check 'Get-HiringFacts refuses an upgrade that the Release exe does not hold' {
+            $b = New-FakeBuild (Join-Path $fake 'upgrade') $real $real '' $true
+            $null = Get-HiringFacts $b.Repo $b.Demo
+            ((Get-FactRow 'upgrades').Status -eq 'FAIL') -and ((Get-FactRow 'upgrades').Note -like '*0099_AddFakeThing*') -and ((Get-FactRow 'minsize').Status -eq 'PASS')
+        }
+    }
+    finally { if (Test-Path $fake) { Remove-Item $fake -Recurse -Force } }
     Write-Host ('self test: ' + $script:pass + ' PASS, ' + $script:fail + ' FAIL')
     return $script:fail
 }
@@ -584,7 +763,8 @@ function Get-HiringVerdict([string]$runDir, [string]$ffprobe, [string]$ffmpeg, $
         }
     }
 
-    if ($reasons.Count -eq 0) { $line = 'HIRING VIDEO GOOD (final duration ' + (Format-Clock $duration) + ', ' + (Format-Num $duration) + ' s)' }
+    $estimated = if ($silentOnly) { ', estimated line lengths, no voice' } else { '' }
+    if ($reasons.Count -eq 0) { $line = 'HIRING VIDEO GOOD (final duration ' + (Format-Clock $duration) + ', ' + (Format-Num $duration) + ' s' + $estimated + ')' }
     else { $line = 'HIRING VIDEO NOT GOOD: ' + ($reasons -join '; ') }
     Write-TextFile (Join-Path $runDir 'verdict.txt') ($line + "`r`n")
     return @{ Good = ($reasons.Count -eq 0); Line = $line }
@@ -635,10 +815,11 @@ try {
     Write-Step 'measure facts'
     $facts = Get-HiringFacts $RepoRoot $demoRunDir
     $factRows = $script:HiringFactRows
-    Write-TextFile (Join-Path $runDir 'facts-check.txt') (Format-FactsCheck $factRows)
+    Write-TextFile (Join-Path $runDir 'facts-check.txt') (Format-FactsCheck $factRows $script:HiringRecordedVersion)
+    Write-Host ('  recorded build ' + $script:HiringRecordedVersion)
     foreach ($r in $factRows) { Write-Host ('  ' + $r.Status + ' ' + $r.Key + ' = ' + $r.Value) }
     $badFacts = @($factRows | Where-Object { $_.Status -ne 'PASS' })
-    if ($badFacts.Count -gt 0) { Stop-NotGood $runDir @($badFacts | ForEach-Object { 'fact ' + $_.Key + ' could not be measured (' + $_.Note + ')' }) }
+    if ($badFacts.Count -gt 0) { Stop-NotGood $runDir @($badFacts | ForEach-Object { 'fact ' + $_.Key + ' FAIL: ' + $_.Note }) }
     $json = '{' + ((($FactKeys | ForEach-Object { '"' + $_ + '": "' + $facts[$_] + '"' })) -join ', ') + '}'
     Write-TextFile (Join-Path $runDir 'facts.json') $json
 

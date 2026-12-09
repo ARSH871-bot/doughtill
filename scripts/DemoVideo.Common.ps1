@@ -129,6 +129,7 @@ function Get-TableRows([string[]]$lines, [string]$section) {
 
 function Read-ValidationSummary([string]$repoRoot) {
     # Newest TestResults\validate-*\summary.txt; every step must be PASS (the trust card states measured numbers).
+    # Returns @{ Tests; Coverage; Gate; Package (X.Y.Z of the smoke-tested zip, or $null); Source (the file) }.
     $summary = Get-ChildItem -Path (Join-Path $repoRoot 'TestResults') -Directory -Filter 'validate-*' -ErrorAction SilentlyContinue |
         ForEach-Object { Join-Path $_.FullName 'summary.txt' } | Where-Object { Test-Path $_ } |
         ForEach-Object { Get-Item $_ } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -154,7 +155,13 @@ function Read-ValidationSummary([string]$repoRoot) {
     $testCount = $Matches[1]
     if ($Matches[1] -ne $Matches[2]) { throw "tests-debug is not fully passing ($($Matches[1])/$($Matches[2])) in $($summary.FullName)." }
     if (-not $cov -or $cov.Details -notmatch 'coverage ([\d.]+)% line rate \(gate (\d+)%\)') { throw "No 'coverage-gate' figures in $($summary.FullName)." }
-    return @{ Tests = $testCount; Coverage = $Matches[1]; Gate = $Matches[2]; Source = $summary.FullName }
+    $coverage = $Matches[1]
+    $gate = $Matches[2]
+    # Package: the version of the portable zip the smoke step tested (which build the numbers belong to), or $null.
+    $package = $null
+    $smoke = $rows | Where-Object { $_.Step -eq 'package-smoke' } | Select-Object -First 1
+    if ($smoke -and $smoke.Details -match 'PizzaExpress-(\d+\.\d+\.\d+)-portable\.zip') { $package = $Matches[1] }
+    return @{ Tests = $testCount; Coverage = $coverage; Gate = $gate; Package = $package; Source = $summary.FullName }
 }
 
 function Format-Clock([double]$seconds) {
