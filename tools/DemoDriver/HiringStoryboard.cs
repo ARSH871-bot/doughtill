@@ -23,7 +23,7 @@ namespace DemoDriver
     internal sealed class ClipSpec
     {
         public string Name;
-        public string From;  // "<demo line id>.start" or ".end"
+        public string From;  // "<demo line id>.start" or ".end", optionally "+1.4" / "-0.3" seconds
         public string To;
     }
 
@@ -63,7 +63,8 @@ namespace DemoDriver
 
         private static readonly Regex Placeholder = new Regex(@"\{([A-Za-z0-9_]+)\}", RegexOptions.Compiled);
         private static readonly Regex Hex = new Regex("^#[0-9A-Fa-f]{6}$", RegexOptions.Compiled);
-        private static readonly Regex Anchor = new Regex(@"^[A-Za-z0-9_\-]+\.(start|end)$", RegexOptions.Compiled);
+        // <demo line id>.start or .end, optionally shifted by seconds: s8-01.start+1.4, s8-04.start-0.3
+        private static readonly Regex Anchor = new Regex(@"^[A-Za-z0-9_\-]+\.(start|end)([+-]\d+(\.\d{1,3})?)?$", RegexOptions.Compiled);
         private static readonly Regex CellFormat = new Regex(@"^(\d+)\s*,\s*(\d+)(?:\s*,\s*(\d+))?$", RegexOptions.Compiled);
 
         public Dictionary<string, string> Look = new Dictionary<string, string>();
@@ -296,8 +297,8 @@ namespace DemoDriver
         {
             foreach (ClipSpec c in Clips.Values)
             {
-                if (!Anchor.IsMatch(c.From)) errors.Add("Clips " + c.Name + ": From '" + c.From + "' must be <demo line id>.start or .end");
-                if (!Anchor.IsMatch(c.To)) errors.Add("Clips " + c.Name + ": To '" + c.To + "' must be <demo line id>.start or .end");
+                if (!Anchor.IsMatch(c.From)) errors.Add("Clips " + c.Name + ": From '" + c.From + "' must be <demo line id>.start or .end, optionally +/- seconds (s8-01.start+1.4)");
+                if (!Anchor.IsMatch(c.To)) errors.Add("Clips " + c.Name + ": To '" + c.To + "' must be <demo line id>.start or .end, optionally +/- seconds (s8-01.start+1.4)");
             }
         }
 

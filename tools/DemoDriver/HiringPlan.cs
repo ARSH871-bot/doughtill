@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 namespace DemoDriver
@@ -62,12 +63,25 @@ namespace DemoDriver
             return t;
         }
 
-        /// <summary>Seconds into the demo footage of <c>s3-02.start</c> / <c>s3-02.end</c>.</summary>
+        private static readonly Regex AnchorParts = new Regex(@"^(.+\.(?:start|end))(?:([+-])(\d+(?:\.\d+)?))?$", RegexOptions.Compiled);
+
+        /// <summary>
+        /// Seconds into the demo footage of <c>s3-02.start</c> / <c>s3-02.end</c>, optionally shifted by seconds
+        /// (<c>s8-01.start+1.4</c>, <c>s8-04.start-0.3</c>) to cut on a clean moment between two narration lines.
+        /// </summary>
         public double Anchor(string anchor)
         {
+            Match m = anchor == null ? Match.Empty : AnchorParts.Match(anchor);
             double v;
-            if (anchor == null || !_anchors.TryGetValue(anchor, out v))
+            if (!m.Success || !_anchors.TryGetValue(m.Groups[1].Value, out v))
                 throw new UsageException("Demo timeline has no anchor '" + anchor + "'.");
+            if (m.Groups[3].Success)
+            {
+                double shift = double.Parse(m.Groups[3].Value, NumberStyles.Float, CultureInfo.InvariantCulture);
+                v += m.Groups[2].Value == "-" ? -shift : shift;
+            }
+
+            if (v < 0) throw new UsageException("Anchor '" + anchor + "' is before the start of the demo footage.");
             return v;
         }
     }

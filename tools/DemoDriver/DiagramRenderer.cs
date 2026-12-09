@@ -11,7 +11,9 @@ namespace DemoDriver
 {
     /// <summary>
     /// Draws the build steps of a diagram of the hiring video as 1920x960 PNGs: a 6 x 4 grid of cells on the brand
-    /// colour holding headings, white boxes, chips and arrows. Step N shows every element whose step is N or less.
+    /// colour holding headings, white boxes, chips and arrows. Step N shows every element whose step is N or less, and
+    /// the boxes, chips and arrows of later steps as faint outlines at their final places (no text), so each step is
+    /// balanced and nothing moves from one step to the next.
     ///
     /// Tidiness is enforced here, not left to the author of a diagram:
     ///  - every shape is a grid cell (<see cref="CellRect"/>), so shapes in a row share top and height and shapes in a
@@ -41,7 +43,17 @@ namespace DemoDriver
         public const int MinArrowShaft = 24;
         public const float ArrowLineWidth = 6f;
 
+        public const float PlaceholderTint = 0.40f;     // share of white mixed into the brand colour
+        public const float PlaceholderLineWidth = 3f;
+
         private static readonly string[] Kinds = { "heading", "box", "chip", "arrow" };
+
+        /// <summary>The light tint of the brand colour that outlines a later step's shapes (the brand mixed with 40% white).</summary>
+        public static Color PlaceholderColor(Color brand)
+        {
+            Func<int, int> mix = c => (int)Math.Round(c + (255 - c) * PlaceholderTint);
+            return Color.FromArgb(mix(brand.R), mix(brand.G), mix(brand.B));
+        }
 
         // ---------------------------------------------------------------- grid
 
@@ -177,6 +189,7 @@ namespace DemoDriver
 
             Color brand = ColorTranslator.FromHtml(look["brand"]);
             Color band = ColorTranslator.FromHtml(look["band"]);
+            Color tint = PlaceholderColor(brand);
             string family = look["font"];
             int maxStep = elements.Max(e => e.Step);
 
@@ -200,6 +213,7 @@ namespace DemoDriver
                         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                         g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
                         g.Clear(brand);
+                        DrawPlaceholders(g, elements.Where(e => e.Step > step).ToList(), arrows, tint, shift);
                         DrawStep(g, elements.Where(e => e.Step <= step).ToList(), fonts, arrows, family, band, shift);
                     }
 
@@ -245,7 +259,33 @@ namespace DemoDriver
             }
 
             foreach (DiagramElement a in visible.Where(x => x.Kind == "arrow"))
-                DrawArrow(g, arrows[a]);
+                DrawArrow(g, arrows[a], Color.White, ArrowLineWidth);
+        }
+
+        /// <summary>
+        /// The boxes, chips and arrows of later steps, already at their final places as thin outlines in a light tint of
+        /// the brand colour, with no fill and no text. Every build step is then balanced on the canvas, and nothing moves
+        /// when a later step draws the real shape in place of its outline. Headings have no outline to show.
+        /// </summary>
+        private static void DrawPlaceholders(Graphics g, IList<DiagramElement> later, Dictionary<DiagramElement, List<Point>> arrows, Color tint, Point shift)
+        {
+            if (later.Count == 0) return;
+            g.ResetTransform();
+            g.TranslateTransform(shift.X, shift.Y);
+            int inset = (int)Math.Ceiling(PlaceholderLineWidth / 2f);   // the whole line stays inside the final shape
+            using (var pen = new Pen(tint, PlaceholderLineWidth))
+            {
+                foreach (DiagramElement e in later.Where(x => x.Kind == "box" || x.Kind == "chip"))
+                {
+                    Rectangle r = Rectangle.Inflate(ShapeRect(e), -inset, -inset);
+                    int radius = e.Kind == "chip" ? r.Height / 2 : CornerRadius - inset;
+                    using (GraphicsPath path = RoundedRect(r, radius))
+                        g.DrawPath(pen, path);
+                }
+            }
+
+            foreach (DiagramElement a in later.Where(x => x.Kind == "arrow"))
+                DrawArrow(g, arrows[a], tint, PlaceholderLineWidth);
         }
 
         private static GraphicsPath RoundedRect(Rectangle r, int radius)
@@ -410,8 +450,8 @@ namespace DemoDriver
             return Rectangle.Empty;
         }
 
-        /// <summary>A white 6 px line along the route with one fixed-size head at the last point.</summary>
-        private static void DrawArrow(Graphics g, IList<Point> route)
+        /// <summary>A line along the route (white and 6 px; a later step's placeholder is tinted and thinner) with one fixed-size head at the last point.</summary>
+        private static void DrawArrow(Graphics g, IList<Point> route, Color color, float lineWidth)
         {
             Point tip = route[route.Count - 1];
             Point prev = route[route.Count - 2];
@@ -419,7 +459,7 @@ namespace DemoDriver
             var baseCentre = new Point(tip.X - ux * ArrowHeadLength, tip.Y - uy * ArrowHeadLength);
 
             var line = new List<Point>(route.Take(route.Count - 1)) { baseCentre };
-            using (var pen = new Pen(Color.White, ArrowLineWidth))
+            using (var pen = new Pen(color, lineWidth))
             {
                 pen.LineJoin = LineJoin.Miter;
                 pen.StartCap = LineCap.Flat;
@@ -434,7 +474,8 @@ namespace DemoDriver
                 new PointF(baseCentre.X - uy * half, baseCentre.Y + ux * half),
                 new PointF(baseCentre.X + uy * half, baseCentre.Y - ux * half),
             };
-            g.FillPolygon(Brushes.White, head);
+            using (var fill = new SolidBrush(color))
+                g.FillPolygon(fill, head);
         }
 
         // ---------------------------------------------------------------- text

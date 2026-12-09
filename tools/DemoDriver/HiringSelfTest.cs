@@ -46,6 +46,8 @@ namespace DemoDriver
             add("Parse_UnknownVisualKind_Fails", () => ExpectFail("card:work", "video:work", "visual"));
             add("Parse_VisualTargetMissing_Fails", Parse_VisualTargetMissing_Fails);
             add("Parse_SceneWithoutLine_Fails", Parse_SceneWithoutLine_Fails);
+            add("Parse_ClipAnchorOffset_Accepted", Parse_ClipAnchorOffset_Accepted);
+            add("Parse_ClipAnchorBadOffset_Fails", Parse_ClipAnchorBadOffset_Fails);
 
             // ---- HiringStoryboard: Fill
             add("Fill_ReplacesPlaceholders", Fill_ReplacesPlaceholders);
@@ -74,6 +76,7 @@ namespace DemoDriver
             add("Diagram_Grid_ColumnsAndRowsEqual", Diagram_Grid_ColumnsAndRowsEqual);
             add("Diagram_Content_CentredVertically", Diagram_Content_CentredVertically);
             add("Diagram_LongWord_NeverBreaksMidWord", Diagram_LongWord_NeverBreaksMidWord);
+            add("Diagram_FutureSteps_FaintPlaceholders", Diagram_FutureSteps_FaintPlaceholders);
 
             // ---- HiringPlan: computed timeline and segments
             add("Plan_LineTiming", Plan_LineTiming);
@@ -82,6 +85,8 @@ namespace DemoDriver
             add("Plan_ClipLonger_IsCut", Plan_ClipLonger_IsCut);
             add("Plan_ClipAnchorMissing_Fails", Plan_ClipAnchorMissing_Fails);
             add("Plan_ClipNegativeLength_Fails", Plan_ClipNegativeLength_Fails);
+            add("Plan_ClipAnchorOffset_ShiftsSource", Plan_ClipAnchorOffset_ShiftsSource);
+            add("Plan_ClipAnchorOffsetBeforeFootage_Fails", Plan_ClipAnchorOffsetBeforeFootage_Fails);
             add("Plan_SceneStarts", Plan_SceneStarts);
             add("Timeline_RoundTrips", Timeline_RoundTrips);
             return cases;
@@ -227,6 +232,21 @@ namespace DemoDriver
             Check(text.IndexOf(line, StringComparison.Ordinal) >= 0, "selftest bug: scene 9 line not found");
             string cut = text.Replace(line, string.Empty);
             ExpectUsage(() => HiringStoryboard.Parse(cut), "scene 9");
+        }
+
+        private static void Parse_ClipAnchorOffset_Accepted()
+        {
+            HiringStoryboard sb = HiringStoryboard.Parse(Mutated("| demo | s1-01.start | s2-03.end |", "| demo | s1-01.start+1.4 | s2-03.end-0.25 |"));
+            Check(sb.Clips["demo"].From == "s1-01.start+1.4" && sb.Clips["demo"].To == "s2-03.end-0.25",
+                "clip anchors read as '" + sb.Clips["demo"].From + "' and '" + sb.Clips["demo"].To + "'");
+        }
+
+        private static void Parse_ClipAnchorBadOffset_Fails()
+        {
+            ExpectFail("| demo | s1-01.start |", "| demo | s1-01.start+x |", "From 's1-01.start+x'");
+            ExpectFail("| demo | s1-01.start |", "| demo | s1-01.start+ 1 |", "From");
+            ExpectFail("| s2-03.end |", "| s2-03.end*2 |", "To 's2-03.end*2'");
+            ExpectFail("| s2-03.end |", "| s2-03.end-0.1234 |", "To");
         }
 
         // ---------------------------------------------------------------- Fill cases
@@ -649,6 +669,42 @@ namespace DemoDriver
             }
         }
 
+        private static void Diagram_FutureSteps_FaintPlaceholders()
+        {
+            // Step 1 must already show where the step 2 box and arrow will go (a thin light outline, no fill, no text),
+            // so every frame is balanced and nothing moves between steps; step 2 draws the real box over it.
+            var els = new List<DiagramElement> { Box(1, "a", 1, 2, 2, "First"), Box(2, "b", 4, 2, 2, "Second"), Arrow(2, "a", "b") };
+            WithRender("future", els, paths =>
+            {
+                System.Drawing.Point shift = DiagramRenderer.ContentShift(els);
+                System.Drawing.Rectangle b = DiagramRenderer.CellRect(4, 2, 2), a = DiagramRenderer.CellRect(1, 2, 2);
+                System.Drawing.Color brand = System.Drawing.ColorTranslator.FromHtml("#C04000");
+                System.Drawing.Color tint = DiagramRenderer.PlaceholderColor(brand);
+                Func<System.Drawing.Color, System.Drawing.Color, int> dist = (p, q) => Math.Abs(p.R - q.R) + Math.Abs(p.G - q.G) + Math.Abs(p.B - q.B);
+                int midX = b.X + b.Width / 2 + shift.X, midY = b.Y + b.Height / 2 + shift.Y;
+                int arrowX = (a.Right + b.Left) / 2 + shift.X;
+                using (var one = new System.Drawing.Bitmap(paths[0]))
+                using (var two = new System.Drawing.Bitmap(paths[1]))
+                {
+                    bool outline = false;
+                    for (int y = b.Top - 2 + shift.Y; y <= b.Top + 6 + shift.Y && !outline; y++)
+                        outline = dist(one.GetPixel(midX, y), tint) <= 12;
+                    Check(outline, "step 1 has no placeholder outline on the top edge of the step 2 box (x " + midX + ", near y " + (b.Top + shift.Y) + ")");
+                    bool left = false;
+                    for (int x = b.Left - 2 + shift.X; x <= b.Left + 6 + shift.X && !left; x++)
+                        left = dist(one.GetPixel(x, midY - 60), tint) <= 12;
+                    Check(left, "step 1 has no placeholder outline on the left edge of the step 2 box");
+                    System.Drawing.Color centre = one.GetPixel(midX, midY);
+                    Check(centre.ToArgb() != System.Drawing.Color.White.ToArgb(), "the step 2 box centre is already white in step 1");
+                    Check(dist(centre, brand) <= 3, "the placeholder is filled or has text: its centre is " + centre + ", expected the brand colour");
+                    Check(dist(one.GetPixel(arrowX, midY), tint) <= 12, "step 1 has no faint arrow placeholder (pixel " + one.GetPixel(arrowX, midY) + ")");
+                    Check(two.GetPixel(arrowX, midY).ToArgb() == System.Drawing.Color.White.ToArgb(), "step 2 does not draw the real white arrow over the placeholder");
+                    Check(two.GetPixel(midX, midY).ToArgb() == System.Drawing.Color.White.ToArgb(), "step 2 does not draw the real white box over the placeholder");
+                    Check(dist(two.GetPixel(midX, b.Top + 2 + shift.Y), System.Drawing.Color.White) <= 3, "the placeholder outline still shows inside the real box at step 2");
+                }
+            });
+        }
+
         private static void Diagram_Text_IsGreyscale()
         {
             // ClearType would put coloured fringes on the edges of the letters; greyscale anti-aliasing never does.
@@ -789,6 +845,29 @@ namespace DemoDriver
             ExpectUsage(() => HiringPlan.Build(sb, Secs(sb, 2.0), DemoWith("s1-01", 100, 102)), "not after");
             HiringStoryboard back = Mini("s1-01.end", "s1-01.start", "card:title", "clip:demo");
             ExpectUsage(() => HiringPlan.Build(back, Secs(back, 2.0), DemoWith("s1-01", 100, 102)), "not after");
+        }
+
+        private static void Plan_ClipAnchorOffset_ShiftsSource()
+        {
+            // s1-01 runs 100..109; the clip starts 1.5 s in and ends 2 s early: 101.5..107, 5.5 s of footage
+            HiringStoryboard sb = Mini("s1-01.start+1.5", "s1-01.end-2", "card:title", "clip:demo", "card:title");
+            HiringPlan plan = HiringPlan.Build(sb, Secs(sb, 2.0, "h1-01", 10.0), DemoWith("s1-01", 100, 109));
+            PlanSegment clip = plan.Segments.First(s => s.Kind == "clip");
+            Near(clip.SrcStart, 101.5, "srcStart");
+            Near(clip.Play, 5.5, "play (the shifted source length)");
+            Near(clip.Hold, 5.0, "hold (10.5 s segment - 5.5 s)");
+            // a shift that crosses the other end still fails as a non-positive length
+            HiringStoryboard cross = Mini("s1-01.start+5", "s1-01.end-5", "card:title", "clip:demo");
+            ExpectUsage(() => HiringPlan.Build(cross, Secs(cross, 2.0), DemoWith("s1-01", 100, 109)), "not after");
+            // the base anchor must still exist
+            HiringStoryboard missing = Mini("s7-07.start+1", "s1-01.end", "card:title", "clip:demo");
+            ExpectUsage(() => HiringPlan.Build(missing, Secs(missing, 2.0), DemoWith("s1-01", 100, 109)), "s7-07.start+1");
+        }
+
+        private static void Plan_ClipAnchorOffsetBeforeFootage_Fails()
+        {
+            HiringStoryboard sb = Mini("s1-01.start-200", "s1-01.end", "card:title", "clip:demo");
+            ExpectUsage(() => HiringPlan.Build(sb, Secs(sb, 2.0), DemoWith("s1-01", 100, 109)), "before the start");
         }
 
         private static void Plan_SceneStarts()
