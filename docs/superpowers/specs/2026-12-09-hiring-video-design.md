@@ -69,8 +69,9 @@ Explain at the level of principles and well-known patterns:
 - The stack by name: C#, .NET Framework 4.8, Windows Forms, SQLite, Dapper, MSTest, GitHub Actions, ffmpeg.
 - Layers: screens only read input and show results; business rules live in tested services; storage sits
   behind repositories; everything runs offline on the shop PC.
-- One source of truth for money: one calculation feeds the live total, review, payment, receipt, history and
-  reports; money is stored as charged; reports add up stored values.
+- One source of truth for every charge: the cart's totals feed review, payment, receipt, history and reports;
+  money is stored as charged; reports add up stored values. (Corrected 2026-12-09 after the final review: the
+  status-bar live total is calculated separately, so it is not part of this claim.)
 - Data safety: automatic, idempotent schema upgrades on start; backups with a status warning; restore refuses
   a file that is not a valid database; voids and removals keep a reason and never delete; staff PINs are
   stored as a salted, slow hash (no algorithm parameters).
