@@ -1,6 +1,6 @@
 # Pizza Express, explained for everyone: the YouTube video - design
 
-Date: 2026-12-10. Owner: Arsh. Status: draft for owner approval.
+Date: 2026-12-10. Owner: Arsh. Status: approved 2026-12-10 (owner handed every open choice to Claude).
 Prior art (owner-approved on 2026-12-10 for another project): `C:\Users\vhora\Aether\.ci-results\interview\youtube\DESIGN.md`
 and its pipeline (`yt.py`, `voice.py`, `scenes\*.py`, tests and mutation tests). This design reuses that standard.
 
@@ -220,3 +220,9 @@ sees anything. Section 9 still applies in full.
 - **Final gates:** the viewer panel (section 8) and a separate frames-only reviewer; a final whole-video review by a fresh
   reviewer on the most capable model; then Claude views every chapter's frames (contact sheets per chapter, at full size)
   before telling the owner it is ready. Any failure goes back into the build, not to the owner.
+
+## 16. Approval (2026-12-10)
+
+The owner approved the design and left the open question to Claude: the three missing moments (the red stale-backup
+warning, the backup list and restore, a wrong PIN) are drawn illustrations clearly labelled "illustration"; no new robot
+recording.
