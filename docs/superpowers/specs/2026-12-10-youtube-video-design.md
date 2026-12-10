@@ -167,3 +167,25 @@ release (867 tests). Left to the builder: exact wording within sections 6 and 8,
 rectangles, and the code structure of `tools/youtube/`.
 
 Owner checks after the build: watch it; confirm Michael's voice; decide whether to keep the name long term.
+
+## 14. Answers to the builder check (2026-12-10; Claude's calls unless marked)
+
+- **Script first, footage cut to fit.** The narration is written first; clips are cut to fit it. Allowed: jump cuts at
+  clean moments inside a line's range, reusing a clip in two chapters, a drawn picture beside a clip, and a slow eased pan,
+  zoom or moving highlight on a held frame (these keep the 4-second movement rule). Not allowed: slow motion or speed-up.
+  The pipeline adds clip compositing (Aether's renderer has none): a scene page can embed a pre-cut, pre-cropped clip.
+- **Missing footage:** drawn mock-ups are allowed when clearly labelled "illustration" and never tagged "real app".
+  Known gaps: the red stale-backup warning, the backup list/restore, a wrong PIN. Narration about backups says "it keeps the
+  last 7 days" while the demo screen shows "1 kept" (a fresh demo shop has one day); the line explains that.
+  A new robot recording happens only if the owner says yes (owner question, section 15).
+- **Footage vs the release:** the filmed build is v2.82.0 plus a demo-only data-folder setting with no visible change on any
+  shown screen, so the shots stand; the numbers come from the v2.82.0 release (867 tests).
+- **No script stop:** the build runs straight through, guarded by the measured checks and the viewer panel; because the
+  video is generated from the script, wording changes after the owner watches are a cheap re-render.
+- **Names:** cast is Mia (staff, drawn), Sam (the card customer: the footage shows "Sam Quick"), and Arsh (owner and
+  narrator, who says "for this demo I'm the first customer", matching "Arsh Demo" on screen). Seeded names stay as background.
+- **GitHub link:** the public releases address (it contains the GitHub account name) may appear on the "how to get it" card
+  and in the description; the privacy rule is about the Windows username and personal details.
+- **Windows warning:** the released app is not downloaded or launched for this video (launching it would create the real
+  data folder). The card says "Windows may show a blue 'Windows protected your PC' message; choose More info, then Run
+  anyway - only for a file from the official releases page."
