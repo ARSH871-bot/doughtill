@@ -13,8 +13,10 @@ Sources (design: docs/superpowers/specs/2026-12-10-youtube-video-design.md, sect
   layout    WindowsFormsApplication3/Form1.Layout.cs           the window's MinimumSize statement
   licence   LICENSE                                            MIT
   readme    README.md                                          the releases page link
-When the repository is a git checkout, the three product files are read from the tag v2.82.0 (git show), so a later change
-to the product cannot move a number of this video; the tag must exist.
+The product files (migrator, layout, LICENSE, README) are always read from the git tag v2.82.0 (git show), never from the
+working tree, so a later change to the product cannot move a number of this video. A directory that is not a git checkout, a PC
+without git, or a repository without that tag is refused: the facts are never silently taken from whatever is on disk.
+The summary and the driver log are git-ignored evidence files and are read from disk.
 """
 import re
 import shutil
@@ -37,7 +39,7 @@ LAYOUT = "WindowsFormsApplication3/Form1.Layout.cs"
 LICENCE_FILE = "LICENSE"
 README = "README.md"
 STEPS = ("build-debug", "build-release", "tests-debug", "coverage-gate", "tests-release", "package", "package-smoke", "screenshots")
-TAGGED = (MIGRATOR, LAYOUT, LICENCE_FILE, README)  # read from the release tag when the repository is a git checkout
+TAGGED = (MIGRATOR, LAYOUT, LICENCE_FILE, README)  # always read from the release tag (git show), never from the working tree
 
 
 @dataclass(frozen=True)
@@ -55,28 +57,37 @@ def _read(repo, rel, what):
 
 
 def _git(repo):
-    return shutil.which("git") if (Path(repo) / ".git").exists() else None
+    """The git executable for this repository; refuses (never falls back to the working tree) when there is none."""
+    if not (Path(repo) / ".git").exists():
+        raise Refused("%s is not a git checkout: the product facts are read from the tag %s and need git history" % (repo, RELEASE_TAG))
+    git = shutil.which("git")
+    if git is None:
+        raise Refused("git is not installed or not on PATH: the product facts are read from the tag %s, not from the working tree" % RELEASE_TAG)
+    return git
+
+
+def _run(git, repo, *args):
+    return subprocess.run([git, "-C", str(repo)] + list(args), capture_output=True)
+
+
+def _text(data):
+    return data.decode("utf-8-sig", errors="replace")
 
 
 def _check_tag(repo):
     git = _git(repo)
-    if git is None:
-        return
-    run = subprocess.run([git, "-C", str(repo), "rev-parse", "--verify", "--quiet", "refs/tags/%s" % RELEASE_TAG],
-                         capture_output=True, text=True)
+    run = _run(git, repo, "rev-parse", "--verify", "--quiet", "refs/tags/%s" % RELEASE_TAG)
     if run.returncode:
-        raise Refused("the git tag %s does not exist: the facts are those of that release" % RELEASE_TAG)
+        why = _text(run.stderr).strip()
+        raise Refused("the git tag %s does not exist: the facts are those of that release%s" % (RELEASE_TAG, " (git: %s)" % why if why else ""))
 
 
 def _tagged(repo, rel, what):
-    """A product file as the release had it (git tag) when the repository is a git checkout, else as it is on disk."""
-    git = _git(repo)
-    if git is None:
-        return _read(repo, rel, what)
-    run = subprocess.run([git, "-C", str(repo), "show", "%s:%s" % (RELEASE_TAG, rel)], capture_output=True)
+    """A product file exactly as the release tag has it (git show), never as the working tree has it."""
+    run = _run(_git(repo), repo, "show", "%s:%s" % (RELEASE_TAG, rel))
     if run.returncode:
-        raise Refused("the %s (%s) is not in the release tag %s" % (what, rel, RELEASE_TAG))
-    return run.stdout.decode("utf-8-sig", errors="replace")
+        raise Refused("the %s (%s) is not in the release tag %s: %s" % (what, rel, RELEASE_TAG, _text(run.stderr).strip()[-200:]))
+    return _text(run.stdout)
 
 
 def _summary(repo):
@@ -181,12 +192,12 @@ def _releases_url(repo):
     if not found:
         raise Refused("the README has no link to the releases page")
     url = found[0]
-    git = _git(repo)
-    if git:
-        run = subprocess.run([git, "-C", str(repo), "remote", "get-url", "origin"], capture_output=True, text=True)
-        remote = re.sub(r"\.git$", "", run.stdout.strip())
-        if run.returncode == 0 and remote and not url.startswith(remote + "/"):
-            raise Refused("the README's releases link %s does not belong to the repository's remote %s" % (url, remote))
+    run = _run(_git(repo), repo, "remote", "get-url", "origin")
+    if run.returncode:
+        raise Refused("the git remote 'origin' cannot be read, so the releases link cannot be checked: %s" % _text(run.stderr).strip()[-200:])
+    remote = re.sub(r"\.git$", "", _text(run.stdout).strip())
+    if not remote or not url.startswith(remote + "/"):
+        raise Refused("the README's releases link %s does not belong to the repository's remote %s" % (url, remote))
     return url
 
 

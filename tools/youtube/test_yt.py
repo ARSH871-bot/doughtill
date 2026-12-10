@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import wave
 from array import array
 from pathlib import Path
@@ -209,28 +210,73 @@ LICENSE = "MIT License\n\nCopyright (c) 2026 ARSH871-bot\n\nPermission is hereby
 README = "1. Go to the [Releases page](https://github.com/ARSH871-bot/pizza-ordering-system/releases) and download it.\n"
 
 
-def fake_repo(root, summary=None, driver=None, migrator=MIGRATOR, layout=LAYOUT, licence=LICENSE, readme=README, tests="867",
-              checks="105", failed="0"):
-    root = Path(root)
-    files = {facts.SUMMARY: SUMMARY.replace("{tests}", tests) if summary is None else summary,
-             facts.DRIVER_LOG: DRIVER_LOG.format(checks=checks, failed=failed) if driver is None else driver,
-             facts.MIGRATOR: migrator, facts.LAYOUT: layout, facts.LICENCE_FILE: licence, facts.README: readme}
-    for rel, text in files.items():
-        if text is None:
-            continue
-        path = root / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-    return root
+GIT = shutil.which("git")
+REMOTE = "https://github.com/ARSH871-bot/pizza-ordering-system.git"
+PRODUCT = {"migrator": (facts.MIGRATOR, MIGRATOR), "layout": (facts.LAYOUT, LAYOUT), "licence": (facts.LICENCE_FILE, LICENSE),
+           "readme": (facts.README, README)}
 
 
+def git(root, *args):
+    return subprocess.run([GIT, "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid"] + list(args),
+                          check=True, capture_output=True)
+
+
+def write(root, rel, text):
+    path = Path(root) / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def release_repo(root):
+    """A throw-away git checkout: the four product files are committed and tagged v2.82.0, origin is the real remote."""
+    for rel, text in PRODUCT.values():
+        write(root, rel, text)
+    git(root, "init", "-q")
+    git(root, "remote", "add", "origin", REMOTE)
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "release")
+    git(root, "tag", "v2.82.0")
+
+
+def retag(root, rel, text):
+    """Change a product file in the release itself (commit it and move the tag), as a test of what the release holds."""
+    write(root, rel, text)
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "change %s" % rel)
+    git(root, "tag", "-f", "v2.82.0")
+
+
+def evidence(root, summary=None, driver=None, tests="867", checks="105", failed="0"):
+    """The two git-ignored evidence files, read from disk by the facts."""
+    for rel, text in ((facts.SUMMARY, SUMMARY.replace("{tests}", tests) if summary is None else summary),
+                      (facts.DRIVER_LOG, DRIVER_LOG.format(checks=checks, failed=failed) if driver is None else driver)):
+        if text is not None:
+            write(root, rel, text)
+
+
+@unittest.skipUnless(GIT, "git is not installed")
 class Facts(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.template = tempfile.TemporaryDirectory()
+        release_repo(cls.template.name)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.template.cleanup()
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
 
-    def repo(self, **kw):
-        return fake_repo(Path(self.tmp.name) / ("r%d" % len(list(Path(self.tmp.name).iterdir()))), **kw)
+    def repo(self, summary=None, driver=None, tests="867", checks="105", failed="0", **product):
+        """A copy of the release checkout; `product` (migrator, layout, licence, readme) changes the file in the TAG itself."""
+        root = Path(self.tmp.name) / ("r%d" % len(list(Path(self.tmp.name).iterdir())))
+        shutil.copytree(self.template.name, root)
+        for key, text in product.items():
+            retag(root, PRODUCT[key][0], text)
+        evidence(root, summary, driver, tests, checks, failed)
+        return root
 
     def refused(self, **kw):
         with self.assertRaises(facts.Refused) as why:
@@ -321,15 +367,69 @@ class Facts(unittest.TestCase):
 
     def test_facts_refuse_a_repo_without_the_release_tag(self):
         root = self.repo()
-        git = shutil.which("git")
-        if not git:
-            self.skipTest("git is not installed")
-        subprocess.run([git, "init", "-q", str(root)], check=True, capture_output=True)
-        subprocess.run([git, "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q",
-                        "--allow-empty", "-m", "x"], check=True, capture_output=True)
+        git(root, "tag", "-d", "v2.82.0")
         with self.assertRaises(facts.Refused) as why:
             facts.measure(root)
         self.assertIn("v2.82.0", str(why.exception))
+
+    def test_product_facts_come_from_the_release_tag_not_the_working_tree(self):
+        root = self.repo()
+        # the working tree moves on after the release: an eighth migration, another window size, another licence and README
+        write(root, facts.MIGRATOR, MIGRATOR.replace("    };", '        new Migration("0008_More", conn => { }),\n    };'))
+        write(root, facts.LAYOUT, LAYOUT.replace("ScaleToDpi(1000), ScaleToDpi(640)", "ScaleToDpi(1280), ScaleToDpi(720)"))
+        write(root, facts.LICENCE_FILE, "Proprietary. All rights reserved.\n")
+        write(root, facts.README, "[Releases page](https://github.com/someone/else/releases)\n")
+        self.assertIn("0008_More", (root / facts.MIGRATOR).read_text(encoding="utf-8"))  # the working tree really differs
+        got = facts.measure(root)
+        self.assertEqual((got["upgrades"], got["minsize"], got["licence"], got["releases_url"]),
+                         ("7", "1000x640", "MIT", "https://github.com/ARSH871-bot/pizza-ordering-system/releases"))
+        self.assertEqual(got, FACTS)
+        git(root, "add", "-A")  # even staged, it is not the tag
+        self.assertEqual(facts.measure(root), FACTS)
+
+    def test_the_tag_moves_the_facts_when_the_release_itself_changes(self):
+        eight = MIGRATOR.replace("    };", '        new Migration("0008_More", conn => { }),\n    };')
+        self.assertEqual(facts.measure(self.repo(migrator=eight))["upgrades"], "8")
+
+    def test_a_directory_that_is_not_a_git_checkout_is_refused_not_read_from_disk(self):
+        root = Path(self.tmp.name) / "plain"
+        for rel, text in PRODUCT.values():
+            write(root, rel, text)  # every product file is on disk and correct, but there is no git history
+        evidence(root)
+        with self.assertRaises(facts.Refused) as why:
+            facts.measure(root)
+        self.assertIn("git", str(why.exception))
+
+    def test_facts_refuse_when_git_is_not_on_this_pc(self):
+        root = self.repo()
+        with unittest.mock.patch.object(facts.shutil, "which", return_value=None):
+            with self.assertRaises(facts.Refused) as why:
+                facts.measure(root)
+        self.assertIn("git is not installed", str(why.exception))
+
+    def test_facts_refuse_a_release_tag_that_lacks_a_product_file(self):
+        root = self.repo()
+        git(root, "rm", "-q", facts.LICENCE_FILE)
+        git(root, "commit", "-q", "-m", "drop the licence")
+        git(root, "tag", "-f", "v2.82.0")
+        write(root, facts.LICENCE_FILE, LICENSE)  # back on disk, but not in the release
+        with self.assertRaises(facts.Refused) as why:
+            facts.measure(root)
+        self.assertIn("not in the release tag", str(why.exception))
+
+    def test_facts_refuse_a_releases_link_of_another_repository(self):
+        root = self.repo()
+        git(root, "remote", "set-url", "origin", "https://github.com/someone/else.git")
+        with self.assertRaises(facts.Refused) as why:
+            facts.measure(root)
+        self.assertIn("remote", str(why.exception))
+
+    def test_facts_refuse_a_remote_that_cannot_be_read(self):
+        root = self.repo()
+        git(root, "remote", "remove", "origin")
+        with self.assertRaises(facts.Refused) as why:
+            facts.measure(root)
+        self.assertIn("remote", str(why.exception))
 
     def test_the_facts_file_says_where_each_number_came_from(self):
         text = facts.facts_text(facts.measure_rows(self.repo()))
@@ -401,6 +501,39 @@ class Parsing(unittest.TestCase):
     def test_a_comment_that_explains_an_unknown_word(self):
         self.assertIn("explains", self.refused(broken("<!-- explains: GST -->", "<!-- explains: widgets -->")))
         self.assertIn("comment", self.refused("<!-- explains: GST -->\n" + SAMPLE))
+
+    def test_a_mistyped_line_id_is_never_silently_dropped(self):
+        text = broken("c0-2 | Paper slips pile up", "c0-2| Paper slips pile up")
+        text = broken("c0-3 | What if the till", "C0-3 | What if the till", text)
+        script = textcheck.parse_script(text)  # it parses, but remembers the rows it could not use
+        self.assertEqual([n for n, _ in script.stray], [5, 6])
+        found = problems(text)
+        self.assertTrue(has(found, "c0-2| Paper slips"), found)
+        self.assertTrue(has(found, "C0-3 | What if"), found)
+        self.assertEqual(sum("would be dropped" in p for p in found), 2, found)
+        self.assertEqual([l.id for l in script.chapters[0].lines], ["c0-1", "c0-4"])
+
+    def test_any_row_after_the_first_chapter_that_is_not_a_line_is_reported(self):
+        for stray in ("Remember to add a joke here.", "- a bullet", "| a | table |", "c0-9: wrong separator | picture:x"):
+            found = problems(broken("c1-1 |", stray + "\nc1-1 |"))
+            self.assertTrue(has(found, "would be dropped"), (stray, found))
+
+    def test_notes_before_the_first_chapter_and_comments_are_allowed(self):
+        text = "# Title\n\nA short note for the reader before the chapters begin.\n" + SAMPLE
+        self.assertEqual(problems(text), [])
+        self.assertTrue(has(problems("C0-1 | Hi. | picture:x\n" + SAMPLE), "would be dropped"))
+        hidden = broken("c1-1 |", "<!--\nc1-9 | a line inside a comment is not script | picture:x\n-->\n<!-- a note -->\nc1-1 |")
+        self.assertEqual(problems(hidden), [])
+        self.assertNotIn("c1-9", [l.id for l in textcheck.parse_script(hidden).lines])
+
+    def test_a_comment_that_is_never_closed_would_swallow_the_script(self):
+        self.assertIn("never closed", self.refused(broken("c1-1 |", "<!-- oops\nc1-1 |")))  # swallows chapter 2's header
+        self.assertIn("never closed", self.refused("## 0 | Hook | 20 s\nc0-1 | Hello. | picture:hook-x\n<!-- oops\nc0-2 | I vanish. | picture:x\n"))
+
+    def test_a_double_space_after_the_pipe_still_parses(self):
+        script = textcheck.parse_script(broken("c0-4 | Hi,", "c0-4 |  Hi,"))
+        self.assertIn("c0-4", [l.id for l in script.lines])
+        self.assertEqual(script.stray, ())
 
     def test_notes_are_kept(self):
         text = broken("c0-2 | Paper slips pile up, and one total is wrong. | picture:hook-slips\n",
@@ -505,10 +638,19 @@ class Checks(unittest.TestCase):
         self.caught("Thanks for watching. I'm Arsh.", "Thanks for watching. I'm Arsh", "full stop")
 
     def test_more_than_150_words_a_minute_is_caught(self):
-        # 10 s for the chapter, 40 words: 240 words a minute
-        text = broken("## 3 | Thanks | 10 s\nc3-1 | Thanks for watching. I'm Arsh. |",
-                      "## 3 | Thanks | 10 s\nc3-1 | " + "Thanks for all of the watching today. " * 5 + "I'm Arsh. |")
-        self.assertTrue(has(problems(text), "words a minute"), problems(text))
+        # one-syllable words are spoken at about 174 words a minute of speech; the planned 600 s does not matter, gaps are not counted
+        fast = "Run, go, jump, sit, stand, come, look, walk, wait, hop. I'm Arsh."
+        text = broken("## 3 | Thanks | 10 s\nc3-1 | Thanks for watching. I'm Arsh. |", "## 3 | Thanks | 600 s\nc3-1 | %s |" % fast)
+        found = problems(text)
+        self.assertTrue(has(found, "chapter 3: about 17"), found)
+        self.assertTrue(has(found, "of speech"), found)
+
+    def test_the_estimate_uses_the_speech_only_definition(self):
+        words = 12
+        seconds = textcheck.estimate_speech_seconds("Run, go, jump, sit, stand, come, look, walk, wait, hop. I'm Arsh.")
+        self.assertAlmostEqual(seconds, 12 / textcheck.SYLLABLES_PER_SECOND, places=6)  # syllables, not chapter length or gaps
+        self.assertAlmostEqual(textcheck.words_a_minute(words, seconds), 60 * textcheck.SYLLABLES_PER_SECOND, places=6)
+        self.assertGreater(textcheck.words_a_minute(words, seconds), textcheck.WPM_MAX)
 
     def test_the_whole_video_is_at_most_thirty_minutes(self):
         found = problems(broken("## 4 | For the curious engineers | 40 s", "## 4 | For the curious engineers | 1800 s"))
@@ -534,12 +676,40 @@ class Checks(unittest.TestCase):
     def test_a_misspelling(self):
         self.caught("It is free", "It is fre", "spelling")
 
-    def test_american_spellings_are_flagged(self):
-        self.caught("It is free", "It is free in any color", "spelling")
-        self.caught("It is free", "It is a favorite", "spelling")
+    PAIRS = (  # (American, New Zealand): one family or pair each
+        ("customize", "customise"), ("customized", "customised"), ("customizing", "customising"), ("organizing", "organising"),
+        ("organization", "organisation"), ("organizer", "organiser"), ("authorize", "authorise"), ("minimize", "minimise"),
+        ("recognized", "recognised"), ("summarize", "summarise"), ("apologize", "apologise"), ("itemize", "itemise"),
+        ("analyze", "analyse"), ("neighbor", "neighbour"), ("honor", "honour"), ("flavor", "flavour"), ("labor", "labour"),
+        ("color", "colour"), ("colored", "coloured"), ("colorful", "colourful"), ("favorite", "favourite"), ("behavior", "behaviour"),
+        ("meter", "metre"), ("theater", "theatre"), ("center", "centre"), ("centered", "centred"), ("traveling", "travelling"),
+        ("labeled", "labelled"), ("canceled", "cancelled"), ("modeling", "modelling"), ("jeweler", "jeweller"),
+        ("defense", "defence"), ("license", "licence"), ("catalog", "catalogue"), ("dialog", "dialogue"), ("gray", "grey"),
+        ("fulfill", "fulfil"), ("mold", "mould"), ("aging", "ageing"))
 
-    def test_new_zealand_spellings_pass(self):
-        self.assertEqual(problems(broken("It is free", "It is free, in any colour and with a centre cut")), [])
+    def test_american_spellings_are_flagged_by_pattern_and_new_zealand_ones_pass(self):
+        for american, nz in self.PAIRS:
+            flagged = textcheck.spelling_problems(["The shop will %s it." % american])
+            self.assertTrue(any("American" in f and nz in f for f in flagged), (american, flagged))
+            self.assertEqual(textcheck.spelling_problems(["The shop will %s it." % nz]), [], nz)
+
+    def test_the_review_words_are_flagged_through_the_whole_check(self):
+        for american, nz in (("customize", "customise"), ("organizing", "organising"), ("authorize", "authorise"),
+                             ("neighbor", "neighbour"), ("honor", "honour"), ("meter", "metre"), ("theater", "theatre")):
+            self.caught("It is free", "It is free to %s" % american, "American")
+            self.assertEqual([p for p in problems(broken("It is free", "It is free to %s" % nz)) if "spelling" in p], [], nz)
+
+    def test_words_that_are_the_same_in_both_styles_pass(self):
+        ok = "size sizes sized sizing resize resized oversized prize prizes seize seized capsize program programs rise surprise " \
+             "advertise exercise promise wise noise quiz humorous vigorous honorary laboratory century centred"
+        self.assertEqual(textcheck.spelling_problems([ok]), [])
+
+    def test_a_typo_in_a_new_zealand_looking_word_is_still_caught(self):
+        for typo in ("favourit", "organisatoin", "customisee", "neighbourr", "colourfull"):
+            self.assertTrue(textcheck.spelling_problems(["The %s shop." % typo]), typo)
+
+    def test_american_spelling_is_caught_in_the_engineers_chapter_too(self):
+        self.assertTrue(has(problems(broken("The orders live in SQLite", "The orders live in SQLite, a catalog")), "American"))
 
     def test_the_names_on_the_list_pass(self):
         text = broken("It is free", "Arsh and Mia and Sam say hello, and it is free")
@@ -758,22 +928,52 @@ class Timeline(unittest.TestCase):
         self.assertGreaterEqual(entries[1]["start"] - entries[0]["start"], yt.CLIP_MIN)
 
     def test_length_rules(self):
-        self.assertEqual(yt.length_problems(total=1200.0, words=2800), [])
-        self.assertTrue(has(yt.length_problems(total=1801.0, words=3000), "30:00"))
-        self.assertEqual(yt.length_problems(total=1800.0, words=4000), [])
-        self.assertTrue(has(yt.length_problems(total=1200.0, words=3200), "words a minute"))
+        self.assertEqual(yt.length_problems(total=1200.0), [])
+        self.assertTrue(has(yt.length_problems(total=1801.0), "30:00"))
+        self.assertEqual(yt.length_problems(total=1800.0), [])
 
 
 class Pace(unittest.TestCase):
     def test_a_rushed_line_is_slowed_to_the_cap(self):
-        self.assertEqual(yt.adapted_speed(words=10, seconds=2.4, base=0.9), round(0.9 * yt.RUSH_WPS / (10 / 2.4), 2))
-        self.assertLess(yt.adapted_speed(words=10, seconds=2.4, base=0.9), 0.9)
+        self.assertEqual(yt.adapted_speed(words=10, seconds=3.5, base=0.9), round(0.9 * yt.RUSH_WPS / (10 / 3.5), 2))
+        self.assertLess(yt.adapted_speed(words=10, seconds=3.5, base=0.9), 0.9)
 
     def test_a_line_at_an_ordinary_pace_is_left_alone(self):
-        self.assertEqual(yt.adapted_speed(words=10, seconds=3.6, base=0.9), 0.9)
+        self.assertEqual(yt.adapted_speed(words=10, seconds=4.5, base=0.9), 0.9)  # 133 words a minute
 
     def test_the_slowing_has_a_floor(self):
-        self.assertGreaterEqual(yt.adapted_speed(words=10, seconds=0.5, base=0.9), 0.7)
+        self.assertEqual(yt.adapted_speed(words=10, seconds=0.5, base=0.9), yt.SPEED_FLOOR)
+
+    def test_the_cap_is_150_words_a_minute_or_less(self):
+        self.assertLessEqual(yt.RUSH_WPS * 60, yt.WPM_MAX)
+
+    def test_words_a_minute_is_measured_over_the_speech_only(self):
+        lines = [L("c0-%d" % i, 0) for i in range(1, 6)]
+        said = {l.id: "one two three four five six seven" for l in lines}  # 7 words a line
+        seconds = {l.id: 2.4 for l in lines}  # 175 words a minute while the voice is speaking
+        entries = yt.timeline(lines, seconds)
+        whole = 35 / (entries[-1]["said"] / 60.0)  # the old figure: words over the timeline, gaps included
+        self.assertLess(whole, yt.WPM_MAX)  # so a timeline figure would have let this chapter through
+        self.assertAlmostEqual(yt.speech_pace(lines, said, seconds)[0][2], 175.0, places=1)
+        found = yt.pace_problems(lines, said, seconds)
+        self.assertTrue(has(found, "chapter 0"), found)
+        self.assertTrue(has(found, "whole narration"), found)
+
+    def test_a_slow_chapter_does_not_hide_a_fast_one_and_the_footage_holds_do_not_count(self):
+        fast = [L("c0-%d" % i, 0, cue="clip:checkout") for i in range(1, 4)]  # clips are held on screen for 3.2 s at least
+        slow = [L("c1-%d" % i, 1) for i in range(1, 5)]
+        lines = fast + slow
+        said = {l.id: "one two three four five six seven" for l in lines}
+        seconds = dict({l.id: 2.4 for l in fast}, **{l.id: 3.5 for l in slow})  # 175 and 120 words a minute
+        found = yt.pace_problems(lines, said, seconds)
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0].startswith("chapter 0"), found)
+        self.assertGreater(yt.timeline(lines, seconds)[2]["start"] - yt.timeline(lines, seconds)[0]["start"], 2 * 2.4)
+
+    def test_a_voice_at_a_calm_pace_passes(self):
+        lines = [L("c0-%d" % i, 0) for i in range(1, 4)]
+        said = {l.id: "one two three four five six seven" for l in lines}
+        self.assertEqual(yt.pace_problems(lines, said, {l.id: 3.0 for l in lines}), [])  # 140 words a minute
 
     def test_a_rushed_line_is_spoken_again_slower(self):
         with tempfile.TemporaryDirectory() as d:

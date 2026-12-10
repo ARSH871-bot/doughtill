@@ -15,7 +15,6 @@ hook_problems, assemble; the facts, text checks and voice cache are in facts.py,
 import sys
 import wave
 from array import array
-from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -31,9 +30,9 @@ OUT_ROOT = REPO / "artifacts" / "youtube"
 VOICE_CACHE = OUT_ROOT / "voice-cache"
 SCRIPT = HERE / "script.md"
 
-VOICE, SPEED = voice.VOICE, 0.9  # Kokoro am_michael at the pace of the approved Aether narration (about 147 words a minute)
+VOICE, SPEED = voice.VOICE, 0.75  # Kokoro am_michael; 0.75 speaks the sample narration at about 134 words a minute of speech (0.9 gave 172)
 GAP, CHAPTER_GAP, LEAD = 0.5, 1.0, 0.3  # seconds of quiet between lines, between chapters, before the first line
-RUSH_WPS, SPEED_FLOOR = 3.4, 0.7  # a line faster than this many words a second is spoken again, slower, but never below this speed
+RUSH_WPS, SPEED_FLOOR = 2.4, 0.6  # a line faster than this many words a second (144 a minute) is spoken again, slower, but never below this speed
 LEAD_PAD, EDGE_PAD, QUIET, FADE = 0.01, 0.06, 300, 0.01  # seconds of quiet kept before and after a line; a sample this quiet (of 32767) is silence
 MAX_SILENCE = 2.0  # design section 15: no silence longer than 2 s without movement on screen
 CLIP_MIN = 3.2  # a line with real footage keeps its picture on screen at least this long (seconds)
@@ -140,13 +139,28 @@ def hook_problems(entries, within=textcheck.HOOK_WITHIN):
     return []
 
 
-def length_problems(total, words):
+def length_problems(total):
+    return ["the whole video lasts %s; at most %s" % (mmss(total), mmss(TOTAL_MAX))] if total > TOTAL_MAX + 0.001 else []
+
+
+def speech_pace(lines, said, seconds):
+    """{chapter: (words, speech seconds, words a minute), "all": (...)}: words divided by the time the voice is speaking (the
+    sum of each line's spoken audio), never by the length of the timeline, so the gaps and the footage holds do not lower it."""
+    table = {}
+    for line in lines:
+        words, spoken_s = table.get(line.chapter, (0, 0.0))
+        table[line.chapter] = (words + len(textcheck.tokens(said[line.id])), spoken_s + seconds[line.id])
+    table["all"] = (sum(w for w, _ in table.values()), sum(s for _, s in table.values()))
+    return {k: (w, s, textcheck.words_a_minute(w, s)) for k, (w, s) in table.items()}
+
+
+def pace_problems(lines, said, seconds):
+    """Design section 8: speech at most 150 words a minute, per chapter and overall (measured over the speech only)."""
     bad = []
-    if total > TOTAL_MAX + 0.001:
-        bad.append("the whole video lasts %s; at most %s" % (mmss(total), mmss(TOTAL_MAX)))
-    wpm = words / (total / 60.0) if total else 0.0
-    if wpm > WPM_MAX:
-        bad.append("the voice speaks %.0f words a minute; at most %d" % (wpm, WPM_MAX))
+    for key, (words, speech, wpm) in speech_pace(lines, said, seconds).items():
+        if wpm > WPM_MAX:
+            bad.append("%s: the voice speaks %.0f words a minute (%d words in %.1f s of speech, gaps not counted); at most %d"
+                       % ("the whole narration" if key == "all" else "chapter %d" % key, wpm, words, speech, WPM_MAX))
     return bad
 
 
@@ -247,13 +261,15 @@ def command_script(args):
     seconds = {i: speech_seconds(p) for i, p in paths.items()}
     entries = timeline(lines, seconds)
     total = assemble(entries, paths, folder / "script-read.wav")
-    words = sum(len(textcheck.tokens(t)) for t in said.values())
+    pace = speech_pace(lines, said, seconds)
     report = ["Script read: %s, voice %s at speed %s" % (mmss(total), VOICE, SPEED), "",
-              "%d words, %.0f words a minute, planned %s" % (words, words / (total / 60.0), mmss(sum(c.target for c in script.chapters))), ""]
+              "%d words, %.1f s of speech, %.0f words a minute of speech (gaps not counted; at most %d), planned %s"
+              % (pace["all"][0], pace["all"][1], pace["all"][2], WPM_MAX, mmss(sum(c.target for c in script.chapters))), ""]
     for c in script.chapters:
         mine = [e for e in entries if e["chapter"] == c.n]
-        report.append("chapter %2d %-30s %5.1f s (planned %3.0f s)  %2d lines" % (c.n, c.title, mine[-1]["said"] - mine[0]["start"], c.target, len(mine)))
-    problems = length_problems(total, words) + silence_problems(entries) + hook_problems(entries)
+        report.append("chapter %2d %-30s %5.1f s (planned %3.0f s)  %3d words in %5.1f s of speech = %3.0f a minute  %2d lines"
+                      % (c.n, c.title, mine[-1]["said"] - mine[0]["start"], c.target, pace[c.n][0], pace[c.n][1], pace[c.n][2], len(mine)))
+    problems = length_problems(total) + pace_problems(lines, said, seconds) + silence_problems(entries) + hook_problems(entries)
     (folder / "script-plain.md").write_text(reading_copy(script, entries, values), encoding="ascii")
     report += [""] + ["PROBLEM " + p for p in problems] + ["%d problems" % len(problems)]
     (folder / "script-report.txt").write_text("\n".join(report) + "\n", encoding="ascii")

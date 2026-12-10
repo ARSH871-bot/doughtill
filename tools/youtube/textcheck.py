@@ -36,7 +36,8 @@ GRADE_MAX, SENTENCE_MAX, AVERAGE_MAX, WPM_MAX = 7.0, 20, 14.0, 150  # design sec
 TOTAL_MAX = 30 * 60.0  # the video is at most 30:00
 HOOK_WITHIN, HOOK_PREFIX = 15.0, "hook-"  # the problem is shown (picture named hook-...) within the first 15 seconds
 MAIN_LAST_CHAPTER, ENGINEERS_CHAPTER = 16, 17  # chapters 0 to 16 are the main story; 17 is for the curious engineers
-ESTIMATE_WPM, ESTIMATE_LEAD, ESTIMATE_GAP = 140, 0.3, 0.5  # how fast a line is guessed to be spoken before the voice runs
+ESTIMATE_LEAD, ESTIMATE_GAP = 0.3, 0.5  # quiet before the first line and between lines, as yt.py plans them
+SYLLABLES_PER_SECOND = 2.9  # am_michael at yt.SPEED 0.75, measured over the speech only (no gaps) on the sample narration
 FACT_KEYS = ("version", "tests", "coverage", "gate", "checks", "upgrades", "minsize", "licence", "releases_url")
 PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 APP_NAME = re.compile(r"\bPizza ?Express\b", re.I)
@@ -213,6 +214,7 @@ class Chapter:
 @dataclass(frozen=True)
 class Script:
     chapters: tuple
+    stray: tuple = ()  # (row number, row) of rows that look like narration lines but did not parse: check_script reports each
 
     @property
     def lines(self):
@@ -235,6 +237,7 @@ _PLAIN_RE = {k: re.compile(p, re.I if ci else 0) for k, (p, ci) in PLAIN.items()
 
 CHAPTER_HEADER = re.compile(r"^## ")
 LINE_START = re.compile(r"^c\d+-\d+ \|")
+LOOKS_LIKE_LINE = re.compile(r"^(?:[cC]\s*\d+\s*[-_.:]\s*\d+\b|.*\|)")  # a mistyped narration row: C0-3 | ..., c0-2| ..., a:b | c
 LINE = re.compile(r"^(c(\d+)-\d+) \| (.+) \| (\S+)$")
 CUE = re.compile(r"^(?:picture|clip|illustration):[a-z0-9][a-z0-9-]*$")
 COMMENT = re.compile(r"^<!--\s*(stands for|explains):\s*(.+?)\s*-->$")
@@ -261,9 +264,14 @@ def parse_script(text):
                 raise Refused("chapter %d has no lines" % current["n"])
             chapters.append(Chapter(current["n"], current["title"], current["target"], current["engineers"], tuple(lines)))
 
-    seen = set()
+    seen, stray, in_comment = set(), [], 0  # in_comment: the line a comment over several lines began on (0: none)
     for number, raw in enumerate(text.splitlines(), 1):
         row = raw.strip()
+        if in_comment:  # the inside of a comment over several lines is not script, but it may not swallow a chapter
+            if CHAPTER_HEADER.match(row):
+                raise Refused("the comment (<!--) opened on line %d is never closed (-->) before chapter header on line %d" % (in_comment, number))
+            in_comment = 0 if "-->" in row else in_comment
+            continue
         if CHAPTER_HEADER.match(row):
             parts = [p.strip() for p in row[3:].split(" | ")]
             if len(parts) not in (3, 4) or not parts[0].isdigit() or not parts[1]:
@@ -296,7 +304,14 @@ def parse_script(text):
                                       % (number, term, ", ".join(sorted(PLAIN))))
                 lines[-1] = Line(last.id, last.chapter, last.text, last.cue, last.note, last.explains + terms)
             continue
+        if not row or row.startswith("#"):
+            continue  # blank rows, the title and markdown headings
+        if row.startswith("<!--"):
+            in_comment = 0 if "-->" in row else number  # any other comment is for the reader
+            continue
         if not LINE_START.match(row):
+            if current is not None or LOOKS_LIKE_LINE.match(row):  # before the first chapter only plain notes may stand
+                stray.append((number, row))
             continue
         m = LINE.match(row)
         if not m:
@@ -314,17 +329,67 @@ def parse_script(text):
                           % (ident, cue))
         seen.add(ident)
         lines.append(Line(ident, chapter, words, cue))
+    if in_comment:
+        raise Refused("the comment (<!--) opened on line %d is never closed (-->): everything after it would be dropped" % in_comment)
     close()
     if not chapters:
         raise Refused("the script has no chapters")
-    return Script(tuple(chapters))
+    return Script(tuple(chapters), tuple(stray))
 
 
 # ---------------------------------------------------------------- spelling (one style: New Zealand English)
 
-AMERICAN = {"color", "colors", "colored", "favorite", "favorites", "organize", "organized", "organization", "recognize",
-            "behavior", "center", "centers", "centered", "gray", "traveling", "labeled", "defense", "analyze", "catalog",
-            "realize", "canceled", "license", "licenses", "program's"}
+_IZ_OK = ({p + "siz" + e for p in ("", "re", "over", "under", "down", "up", "out") for e in ("e", "es", "ed", "ing")}
+          | {stem + e for stem in ("priz", "seiz", "capsiz") for e in ("e", "es", "ed", "ing")})  # size, prize, seize are the same everywhere
+_OUR = "colo|hono|favo|flavo|labo|neighbo|behavio|humo|rumo|harbo|odo|vapo|savo|tumo|armo|rigo|vigo|valo|clamo|glamo|splendo|endeavo"
+_CENTRE = "cent|met|lit|theat|fib|calib|sab|somb|spect|lust|meag"
+_DOUBLE_L = "travel|cancel|label|model|signal|level|counsel|jewel|marvel|total|fuel|quarrel|dial|equal|channel|tunnel|panel"
+_US_FAMILIES = (  # American spelling families: (pattern, New Zealand form)
+    (re.compile(r"^(?P<a>.+?)iz(?P<b>e|es|ed|ing|er|ers|ation|ations)$"), r"\g<a>is\g<b>"),  # organize, customizing, authorization
+    (re.compile(r"^(?P<a>.+?)yz(?P<b>e|es|ed|ing|er|ers)$"), r"\g<a>ys\g<b>"),  # analyze, paralyzed
+    (re.compile(r"^(?P<a>%s)r(?P<b>s|ed|ing|ers?|ite|ites|ful|fully|less|able|ably|al|ally|ists?|hood|hoods)?$" % _OUR), r"\g<a>ur\g<b>"),
+    (re.compile(r"^(?P<a>%s)er(?P<b>s|ed|ing)?$" % _CENTRE), lambda m: m.group("a") + {None: "re", "s": "res", "ed": "red", "ing": "ring"}[m.group("b")]),
+    (re.compile(r"^(?P<a>%s)(?P<b>ed|ing|er|ers|or|ors|ous)$" % _DOUBLE_L), r"\g<a>l\g<b>"),  # traveling, canceled, labeled, jeweler
+    (re.compile(r"^(?P<a>def|off|pret)ense(?P<b>s)?$"), r"\g<a>ence\g<b>"),
+    (re.compile(r"^licen(?P<b>se|ses)$"), lambda m: "licence" + ("s" if m.group("b") == "ses" else "")),  # the noun is licence
+    (re.compile(r"^(?P<a>catalog|dialog|analog|monolog|prolog|epilog)(?P<b>s|ed|ing)?$"), r"\g<a>ue\g<b>"),
+)
+_US_PAIRS = {  # irregular American -> New Zealand pairs
+    "gray": "grey", "grays": "greys", "grayed": "greyed", "aluminum": "aluminium", "pajamas": "pyjamas", "skeptic": "sceptic",
+    "skeptics": "sceptics", "skeptical": "sceptical", "ax": "axe", "cozy": "cosy", "donut": "doughnut", "donuts": "doughnuts",
+    "fulfill": "fulfil", "fulfills": "fulfils", "fulfillment": "fulfilment", "enroll": "enrol", "enrolls": "enrols",
+    "enrollment": "enrolment", "installment": "instalment", "installments": "instalments", "skillful": "skilful",
+    "skillfully": "skilfully", "willful": "wilful", "mold": "mould", "molds": "moulds", "molded": "moulded", "molding": "moulding",
+    "moldy": "mouldy", "sulfur": "sulphur", "maneuver": "manoeuvre", "maneuvers": "manoeuvres", "aging": "ageing", "plow": "plough",
+    "plows": "ploughs", "jewelry": "jewellery", "esthetic": "aesthetic", "diarrhea": "diarrhoea", "pediatric": "paediatric",
+    "anesthetic": "anaesthetic", "fetus": "foetus",
+}
+_NZ_PAIRS = set(_US_PAIRS.values())
+
+
+def american_hint(word):
+    """The New Zealand spelling of `word` when it is an American one (by family or by pair), else None."""
+    low = word.lower()
+    if low in _US_PAIRS:
+        return _US_PAIRS[low]
+    if low in _IZ_OK:
+        return None
+    for pattern, replacement in _US_FAMILIES:
+        m = pattern.match(low)
+        if m:
+            return replacement(m) if callable(replacement) else pattern.sub(replacement, low)
+    return None
+
+
+def _american_candidates(low):
+    """The American spellings a New Zealand spelling would have, to look up in the dictionary."""
+    found = [re.sub(r"is(e|es|ed|ing|er|ers|ation|ations)$", r"iz\1", low), re.sub(r"ys(e|es|ed|ing|er|ers)$", r"yz\1", low),
+             low.replace("our", "or", 1), re.sub(r"ogue(s|d)?$", r"og\1", low), re.sub(r"^(def|off|pret)ence(s?)$", r"\1ense\2", low),
+             re.sub(r"ll(ed|ing|er|ers|or|ors|ous)$", r"l\1", low), re.sub(r"(t|b)ring$", r"\1ering", low)]
+    m = re.match(r"^(.+?[tb])re(s|d)?$", low)
+    if m:
+        found.append(m.group(1) + {None: "er", "s": "ers", "d": "ered"}[m.group(2)])
+    return [c for c in found if c != low]
 
 
 @functools.lru_cache(maxsize=1)
@@ -338,19 +403,22 @@ def known_words():
 
 
 def spelling_problems(texts):
+    """One spelling style, New Zealand English (design section 15): American families and pairs are refused by pattern
+    (organize, customizing, neighbor, honor, meter, theater, traveling, defense, analyze, gray ...); a New Zealand spelling the
+    dictionary lacks (customise, neighbour, metre, travelling) passes when its American form is a known word; anything else
+    unknown must be on words.txt."""
     checker, bad = known_words(), []
     for text in texts:
         for token in tokens(text):
-            low = token.lower()
-            if low in AMERICAN:
-                bad.append("spelling: %r is American; the video uses one style, New Zealand English (colour, licence, organise)" % token)
-                continue
             if token in PRONOUNCE:
                 continue
-            for part in low.split("'"):
+            for part in token.lower().split("'"):
                 if part in ("s", "t", "m", "re", "ve", "ll", "d") or not part:
                     continue
-                if checker.unknown([part]):
+                hint = american_hint(part)
+                if hint:
+                    bad.append("spelling: %r is American; the video uses one style, New Zealand English (%s)" % (part, hint))
+                elif checker.unknown([part]) and part not in _NZ_PAIRS and not any(not checker.unknown([c]) for c in _american_candidates(part)):
                     bad.append("spelling: %r is not in the word list (add it to words.txt on purpose, or fix it)" % token)
     return list(dict.fromkeys(bad))
 
@@ -380,8 +448,14 @@ def negated(flat, start):
     return bool(re.search(NEGATION, re.split(r"[.!?]", flat[max(0, start - 40):start])[-1], re.I))
 
 
-def _estimate_seconds(words):
-    return words / (ESTIMATE_WPM / 60.0)
+def estimate_speech_seconds(spoken_text):
+    """How long the voice speaks a text, from its syllables: the speech only, never the gaps (the same definition as the
+    measured figure of yt.pace_problems, which divides words by the sum of each line's audio)."""
+    return sum(syllables(w) for w in tokens(spoken_text)) / SYLLABLES_PER_SECOND
+
+
+def words_a_minute(words, speech_seconds):
+    return words / speech_seconds * 60.0 if speech_seconds else 0.0
 
 
 def reading_problems(lines, facts, grade_max=GRADE_MAX, exempt=frozenset()):
@@ -442,7 +516,7 @@ def _hook_problems_estimated(script, text):
         return ["hook: chapter 0 needs a line whose picture is named %s... showing a problem every shop worker knows" % HOOK_PREFIX]
     bad, t = [], ESTIMATE_LEAD
     for i, line in enumerate(first.lines[:hook + 1]):
-        t += (ESTIMATE_GAP if i else 0) + _estimate_seconds(len(tokens(spoken(text[line.id], {}))))
+        t += (ESTIMATE_GAP if i else 0) + estimate_speech_seconds(spoken(text[line.id], {}))
         if APP_NAME.search(text[line.id]):
             bad.append("hook: the app is named in %s before the problem is shown (the first %s line is %s)"
                        % (line.id, HOOK_PREFIX, first.lines[hook].id))
@@ -456,6 +530,8 @@ def _hook_problems_estimated(script, text):
 def check_script(script, facts):
     """Every automatic check of the script text (design sections 4, 8, 12, 15); [] means the next step may begin."""
     bad, lines = [], script.lines
+    dropped = ["script row %d looks like narration but is not 'cN-M | words | cue', so it would be dropped from the video: %r"
+               % (number, row[:70]) for number, row in script.stray]
     for l in lines:
         for key in PLACEHOLDER.findall(l.text):
             if key not in FACT_KEYS:
@@ -466,7 +542,7 @@ def check_script(script, facts):
                 bad.append("the web address {releases_url} in %s cannot be narrated: say 'the releases page' "
                            "(the address belongs on screen and in the description)" % l.id)
     if bad:
-        return bad
+        return dropped + bad
     text = {l.id: resolve(l.text, facts) for l in lines}
     flat = re.sub(r"\s+", " ", " ".join(text.values()))
     exempt = frozenset(c.n for c in script.chapters if c.engineers)
@@ -503,11 +579,17 @@ def check_script(script, facts):
     bad += spelling_problems(text.values())
     bad += reading_problems(lines, facts, GRADE_MAX, exempt)
 
-    for c in script.chapters:  # words a minute, estimated from the chapter's planned length
-        words = sum(len(tokens(spoken(l.text, facts))) for l in c.lines)
-        wpm = words / (c.target / 60.0)
+    all_words, all_seconds = 0, 0.0  # words a minute of speech only, per chapter and overall (estimate; yt.pace_problems measures it)
+    for c in script.chapters:
+        heard = [spoken(l.text, facts) for l in c.lines]
+        words, seconds = sum(len(tokens(h)) for h in heard), sum(estimate_speech_seconds(h) for h in heard)
+        all_words, all_seconds = all_words + words, all_seconds + seconds
+        wpm = words_a_minute(words, seconds)
         if wpm > WPM_MAX:
-            bad.append("chapter %d: %d words in its planned %.0f seconds is %.0f words a minute (at most %d)" % (c.n, words, c.target, wpm, WPM_MAX))
+            bad.append("chapter %d: about %.0f words a minute of speech by estimate (%d words in %.0f s of speech, gaps not counted; at "
+                       "most %d)" % (c.n, wpm, words, seconds, WPM_MAX))
+    if words_a_minute(all_words, all_seconds) > WPM_MAX:
+        bad.append("the narration is about %.0f words a minute of speech by estimate (at most %d)" % (words_a_minute(all_words, all_seconds), WPM_MAX))
     planned = sum(c.target for c in script.chapters)
     if planned > TOTAL_MAX:
         bad.append("the chapters are planned at %d:%02d in all; the video is at most 30:00" % (planned // 60, planned % 60))
@@ -517,7 +599,7 @@ def check_script(script, facts):
         if "Arsh" not in " ".join(text[l.id] for l in chapter.lines):
             bad.append('"Arsh" must be said in the %s chapter (chapter %d)' % (label, chapter.n))
     bad += _hook_problems_estimated(script, text)
-    return list(dict.fromkeys(bad))
+    return list(dict.fromkeys(dropped + bad))
 
 
 def full_script_problems(script):

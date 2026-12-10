@@ -1,5 +1,6 @@
-# Words the spelling check accepts on purpose: product names, the owner's name, the cast, and New Zealand spellings
-# (one per line, any case). The video uses one spelling style, New Zealand English: colour, licence, organise.
+# Words the spelling check accepts on purpose: product names, the owner's name, the cast, and a few words the dictionary lacks
+# (one per line, any case). The video uses one spelling style, New Zealand English; American spellings are refused by pattern
+# in textcheck.py and regular New Zealand spellings (colour, licence, organise, travelling) pass without being listed here.
 arsh
 mia
 gst
@@ -8,21 +9,8 @@ youtube
 app
 apps
 sqlite
-colour
-colours
-coloured
-favourite
-favourites
-centre
-centres
-centred
-organise
-organised
-organisation
-recognise
-behaviour
-travelling
-labelled
-grey
-catalogue
 programme
+resize
+resizes
+resized
+resizing
