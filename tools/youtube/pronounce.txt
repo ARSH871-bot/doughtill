@@ -1,0 +1,12 @@
+# How the voice is told to say written forms that Kokoro would misread: `written => spoken`, one per line.
+# The written form is matched as a whole word (case matters); the spoken form is plain ASCII words with no digits.
+# Every capital-letter word in the script needs a line here (the script check refuses one that has none).
+# Checked without listening by reading the phonemes Kokoro will say (yt.py voice; test_kokoro_reads_the_spoken_forms_as_intended).
+Arsh => Arsh
+GST => G S T
+PIN => pin
+PIZZA10 => pizza ten
+1000x640 => one thousand by six hundred forty
+MIT => M I T
+PC => P C
+NZ => N Z

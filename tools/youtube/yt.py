@@ -1,0 +1,277 @@
+"""yt.py: builds the YouTube explainer of Pizza Express (design: docs/superpowers/specs/2026-12-10-youtube-video-design.md).
+
+Run it with the builder's Python (the yt-env reused from the Aether folder), from the repository root:
+
+    <yt-env python> -I tools/youtube/yt.py facts                  measure the nine facts of release v2.82.0; write facts-check.txt
+    <yt-env python> -I tools/youtube/yt.py voice                  speak a 3-line sample offline (checks money, codes and names)
+    <yt-env python> -I tools/youtube/yt.py script [--file F] [--partial]
+                                                                  check script.md, speak it, write the report and the timeline
+
+Later tasks add `preview <chapter>`, `build` and `check <folder>`. Outputs go under artifacts/youtube/ (git-ignored); the
+voice is spoken by voice.py in the voice environment (a separate Python) with the model hash checked and the network shut.
+Ported from the owner-approved Aether engine: trimmed, speech_seconds, adapted_speed, speak_paced, timeline, silence_problems,
+hook_problems, assemble; the facts, text checks and voice cache are in facts.py, textcheck.py and voice.py.
+"""
+import sys
+import wave
+from array import array
+from datetime import datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import facts  # noqa: E402
+import textcheck  # noqa: E402
+import voice  # noqa: E402
+
+Refused = facts.Refused
+REPO = HERE.parent.parent
+OUT_ROOT = REPO / "artifacts" / "youtube"
+VOICE_CACHE = OUT_ROOT / "voice-cache"
+SCRIPT = HERE / "script.md"
+
+VOICE, SPEED = voice.VOICE, 0.9  # Kokoro am_michael at the pace of the approved Aether narration (about 147 words a minute)
+GAP, CHAPTER_GAP, LEAD = 0.5, 1.0, 0.3  # seconds of quiet between lines, between chapters, before the first line
+RUSH_WPS, SPEED_FLOOR = 3.4, 0.7  # a line faster than this many words a second is spoken again, slower, but never below this speed
+LEAD_PAD, EDGE_PAD, QUIET, FADE = 0.01, 0.06, 300, 0.01  # seconds of quiet kept before and after a line; a sample this quiet (of 32767) is silence
+MAX_SILENCE = 2.0  # design section 15: no silence longer than 2 s without movement on screen
+CLIP_MIN = 3.2  # a line with real footage keeps its picture on screen at least this long (seconds)
+WPM_MAX, TOTAL_MAX = textcheck.WPM_MAX, textcheck.TOTAL_MAX
+
+VOICE_SAMPLE = (  # the hard written forms: names, money, codes, tax, PIN, the smallest window
+    ("s1", "Hi, I'm Arsh. This is Pizza Express, a free till app for small pizza shops."),
+    ("s2", "With PIZZA10 the total is $46.21, with GST. Pay $50 and get $3.79 back."),
+    ("s3", "Enter your PIN to open the till. It fits a screen as small as 1000x640."),
+)
+
+
+def mmss(seconds):
+    return "%d:%02d" % (int(seconds // 60), int(seconds % 60))
+
+
+# ---------------------------------------------------------------- the voice: lengths, edges, pace
+
+def wav_seconds(path):
+    with wave.open(str(path)) as w:
+        return w.getnframes() / w.getframerate()
+
+
+def trimmed(path):
+    """(rate, frames) of a spoken line with its quiet edges cut to a short pad and a 10 ms fade at each end."""
+    with wave.open(str(path)) as w:
+        rate, raw = w.getframerate(), w.readframes(w.getnframes())
+    samples = array("h")
+    samples.frombytes(raw)
+    first = next((i for i, s in enumerate(samples) if abs(s) > QUIET), 0)
+    last = next((i for i in range(len(samples) - 1, -1, -1) if abs(samples[i]) > QUIET), len(samples) - 1)
+    lead, tail = int(LEAD_PAD * rate), int(EDGE_PAD * rate)
+    body = samples[max(0, first - lead):min(len(samples), last + tail + 1)]
+    fade = int(FADE * rate)
+    for i in range(min(fade, len(body))):
+        gain = i / fade
+        body[i] = int(body[i] * gain)
+        body[-1 - i] = int(body[-1 - i] * gain)
+    return rate, body.tobytes()
+
+
+def speech_seconds(path):
+    rate, frames = trimmed(path)
+    return len(frames) / 2 / rate
+
+
+def adapted_speed(words, seconds, base, cap=None):
+    """A line the voice rushes (more than RUSH_WPS words a second) is spoken again, slower, so the pace stays even."""
+    cap = cap or RUSH_WPS
+    rate = words / seconds if seconds else 0.0
+    if rate <= cap:
+        return base
+    return max(round(base * cap / rate, 2), SPEED_FLOOR)
+
+
+def speak_paced(lines, out, voice_name=VOICE, speed=SPEED, runner=None):
+    """{id: wav path} for every (id, spoken text): spoken at the base speed; a rushed line is spoken again, slower."""
+    lines = list(lines)
+    text_of = dict(lines)
+    paths = voice.speak(lines, out, voice_name, speed, runner)
+    slower = {}
+    for ident, text in lines:
+        new = adapted_speed(len(textcheck.tokens(text)), speech_seconds(paths[ident]), speed)
+        if new != speed:
+            slower.setdefault(new, []).append(ident)
+    for new, idents in sorted(slower.items()):
+        paths.update(voice.speak([(i, text_of[i]) for i in idents], out, voice_name, new, runner))
+    return paths
+
+
+# ---------------------------------------------------------------- the timeline
+
+def timeline(lines, seconds):
+    """Entries (dicts) for the lines: each starts when the one before has been said, plus a gap (a longer one between
+    chapters, and long enough after a line with real footage for it to be read)."""
+    entries, t = [], LEAD
+    for i, line in enumerate(lines):
+        if i:
+            gap = CHAPTER_GAP if line.chapter != lines[i - 1].chapter else GAP
+            if lines[i - 1].cue.startswith("clip:"):
+                gap = max(gap, CLIP_MIN - (entries[-1]["said"] - entries[-1]["start"]))
+            t += gap
+        said = t + seconds[line.id]
+        entries.append({"id": line.id, "chapter": line.chapter, "text": line.text, "cue": line.cue,
+                        "start": round(t, 3), "said": round(said, 3)})
+        t = said
+    return entries
+
+
+def silence_problems(entries):
+    bad = []
+    for i, e in enumerate(entries[1:], 1):
+        quiet = e["start"] - entries[i - 1]["said"]
+        if quiet > MAX_SILENCE + 0.001:
+            bad.append("a silence of %.1f s before line %s (at most %.1f)" % (quiet, e["id"], MAX_SILENCE))
+    return bad
+
+
+def hook_problems(entries, within=textcheck.HOOK_WITHIN):
+    """Design section 8: the first 15 seconds show a problem every shop worker recognises (the line showing it is over by then)."""
+    shown = [e for e in entries if e["cue"].partition(":")[2].startswith(textcheck.HOOK_PREFIX)]
+    if not shown or shown[0]["said"] > within:
+        return ["hook: the problem (a %s... picture) is not shown within the first %d seconds" % (textcheck.HOOK_PREFIX, within)]
+    return []
+
+
+def length_problems(total, words):
+    bad = []
+    if total > TOTAL_MAX + 0.001:
+        bad.append("the whole video lasts %s; at most %s" % (mmss(total), mmss(TOTAL_MAX)))
+    wpm = words / (total / 60.0) if total else 0.0
+    if wpm > WPM_MAX:
+        bad.append("the voice speaks %.0f words a minute; at most %d" % (wpm, WPM_MAX))
+    return bad
+
+
+def assemble(entries, wavs, out):
+    """One WAV of the whole script: each line at its time, silence between (24,000 Hz mono, as the voice makes it)."""
+    rate, data, t = None, bytearray(), 0.0
+    for e in entries:
+        rate, frames = trimmed(wavs[e["id"]])
+        gap = int(round((e["start"] - t) * rate))
+        data += b"\x00\x00" * gap + frames
+        t = e["start"] + len(frames) / 2 / rate
+    with wave.open(str(out), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(bytes(data))
+    return t
+
+
+def reading_copy(script, entries, fact_values):
+    """script-plain.md: only the words, by chapter, for the owner to read; nothing about pictures."""
+    out = ["# Pizza Express, explained for everyone: the words, as they will be spoken", "",
+           "Numbers are measured facts. Times are from the spoken version (`script-read.wav`).", ""]
+    for c in script.chapters:
+        mine = [e for e in entries if e["chapter"] == c.n]
+        out += ["## %d. %s (%s)" % (c.n, c.title, mmss(mine[0]["start"])), ""]
+        out += ["- %s" % textcheck.resolve(e["text"], fact_values) for e in mine] + [""]
+    return "\n".join(out)
+
+
+# ---------------------------------------------------------------- the commands
+
+def current_facts():
+    return facts.measure_rows(REPO)
+
+
+def command_facts():
+    try:
+        rows = current_facts()
+    except Refused as e:
+        print("PROBLEM", e)
+        return 1
+    OUT_ROOT.mkdir(parents=True, exist_ok=True)
+    (OUT_ROOT / "facts-check.txt").write_text(facts.facts_text(rows), encoding="ascii")
+    print(facts.facts_text(rows), end="")
+    return 0
+
+
+def command_voice(args):
+    """Speak the 3-line sample offline: the check for money, codes and names, and the proof of hash check and network off."""
+    try:
+        values = {f.key: f.value for f in current_facts()}
+    except Refused as e:
+        print("PROBLEM", e)
+        return 1
+    lines = [(i, textcheck.spoken(t, values)) for i, t in VOICE_SAMPLE]
+    folder = OUT_ROOT / "voice-sample"
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        paths = speak_paced(lines, VOICE_CACHE)
+    except Refused as e:
+        print("PROBLEM", e)
+        return 1
+    for (i, written), (_, said) in zip(VOICE_SAMPLE, lines):
+        wav = folder / ("%s.wav" % i)
+        wav.write_bytes(paths[i].read_bytes())
+        print("%s  %.2f s  %s\n    written: %s\n    spoken : %s" % (wav, wav_seconds(wav), VOICE, written, said))
+    log = (VOICE_CACHE / "voice.log")
+    if log.is_file():
+        print("voice log (%s), last lines:" % log)
+        print("\n".join("    " + l for l in log.read_text(encoding="ascii", errors="replace").splitlines()[-6:]))
+    return 0
+
+
+def command_script(args):
+    path, partial = SCRIPT, "--partial" in args
+    if "--file" in args:
+        path = Path(args[args.index("--file") + 1])
+    if not path.is_file():
+        print("PROBLEM the script is missing: %s" % path)
+        return 1
+    try:
+        rows = current_facts()
+        values = {f.key: f.value for f in rows}
+        script = textcheck.parse_script(path.read_text(encoding="ascii"))
+    except (Refused, UnicodeDecodeError) as e:
+        print("PROBLEM", e)
+        return 1
+    found = textcheck.check_script(script, values) + ([] if partial else textcheck.full_script_problems(script))
+    if found:
+        print("\n".join("PROBLEM " + b for b in found), "\n%d problems" % len(found), sep="\n")
+        return 1
+    folder = OUT_ROOT / "script"
+    folder.mkdir(parents=True, exist_ok=True)
+    lines = script.lines
+    said = {l.id: textcheck.spoken(l.text, values) for l in lines}
+    paths = speak_paced(sorted(said.items()), VOICE_CACHE)
+    seconds = {i: speech_seconds(p) for i, p in paths.items()}
+    entries = timeline(lines, seconds)
+    total = assemble(entries, paths, folder / "script-read.wav")
+    words = sum(len(textcheck.tokens(t)) for t in said.values())
+    report = ["Script read: %s, voice %s at speed %s" % (mmss(total), VOICE, SPEED), "",
+              "%d words, %.0f words a minute, planned %s" % (words, words / (total / 60.0), mmss(sum(c.target for c in script.chapters))), ""]
+    for c in script.chapters:
+        mine = [e for e in entries if e["chapter"] == c.n]
+        report.append("chapter %2d %-30s %5.1f s (planned %3.0f s)  %2d lines" % (c.n, c.title, mine[-1]["said"] - mine[0]["start"], c.target, len(mine)))
+    problems = length_problems(total, words) + silence_problems(entries) + hook_problems(entries)
+    (folder / "script-plain.md").write_text(reading_copy(script, entries, values), encoding="ascii")
+    report += [""] + ["PROBLEM " + p for p in problems] + ["%d problems" % len(problems)]
+    (folder / "script-report.txt").write_text("\n".join(report) + "\n", encoding="ascii")
+    print("\n".join(report))
+    return 1 if problems else 0
+
+
+def main(argv):
+    mode, rest = (argv[1] if len(argv) > 1 else ""), argv[2:]
+    if mode == "facts" and not rest:
+        return command_facts()
+    if mode == "voice":
+        return command_voice(rest)
+    if mode == "script":
+        return command_script(rest)
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
