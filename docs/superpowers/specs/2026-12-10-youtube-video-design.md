@@ -177,7 +177,7 @@ Owner checks after the build: watch it; confirm Michael's voice; decide whether 
 - **Missing footage:** drawn mock-ups are allowed when clearly labelled "illustration" and never tagged "real app".
   Known gaps: the red stale-backup warning, the backup list/restore, a wrong PIN. Narration about backups says "it keeps the
   last 7 days" while the demo screen shows "1 kept" (a fresh demo shop has one day); the line explains that.
-  A new robot recording happens only if the owner says yes (owner question, section 15).
+  A new robot recording happens only if the owner says yes (owner question, asked 2026-12-10).
 - **Footage vs the release:** the filmed build is v2.82.0 plus a demo-only data-folder setting with no visible change on any
   shown screen, so the shots stand; the numbers come from the v2.82.0 release (867 tests).
 - **No script stop:** the build runs straight through, guarded by the measured checks and the viewer panel; because the
