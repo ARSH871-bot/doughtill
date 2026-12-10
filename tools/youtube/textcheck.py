@@ -32,11 +32,13 @@ from facts import Refused  # noqa: E402
 WORDS_FILE = HERE / "words.txt"
 PRONOUNCE_FILE = HERE / "pronounce.txt"
 
-GRADE_MAX, SENTENCE_MAX, AVERAGE_MAX, WPM_MAX = 7.0, 20, 14.0, 150  # design section 8
+GRADE_MAX, SENTENCE_MAX, AVERAGE_MAX = 7.0, 20, 14.0  # design section 8
+WPM_MAX, EFFECTIVE_WPM_MAX, LINE_WARN_WPM = 155, 140, 170  # ruling R-Y5: speech-only per chapter and overall; with the pauses between lines; one line
 TOTAL_MAX = 30 * 60.0  # the video is at most 30:00
 HOOK_WITHIN, HOOK_PREFIX = 15.0, "hook-"  # the problem is shown (picture named hook-...) within the first 15 seconds
 MAIN_LAST_CHAPTER, ENGINEERS_CHAPTER = 16, 17  # chapters 0 to 16 are the main story; 17 is for the curious engineers
-ESTIMATE_LEAD, ESTIMATE_GAP = 0.3, 0.5  # quiet before the first line and between lines, as yt.py plans them
+GAP, CHAPTER_GAP, LEAD = 0.5, 1.0, 0.3  # seconds of quiet between lines, between chapters, before the first line
+CLIP_MIN = 3.2  # a line with real footage keeps its picture on screen at least this long (seconds)
 SYLLABLES_PER_SECOND = 3.4  # am_michael at the slowest speed yt allows (0.82), measured over the speech only (no gaps): the best case
 FACT_KEYS = ("version", "tests", "coverage", "gate", "checks", "upgrades", "minsize", "licence", "releases_url")
 PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
@@ -458,6 +460,29 @@ def words_a_minute(words, speech_seconds):
     return words / speech_seconds * 60.0 if speech_seconds else 0.0
 
 
+def timeline(lines, seconds):
+    """Entries (dicts) for the lines: each starts when the one before has been said, plus a gap (a longer one between
+    chapters, and long enough after a line with real footage for it to be read). `seconds` maps a line id to how long it
+    takes to say (measured audio in yt.py, an estimate in check_script): one definition of the timeline for both."""
+    entries, t = [], LEAD
+    for i, line in enumerate(lines):
+        if i:
+            gap = CHAPTER_GAP if line.chapter != lines[i - 1].chapter else GAP
+            if lines[i - 1].cue.startswith("clip:"):
+                gap = max(gap, CLIP_MIN - (entries[-1]["said"] - entries[-1]["start"]))
+            t += gap
+        said = t + seconds[line.id]
+        entries.append({"id": line.id, "chapter": line.chapter, "text": line.text, "cue": line.cue,
+                        "start": round(t, 3), "said": round(said, 3)})
+        t = said
+    return entries
+
+
+def effective_wpm(entries, words):
+    """Words a minute over the whole narration including the pauses between lines (first line's start to last line's end)."""
+    return words_a_minute(words, entries[-1]["said"] - entries[0]["start"]) if entries else 0.0
+
+
 def reading_problems(lines, facts, grade_max=GRADE_MAX, exempt=frozenset()):
     """Design section 8: at most 20 words a sentence everywhere; outside the engineers' chapter an average of at most 14
     words and a reading grade of at most 7. `exempt` holds the chapter numbers of engineers' chapters."""
@@ -514,9 +539,9 @@ def _hook_problems_estimated(script, text):
     hook = next((i for i, l in enumerate(first.lines) if l.name.startswith(HOOK_PREFIX)), None)
     if hook is None:
         return ["hook: chapter 0 needs a line whose picture is named %s... showing a problem every shop worker knows" % HOOK_PREFIX]
-    bad, t = [], ESTIMATE_LEAD
+    bad, t = [], LEAD
     for i, line in enumerate(first.lines[:hook + 1]):
-        t += (ESTIMATE_GAP if i else 0) + estimate_speech_seconds(spoken(text[line.id], {}))
+        t += (GAP if i else 0) + estimate_speech_seconds(spoken(text[line.id], {}))
         if APP_NAME.search(text[line.id]):
             bad.append("hook: the app is named in %s before the problem is shown (the first %s line is %s)"
                        % (line.id, HOOK_PREFIX, first.lines[hook].id))
@@ -579,10 +604,11 @@ def check_script(script, facts):
     bad += spelling_problems(text.values())
     bad += reading_problems(lines, facts, GRADE_MAX, exempt)
 
-    all_words, all_seconds = 0, 0.0  # words a minute of speech only, per chapter and overall (estimate; yt.pace_problems measures it)
+    all_words, all_seconds, est = 0, 0.0, {}  # estimates of the two pace gates (yt.pace_problems and yt.effective_problems measure them)
     for c in script.chapters:
-        heard = [spoken(l.text, facts) for l in c.lines]
-        words, seconds = sum(len(tokens(h)) for h in heard), sum(estimate_speech_seconds(h) for h in heard)
+        heard = {l.id: spoken(l.text, facts) for l in c.lines}
+        est.update({i: estimate_speech_seconds(h) for i, h in heard.items()})
+        words, seconds = sum(len(tokens(h)) for h in heard.values()), sum(est[i] for i in heard)
         all_words, all_seconds = all_words + words, all_seconds + seconds
         wpm = words_a_minute(words, seconds)
         if wpm > WPM_MAX:
@@ -590,6 +616,10 @@ def check_script(script, facts):
                        "most %d)" % (c.n, wpm, words, seconds, WPM_MAX))
     if words_a_minute(all_words, all_seconds) > WPM_MAX:
         bad.append("the narration is about %.0f words a minute of speech by estimate (at most %d)" % (words_a_minute(all_words, all_seconds), WPM_MAX))
+    effective = effective_wpm(timeline(lines, est), all_words)
+    if effective > EFFECTIVE_WPM_MAX:
+        bad.append("the narration is about %.0f words a minute by estimate including the pauses between lines (at most %d)"
+                   % (effective, EFFECTIVE_WPM_MAX))
     planned = sum(c.target for c in script.chapters)
     if planned > TOTAL_MAX:
         bad.append("the chapters are planned at %d:%02d in all; the video is at most 30:00" % (planned // 60, planned % 60))

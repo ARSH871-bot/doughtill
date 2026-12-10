@@ -32,12 +32,11 @@ VOICE_CACHE = OUT_ROOT / "voice-cache"
 SCRIPT = HERE / "script.md"
 
 VOICE, SPEED = voice.VOICE, 0.9  # Kokoro am_michael at a natural pace; a line is slowed only as much as it needs (see adapted_speed)
-GAP, CHAPTER_GAP, LEAD = 0.5, 1.0, 0.3  # seconds of quiet between lines, between chapters, before the first line
-RUSH_WPS, SPEED_FLOOR = 2.5, 0.82  # 2.5 words a second is the 150-a-minute limit; a line above it is spoken again, slower, never below 0.82
+GAP, CHAPTER_GAP, LEAD, CLIP_MIN = textcheck.GAP, textcheck.CHAPTER_GAP, textcheck.LEAD, textcheck.CLIP_MIN  # one timeline model, in textcheck
+RUSH_WPS, SPEED_FLOOR = textcheck.WPM_MAX / 60.0, 0.82  # the 155-a-minute gate in words a second; a line above it is spoken again, slower, never below 0.82
 LEAD_PAD, EDGE_PAD, QUIET, FADE = 0.01, 0.06, 300, 0.01  # seconds of quiet kept before and after a line; a sample this quiet (of 32767) is silence
 MAX_SILENCE = 2.0  # design section 15: no silence longer than 2 s without movement on screen
-CLIP_MIN = 3.2  # a line with real footage keeps its picture on screen at least this long (seconds)
-WPM_MAX, TOTAL_MAX = textcheck.WPM_MAX, textcheck.TOTAL_MAX
+WPM_MAX, EFFECTIVE_WPM_MAX, LINE_WARN_WPM, TOTAL_MAX = textcheck.WPM_MAX, textcheck.EFFECTIVE_WPM_MAX, textcheck.LINE_WARN_WPM, textcheck.TOTAL_MAX
 
 VOICE_SAMPLE = (  # the hard written forms: names, money, codes, tax, PIN, the smallest window
     ("s1", "Hi, I'm Arsh. This is Pizza Express, a free till app for small pizza shops."),
@@ -83,7 +82,7 @@ def speech_seconds(path):
 def adapted_speed(words, seconds, base, cap=None):
     """The speed a line is spoken at: `base` unless the voice rushes it (more than RUSH_WPS words a second of speech), then just
     slow enough to meet the cap, rounded down so it is never left just over, and never below SPEED_FLOOR (a line that still
-    exceeds the cap at the floor is a script problem, see line_pace_problems, not a reason to slow the voice further)."""
+    exceeds the cap at the floor is only a warning, see line_pace_warnings, not a reason to slow the voice further)."""
     cap = cap or RUSH_WPS
     rate = words / seconds if seconds else 0.0
     if rate <= cap:
@@ -119,21 +118,7 @@ def speak_paced(lines, out, voice_name=VOICE, speed=SPEED, runner=None):
 
 # ---------------------------------------------------------------- the timeline
 
-def timeline(lines, seconds):
-    """Entries (dicts) for the lines: each starts when the one before has been said, plus a gap (a longer one between
-    chapters, and long enough after a line with real footage for it to be read)."""
-    entries, t = [], LEAD
-    for i, line in enumerate(lines):
-        if i:
-            gap = CHAPTER_GAP if line.chapter != lines[i - 1].chapter else GAP
-            if lines[i - 1].cue.startswith("clip:"):
-                gap = max(gap, CLIP_MIN - (entries[-1]["said"] - entries[-1]["start"]))
-            t += gap
-        said = t + seconds[line.id]
-        entries.append({"id": line.id, "chapter": line.chapter, "text": line.text, "cue": line.cue,
-                        "start": round(t, 3), "said": round(said, 3)})
-        t = said
-    return entries
+timeline = textcheck.timeline  # the same timeline the script check estimates with
 
 
 def silence_problems(entries):
@@ -168,20 +153,30 @@ def speech_pace(lines, said, seconds):
     return {k: (w, s, textcheck.words_a_minute(w, s)) for k, (w, s) in table.items()}
 
 
-def line_pace_problems(lines, said, seconds, speeds):
-    """A line still above 150 words a minute of speech after the voice was slowed as far as it may go (SPEED_FLOOR) is a
-    script problem: the words must change (fewer, longer words, or a natural pause), the voice is not slowed any further."""
+def line_pace_warnings(lines, said, seconds, speeds):
+    """WARNINGS (listed in the script report, never failing the build): a single line above 170 words a minute of speech after
+    the voice was slowed as far as it may go (SPEED_FLOOR). Lines up to 170 are fine; the gates are per chapter and overall."""
     bad = []
     for line in lines:
         wpm = textcheck.words_a_minute(len(textcheck.tokens(said[line.id])), seconds[line.id])
-        if wpm > WPM_MAX:
-            bad.append("line %s speaks at %.0f words a minute at speed %.2f, the slowest allowed (at most %d): rewrite it with "
-                       "fewer or longer words, or split it" % (line.id, wpm, speeds[line.id], WPM_MAX))
+        if wpm > LINE_WARN_WPM:
+            bad.append("line %s speaks at %.0f words a minute at speed %.2f (above %d): consider fewer or longer words, a comma, or "
+                       "splitting it" % (line.id, wpm, speeds[line.id], LINE_WARN_WPM))
     return bad
 
 
+def effective_problems(entries, said):
+    """Ruling R-Y5: the whole narration at most 140 words a minute including the pauses between lines (and the footage holds)."""
+    words = sum(len(textcheck.tokens(said[e["id"]])) for e in entries)
+    wpm = textcheck.effective_wpm(entries, words)
+    if wpm > EFFECTIVE_WPM_MAX:
+        return ["the whole narration runs at %.0f words a minute including the pauses between lines (%d words in %.1f s); at most %d"
+                % (wpm, words, entries[-1]["said"] - entries[0]["start"], EFFECTIVE_WPM_MAX)]
+    return []
+
+
 def pace_problems(lines, said, seconds):
-    """Design section 8: speech at most 150 words a minute, per chapter and overall (measured over the speech only)."""
+    """Ruling R-Y5: speech at most 155 words a minute, per chapter and overall (measured over the speech only)."""
     bad = []
     for key, (words, speech, wpm) in speech_pace(lines, said, seconds).items():
         if wpm > WPM_MAX:
@@ -256,7 +251,7 @@ def command_voice(args):
         speech = speech_seconds(wav)
         wpm = textcheck.words_a_minute(len(textcheck.tokens(said)), speech)
         print("%s  %.2f s  %s speed %.2f  %.0f words a minute of speech%s\n    written: %s\n    spoken : %s"
-              % (wav, wav_seconds(wav), VOICE, speeds[i], wpm, "  (over %d at the slowest allowed speed: needs rewording)" % WPM_MAX if wpm > WPM_MAX else "",
+              % (wav, wav_seconds(wav), VOICE, speeds[i], wpm, "  WARNING above %d" % LINE_WARN_WPM if wpm > LINE_WARN_WPM else "",
                  written, said))
     log = (VOICE_CACHE / "voice.log")
     if log.is_file():
@@ -292,9 +287,12 @@ def command_script(args):
     entries = timeline(lines, seconds)
     total = assemble(entries, paths, folder / "script-read.wav")
     pace = speech_pace(lines, said, seconds)
+    effective = textcheck.effective_wpm(entries, pace["all"][0])
     report = ["Script read: %s, voice %s at speed %s" % (mmss(total), VOICE, SPEED), "",
               "%d words, %.1f s of speech, %.0f words a minute of speech (gaps not counted; at most %d), planned %s"
-              % (pace["all"][0], pace["all"][1], pace["all"][2], WPM_MAX, mmss(sum(c.target for c in script.chapters))), ""]
+              % (pace["all"][0], pace["all"][1], pace["all"][2], WPM_MAX, mmss(sum(c.target for c in script.chapters))),
+              "effective rate including the pauses between lines: %.0f words a minute in %.1f s (at most %d)"
+              % (effective, entries[-1]["said"] - entries[0]["start"], EFFECTIVE_WPM_MAX), ""]
     for c in script.chapters:
         mine = [e for e in entries if e["chapter"] == c.n]
         report.append("chapter %2d %-30s %5.1f s (planned %3.0f s)  %3d words in %5.1f s of speech = %3.0f a minute  %2d lines"
@@ -303,10 +301,12 @@ def command_script(args):
     for l in lines:
         n, s = len(textcheck.tokens(said[l.id])), seconds[l.id]
         report.append("%-8s %5d  %8.2f  %14.0f  %10.2f%s" % (l.id, n, s, textcheck.words_a_minute(n, s), speeds[l.id],
-                                                          "  over %d" % WPM_MAX if textcheck.words_a_minute(n, s) > WPM_MAX else ""))
-    problems = (length_problems(total) + line_pace_problems(lines, said, seconds, speeds) + pace_problems(lines, said, seconds)
+                                                          "  WARNING above %d" % LINE_WARN_WPM if textcheck.words_a_minute(n, s) > LINE_WARN_WPM else ""))
+    problems = (length_problems(total) + pace_problems(lines, said, seconds) + effective_problems(entries, said)
                 + silence_problems(entries) + hook_problems(entries))
+    warnings = line_pace_warnings(lines, said, seconds, speeds)
     (folder / "script-plain.md").write_text(reading_copy(script, entries, values), encoding="ascii")
+    report += [""] + ["WARNING " + w for w in warnings] + ["%d warnings (listed, never failing)" % len(warnings)]
     report += [""] + ["PROBLEM " + p for p in problems] + ["%d problems" % len(problems)]
     (folder / "script-report.txt").write_text("\n".join(report) + "\n", encoding="ascii")
     print("\n".join(report))

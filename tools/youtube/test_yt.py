@@ -638,13 +638,23 @@ class Checks(unittest.TestCase):
     def test_a_line_must_end_with_a_stop(self):
         self.caught("Thanks for watching. I'm Arsh.", "Thanks for watching. I'm Arsh", "full stop")
 
-    def test_more_than_150_words_a_minute_is_caught(self):
+    def test_more_than_155_words_a_minute_is_caught(self):
         # one-syllable words are spoken at about 200 words a minute of speech; the planned 600 s does not matter, gaps are not counted
         fast = "Run, go, jump, sit, stand, come, look, walk, wait, hop. " * 3 + "I'm Arsh."
         text = broken("## 3 | Thanks | 10 s\nc3-1 | Thanks for watching. I'm Arsh. |", "## 3 | Thanks | 600 s\nc3-1 | %s |" % fast)
         found = problems(text)
         self.assertTrue(has(found, "chapter 3: about 18"), found)  # 46 words, 15 s of estimated speech
+        self.assertTrue(has(found, "at most 155"), found)
         self.assertTrue(has(found, "of speech"), found)
+
+    def test_an_estimated_effective_rate_over_140_with_the_pauses_is_caught(self):
+        # long two-sentence lines at an estimated 153 words a minute of speech (inside the 155 gate) run at about 148 with the pauses
+        one = "Then the staff members greet each customer, take the order, and send it to the kitchen right away."
+        body = "".join("c0-%d | %s %s | picture:%s\n" % (i, one, one, "hook-busy-counter" if i == 1 else "title-card") for i in range(1, 5))
+        text = "## 0 | Hook | 60 s\n" + body.replace("right away. Then", "right away. Then") + "c0-5 | I'm Arsh. | picture:title-card\n"
+        found = problems(text)
+        self.assertTrue(has(found, "including the pauses between lines"), found)
+        self.assertFalse(has(found, "words a minute of speech by estimate"), found)
 
     def test_the_estimate_uses_the_speech_only_definition(self):
         words = 12
@@ -935,25 +945,29 @@ class Timeline(unittest.TestCase):
 
 
 class Pace(unittest.TestCase):
+    """Ruling R-Y5: SPEED 0.9 adaptive with a floor of 0.82; speech-only words a minute per chapter and overall at most 155 (fails);
+    the effective rate including the pauses between lines at most 140 (fails); one line above 170 only warns."""
+
     def test_the_pace_constants_are_the_natural_ones(self):
-        self.assertEqual((yt.SPEED, yt.SPEED_FLOOR, yt.RUSH_WPS), (0.9, 0.82, 2.5))  # R-Y4: not 0.75, floor 0.82
-        self.assertEqual(yt.RUSH_WPS * 60, yt.WPM_MAX)  # the per-line cap is exactly the 150 words a minute limit
+        self.assertEqual((yt.SPEED, yt.SPEED_FLOOR), (0.9, 0.82))  # R-Y4: natural voice, not 0.75
+        self.assertEqual((yt.WPM_MAX, yt.EFFECTIVE_WPM_MAX, yt.LINE_WARN_WPM), (155, 140, 170))
+        self.assertAlmostEqual(yt.RUSH_WPS * 60, yt.WPM_MAX)  # the per-line slowing follows the 155 gate
 
     def test_a_rushed_line_is_slowed_only_as_much_as_it_needs(self):
         import math
-        self.assertEqual(yt.adapted_speed(words=10, seconds=3.9, base=0.9), math.floor(0.9 * yt.RUSH_WPS / (10 / 3.9) * 100) / 100)
-        self.assertLess(yt.adapted_speed(words=10, seconds=3.9, base=0.9), 0.9)
-        self.assertGreater(yt.adapted_speed(words=10, seconds=3.9, base=0.9), yt.SPEED_FLOOR)
+        self.assertEqual(yt.adapted_speed(words=10, seconds=3.7, base=0.9), math.floor(0.9 * yt.RUSH_WPS / (10 / 3.7) * 100) / 100)
+        self.assertLess(yt.adapted_speed(words=10, seconds=3.7, base=0.9), 0.9)
+        self.assertGreater(yt.adapted_speed(words=10, seconds=3.7, base=0.9), yt.SPEED_FLOOR)
 
     def test_a_line_at_an_ordinary_pace_is_left_alone(self):
         self.assertEqual(yt.adapted_speed(words=10, seconds=4.5, base=0.9), 0.9)  # 133 words a minute
-        self.assertEqual(yt.adapted_speed(words=10, seconds=4.0, base=0.9), 0.9)  # exactly 150: not rushed
+        self.assertEqual(yt.adapted_speed(words=155, seconds=60.0, base=0.9), 0.9)  # exactly 155: not rushed
 
     def test_the_slowing_stops_at_the_floor(self):
         self.assertEqual(yt.adapted_speed(words=10, seconds=0.5, base=0.9), yt.SPEED_FLOOR)
         self.assertEqual(yt.adapted_speed(words=10, seconds=1.0, base=yt.SPEED_FLOOR), yt.SPEED_FLOOR)
 
-    def test_lines_are_spoken_at_the_least_slowing_that_meets_150_and_never_below_the_floor(self):
+    def test_lines_are_spoken_at_the_least_slowing_that_meets_155_and_never_below_the_floor(self):
         with tempfile.TemporaryDirectory() as d:
             calls = []
             lines = [("fast", "one two three four five six seven eight"), ("calm", "one two three"), ("toofast", "a b c d e f g h")]
@@ -961,54 +975,93 @@ class Pace(unittest.TestCase):
             paths, speeds = yt.pace_lines(lines, Path(d), speed=0.9, runner=fake_runner(calls, seconds_for=lambda text: length[text]))
             self.assertEqual(speeds["calm"], 0.9)  # 61 words a minute: left alone
             self.assertTrue(yt.SPEED_FLOOR < speeds["fast"] < 0.9, speeds)  # 156 words a minute at 0.9: slowed a little, not to the floor
-            self.assertEqual(speeds["toofast"], yt.SPEED_FLOOR)  # 190 at the floor: slowed as far as allowed, no further
+            self.assertEqual(speeds["toofast"], yt.SPEED_FLOOR)  # 191 at the floor: slowed as far as allowed, no further
             self.assertEqual(yt.speak_paced(lines, Path(d), speed=0.9, runner=fake_runner([], seconds_for=lambda t: length[t])), paths)
             wpm = {i: textcheck.words_a_minute(len(text.split()), yt.speech_seconds(paths[i])) for i, text in lines}
-            self.assertLessEqual(wpm["fast"], 150.0)
-            self.assertGreater(wpm["fast"], 140.0)  # just under the limit, not slowed more than needed
-            self.assertGreater(wpm["toofast"], 150.0)
+            self.assertLessEqual(wpm["fast"], 155.0)
+            self.assertGreater(wpm["fast"], 145.0)  # just under the limit, not slowed more than needed
+            self.assertGreater(wpm["toofast"], 155.0)
             self.assertTrue(all(j["speed"] >= yt.SPEED_FLOOR for batch in calls for j in batch), "a line was spoken below the floor")
 
-    def test_a_line_that_needs_a_speed_below_the_floor_is_a_script_problem(self):
-        lines = [L("c0-1", 0), L("c0-2", 0)]
-        said = {"c0-1": "a b c d e f g h", "c0-2": "one two three"}
-        seconds = {"c0-1": 2.51, "c0-2": 2.9}  # 191 words a minute at the floor speed; 62 words a minute
-        found = yt.line_pace_problems(lines, said, seconds, {"c0-1": yt.SPEED_FLOOR, "c0-2": 0.9})
+    def test_a_chapter_at_160_fails_and_one_at_155_or_150_passes(self):
+        def chapter(words_per_line, seconds_each, n=5):
+            lines = [L("c0-%d" % i, 0) for i in range(1, n + 1)]
+            said = {l.id: " ".join(["w"] * words_per_line) for l in lines}
+            return lines, said, {l.id: seconds_each for l in lines}
+        lines, said, seconds = chapter(8, 3.0)  # 160 words a minute of speech
+        found = yt.pace_problems(lines, said, seconds)
+        self.assertTrue(has(found, "chapter 0"), found)
+        self.assertTrue(has(found, "at most 155"), found)
+        self.assertTrue(has(found, "whole narration"), found)
+        for words, secs in ((155, 60.0), (5, 2.0), (15, 6.0)):  # 155, 150 and 150 words a minute
+            self.assertEqual(yt.pace_problems(*chapter(words, secs, n=1)), [], (words, secs))
+
+    def test_a_single_175_line_in_a_150_chapter_only_warns(self):
+        lines = [L("c0-%d" % i, 0) for i in range(1, 6)]
+        said = {l.id: "one two three four five six seven" for l in lines}
+        seconds = {"c0-1": 2.4, "c0-2": 2.9, "c0-3": 2.9, "c0-4": 2.9, "c0-5": 2.9}  # 175 on the first line; the chapter is 150
+        speeds = {l.id: yt.SPEED_FLOOR if l.id == "c0-1" else 0.9 for l in lines}
+        self.assertAlmostEqual(yt.speech_pace(lines, said, seconds)[0][2], 150.0, places=1)
+        self.assertEqual(yt.pace_problems(lines, said, seconds), [])  # no build-failing problem
+        warned = yt.line_pace_warnings(lines, said, seconds, speeds)
+        self.assertEqual(len(warned), 1, warned)
+        self.assertIn("c0-1", warned[0])
+        self.assertIn("175", warned[0])
+        self.assertIn("0.82", warned[0])
+        # between 155 and 170 is fine, exactly 170 too; only above 170 is listed
+        self.assertEqual(yt.line_pace_warnings([L("a", 0)], {"a": "w " * 7}, {"a": 2.5}, {"a": 0.82}), [])  # 168
+        self.assertEqual(yt.line_pace_warnings([L("a", 0)], {"a": " ".join(["w"] * 17)}, {"a": 6.0}, {"a": 0.82}), [])  # exactly 170
+
+    def test_an_overall_effective_rate_of_145_with_the_pauses_fails(self):
+        lines = [L("c0-%d" % i, 0) for i in range(1, 5)]
+        said = {l.id: " ".join(["w"] * 27) for l in lines}  # long lines: the 0.5 s pauses cost little
+        seconds = {l.id: 10.8 for l in lines}  # 150 words a minute of speech: passes the speech gate
+        self.assertEqual(yt.pace_problems(lines, said, seconds), [])
+        entries = yt.timeline(lines, seconds)
+        self.assertAlmostEqual(textcheck.effective_wpm(entries, 108), 145.0, delta=0.5)
+        found = yt.effective_problems(entries, said)
         self.assertEqual(len(found), 1, found)
-        self.assertIn("c0-1", found[0])
-        self.assertIn("rewrite", found[0])
-        self.assertIn("0.82", found[0])
-        self.assertEqual(yt.line_pace_problems(lines[1:], said, seconds, {"c0-2": 0.9}), [])
-        self.assertEqual(yt.line_pace_problems([L("c0-3", 0)], {"c0-3": "one two three four five six seven eight nine ten"},
-                                               {"c0-3": 4.0}, {"c0-3": 0.9}), [])  # exactly 150: passes
+        self.assertIn("pauses between lines", found[0])
+        self.assertIn("at most 140", found[0])
+        slower = {l.id: 11.6 for l in lines}  # 140 of speech, about 135 with the pauses
+        self.assertEqual(yt.effective_problems(yt.timeline(lines, slower), said), [])
+
+    def test_the_pauses_and_the_footage_holds_count_in_the_effective_rate_only(self):
+        lines = [L("c0-%d" % i, 0, cue="clip:checkout") for i in range(1, 4)]  # a clip is held on screen for 3.2 s at least
+        said = {l.id: "one two three four five six seven" for l in lines}
+        seconds = {l.id: 2.4 for l in lines}  # 175 words a minute of speech
+        entries = yt.timeline(lines, seconds)
+        self.assertGreater(entries[2]["start"] - entries[0]["start"], 2 * 2.4)
+        self.assertLess(textcheck.effective_wpm(entries, 21), 175 - 30)  # the holds lower the effective rate
+        self.assertTrue(has(yt.pace_problems(lines, said, seconds), "chapter 0"))  # the speech figure is unaffected by them
 
     def test_words_a_minute_is_measured_over_the_speech_only(self):
         lines = [L("c0-%d" % i, 0) for i in range(1, 6)]
         said = {l.id: "one two three four five six seven" for l in lines}  # 7 words a line
         seconds = {l.id: 2.4 for l in lines}  # 175 words a minute while the voice is speaking
         entries = yt.timeline(lines, seconds)
-        whole = 35 / (entries[-1]["said"] / 60.0)  # the old figure: words over the timeline, gaps included
-        self.assertLess(whole, yt.WPM_MAX)  # so a timeline figure would have let this chapter through
+        whole = 35 / (entries[-1]["said"] / 60.0)  # words over the timeline, gaps included
+        self.assertLess(whole, yt.WPM_MAX)  # a timeline figure alone would have let this chapter through the speech gate
         self.assertAlmostEqual(yt.speech_pace(lines, said, seconds)[0][2], 175.0, places=1)
         found = yt.pace_problems(lines, said, seconds)
         self.assertTrue(has(found, "chapter 0"), found)
         self.assertTrue(has(found, "whole narration"), found)
 
-    def test_a_slow_chapter_does_not_hide_a_fast_one_and_the_footage_holds_do_not_count(self):
-        fast = [L("c0-%d" % i, 0, cue="clip:checkout") for i in range(1, 4)]  # clips are held on screen for 3.2 s at least
+    def test_a_slow_chapter_does_not_hide_a_fast_one(self):
+        fast = [L("c0-%d" % i, 0) for i in range(1, 4)]
         slow = [L("c1-%d" % i, 1) for i in range(1, 5)]
         lines = fast + slow
         said = {l.id: "one two three four five six seven" for l in lines}
         seconds = dict({l.id: 2.4 for l in fast}, **{l.id: 3.5 for l in slow})  # 175 and 120 words a minute
         found = yt.pace_problems(lines, said, seconds)
-        self.assertEqual(len(found), 1, found)
+        self.assertEqual(len(found), 1, found)  # overall is 139: only chapter 0 fails
         self.assertTrue(found[0].startswith("chapter 0"), found)
-        self.assertGreater(yt.timeline(lines, seconds)[2]["start"] - yt.timeline(lines, seconds)[0]["start"], 2 * 2.4)
 
     def test_a_voice_at_a_calm_pace_passes(self):
         lines = [L("c0-%d" % i, 0) for i in range(1, 4)]
         said = {l.id: "one two three four five six seven" for l in lines}
         self.assertEqual(yt.pace_problems(lines, said, {l.id: 3.0 for l in lines}), [])  # 140 words a minute
+        self.assertEqual(yt.effective_problems(yt.timeline(lines, {l.id: 3.0 for l in lines}), said), [])
 
 
 class Hook(unittest.TestCase):
