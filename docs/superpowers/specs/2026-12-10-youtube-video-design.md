@@ -189,3 +189,34 @@ Owner checks after the build: watch it; confirm Michael's voice; decide whether 
 - **Windows warning:** the released app is not downloaded or launched for this video (launching it would create the real
   data folder). The card says "Windows may show a blue 'Windows protected your PC' message; choose More info, then Run
   anyway - only for a file from the official releases page."
+
+## 15. Perfection, extended (owner, 2026-12-10: "make sure about the perfection in the whole video, for example alignments of
+the text and all the possible things")
+
+Every rule below is measured by the build where a machine can measure it, has a test that proves it catches a deliberate
+break, and refuses the build when it fails; the rest is checked by eye by the frames reviewer and by Claude before the owner
+sees anything. Section 9 still applies in full.
+
+- **Text alignment, every frame:** text boxes measured in the rendered page on every frame (not just the last one): shared
+  left edges equal, centred text centred within 1 px, baselines of side-by-side labels equal, equal gaps in lists and grids,
+  nothing outside the safe area, no orphan words, no text touching a box edge (16 px minimum).
+- **Footage polish:** a crop never cuts through a word, a button or a field; zoom levels come from a small fixed set so the
+  app does not change size randomly; highlight boxes line up with the real control's edges within 2 px (measured on the
+  frame); the cursor is never hidden behind a highlight; pans and zooms are eased, never jerky.
+- **Consistency:** one word for one thing everywhere (for example "cart", "order", "receipt", "sales tax (GST)"), one colour
+  per character and per meaning, one style each for headings, labels, tags and highlights, the same element in the same
+  place across scenes, the same transition style throughout.
+- **Voice polish:** a pronunciation list checked by listening tests on the rendered WAVs (Arsh, GST, PIN, PIZZA10, Kokoro's
+  reading of prices like "$46.21" and of "1000 by 640"); numbers and prices written so they are spoken naturally; no clipped
+  starts or ends; even pauses between lines; one consistent pace.
+- **Captions polish:** captions match the spoken words exactly (spelling, numbers, punctuation), split at natural phrase
+  breaks, never cover anything important (they are a separate file), timed within 100 ms of the speech.
+- **Sound polish:** one loudness for the whole video (about -14 LUFS), no clicks or pops at joins, music fades in and out,
+  music always at least 18 dB under the voice, no silence longer than 2 s without movement on screen.
+- **Picture polish:** no flicker, no frame where an element pops in without easing, no half-drawn frame, colours identical
+  from scene to scene, the thumbnail readable at 168x94.
+- **Words:** spell-checked against a kept word list; no typos in on-screen text, captions, title or description; one spelling
+  style throughout.
+- **Final gates:** the viewer panel (section 8) and a separate frames-only reviewer; a final whole-video review by a fresh
+  reviewer on the most capable model; then Claude views every chapter's frames (contact sheets per chapter, at full size)
+  before telling the owner it is ready. Any failure goes back into the build, not to the owner.
