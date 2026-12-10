@@ -112,7 +112,7 @@ review, payment, receipt, history and reports; the status-bar live total is a se
   repository, service, WinForms, .NET, UI Automation, API, GST (explain once as "New Zealand's 15% sales tax"). Chapter 17
   may use technical words.
 - **Readable:** narration at or below school grade 7 (Flesch-Kincaid, computed); sentences at most 20 words, average at most
-  14; speech at most 150 words a minute.
+  14; speech at most 155 words a minute per chapter and overall (speech only, voice never slower than 0.82), at most 140 including pauses; a single line above 170 is a warning (ruling R-Y5, 2026-12-11).
 - **One idea per scene,** said, shown, repeated in a few words.
 - **Movement:** ffmpeg `freezedetect` (default noise, d=4) reports no still stretch of 4 s or more on the finished video.
 - **Hook:** the first 15 seconds show a problem every shop worker recognises before the app is named.
