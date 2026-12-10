@@ -12,6 +12,7 @@ voice is spoken by voice.py in the voice environment (a separate Python) with th
 Ported from the owner-approved Aether engine: trimmed, speech_seconds, adapted_speed, speak_paced, timeline, silence_problems,
 hook_problems, assemble; the facts, text checks and voice cache are in facts.py, textcheck.py and voice.py.
 """
+import math
 import sys
 import wave
 from array import array
@@ -30,9 +31,9 @@ OUT_ROOT = REPO / "artifacts" / "youtube"
 VOICE_CACHE = OUT_ROOT / "voice-cache"
 SCRIPT = HERE / "script.md"
 
-VOICE, SPEED = voice.VOICE, 0.75  # Kokoro am_michael; 0.75 speaks the sample narration at about 134 words a minute of speech (0.9 gave 172)
+VOICE, SPEED = voice.VOICE, 0.9  # Kokoro am_michael at a natural pace; a line is slowed only as much as it needs (see adapted_speed)
 GAP, CHAPTER_GAP, LEAD = 0.5, 1.0, 0.3  # seconds of quiet between lines, between chapters, before the first line
-RUSH_WPS, SPEED_FLOOR = 2.4, 0.6  # a line faster than this many words a second (144 a minute) is spoken again, slower, but never below this speed
+RUSH_WPS, SPEED_FLOOR = 2.5, 0.82  # 2.5 words a second is the 150-a-minute limit; a line above it is spoken again, slower, never below 0.82
 LEAD_PAD, EDGE_PAD, QUIET, FADE = 0.01, 0.06, 300, 0.01  # seconds of quiet kept before and after a line; a sample this quiet (of 32767) is silence
 MAX_SILENCE = 2.0  # design section 15: no silence longer than 2 s without movement on screen
 CLIP_MIN = 3.2  # a line with real footage keeps its picture on screen at least this long (seconds)
@@ -80,27 +81,40 @@ def speech_seconds(path):
 
 
 def adapted_speed(words, seconds, base, cap=None):
-    """A line the voice rushes (more than RUSH_WPS words a second) is spoken again, slower, so the pace stays even."""
+    """The speed a line is spoken at: `base` unless the voice rushes it (more than RUSH_WPS words a second of speech), then just
+    slow enough to meet the cap, rounded down so it is never left just over, and never below SPEED_FLOOR (a line that still
+    exceeds the cap at the floor is a script problem, see line_pace_problems, not a reason to slow the voice further)."""
     cap = cap or RUSH_WPS
     rate = words / seconds if seconds else 0.0
     if rate <= cap:
         return base
-    return max(round(base * cap / rate, 2), SPEED_FLOOR)
+    return max(math.floor(base * cap / rate * 100) / 100, SPEED_FLOOR)
 
 
-def speak_paced(lines, out, voice_name=VOICE, speed=SPEED, runner=None):
-    """{id: wav path} for every (id, spoken text): spoken at the base speed; a rushed line is spoken again, slower."""
+def pace_lines(lines, out, voice_name=VOICE, speed=SPEED, runner=None):
+    """({id: wav path}, {id: speed used}) for every (id, spoken text): spoken at the base speed; a rushed line is spoken again,
+    slower, as little as it needs (up to three passes, each measured), never below SPEED_FLOOR."""
     lines = list(lines)
     text_of = dict(lines)
     paths = voice.speak(lines, out, voice_name, speed, runner)
-    slower = {}
-    for ident, text in lines:
-        new = adapted_speed(len(textcheck.tokens(text)), speech_seconds(paths[ident]), speed)
-        if new != speed:
-            slower.setdefault(new, []).append(ident)
-    for new, idents in sorted(slower.items()):
-        paths.update(voice.speak([(i, text_of[i]) for i in idents], out, voice_name, new, runner))
-    return paths
+    speeds = {ident: speed for ident, _ in lines}
+    for _ in range(3):
+        slower = {}
+        for ident, text in lines:
+            new = adapted_speed(len(textcheck.tokens(text)), speech_seconds(paths[ident]), speeds[ident])
+            if new < speeds[ident]:
+                slower.setdefault(new, []).append(ident)
+        if not slower:
+            break
+        for new, idents in sorted(slower.items()):
+            paths.update(voice.speak([(i, text_of[i]) for i in idents], out, voice_name, new, runner))
+            speeds.update({i: new for i in idents})
+    return paths, speeds
+
+
+def speak_paced(lines, out, voice_name=VOICE, speed=SPEED, runner=None):
+    """{id: wav path}: see pace_lines."""
+    return pace_lines(lines, out, voice_name, speed, runner)[0]
 
 
 # ---------------------------------------------------------------- the timeline
@@ -152,6 +166,18 @@ def speech_pace(lines, said, seconds):
         table[line.chapter] = (words + len(textcheck.tokens(said[line.id])), spoken_s + seconds[line.id])
     table["all"] = (sum(w for w, _ in table.values()), sum(s for _, s in table.values()))
     return {k: (w, s, textcheck.words_a_minute(w, s)) for k, (w, s) in table.items()}
+
+
+def line_pace_problems(lines, said, seconds, speeds):
+    """A line still above 150 words a minute of speech after the voice was slowed as far as it may go (SPEED_FLOOR) is a
+    script problem: the words must change (fewer, longer words, or a natural pause), the voice is not slowed any further."""
+    bad = []
+    for line in lines:
+        wpm = textcheck.words_a_minute(len(textcheck.tokens(said[line.id])), seconds[line.id])
+        if wpm > WPM_MAX:
+            bad.append("line %s speaks at %.0f words a minute at speed %.2f, the slowest allowed (at most %d): rewrite it with "
+                       "fewer or longer words, or split it" % (line.id, wpm, speeds[line.id], WPM_MAX))
+    return bad
 
 
 def pace_problems(lines, said, seconds):
@@ -220,14 +246,18 @@ def command_voice(args):
     folder = OUT_ROOT / "voice-sample"
     folder.mkdir(parents=True, exist_ok=True)
     try:
-        paths = speak_paced(lines, VOICE_CACHE)
+        paths, speeds = pace_lines(lines, VOICE_CACHE)
     except Refused as e:
         print("PROBLEM", e)
         return 1
     for (i, written), (_, said) in zip(VOICE_SAMPLE, lines):
         wav = folder / ("%s.wav" % i)
         wav.write_bytes(paths[i].read_bytes())
-        print("%s  %.2f s  %s\n    written: %s\n    spoken : %s" % (wav, wav_seconds(wav), VOICE, written, said))
+        speech = speech_seconds(wav)
+        wpm = textcheck.words_a_minute(len(textcheck.tokens(said)), speech)
+        print("%s  %.2f s  %s speed %.2f  %.0f words a minute of speech%s\n    written: %s\n    spoken : %s"
+              % (wav, wav_seconds(wav), VOICE, speeds[i], wpm, "  (over %d at the slowest allowed speed: needs rewording)" % WPM_MAX if wpm > WPM_MAX else "",
+                 written, said))
     log = (VOICE_CACHE / "voice.log")
     if log.is_file():
         print("voice log (%s), last lines:" % log)
@@ -257,7 +287,7 @@ def command_script(args):
     folder.mkdir(parents=True, exist_ok=True)
     lines = script.lines
     said = {l.id: textcheck.spoken(l.text, values) for l in lines}
-    paths = speak_paced(sorted(said.items()), VOICE_CACHE)
+    paths, speeds = pace_lines(sorted(said.items()), VOICE_CACHE)
     seconds = {i: speech_seconds(p) for i, p in paths.items()}
     entries = timeline(lines, seconds)
     total = assemble(entries, paths, folder / "script-read.wav")
@@ -269,7 +299,13 @@ def command_script(args):
         mine = [e for e in entries if e["chapter"] == c.n]
         report.append("chapter %2d %-30s %5.1f s (planned %3.0f s)  %3d words in %5.1f s of speech = %3.0f a minute  %2d lines"
                       % (c.n, c.title, mine[-1]["said"] - mine[0]["start"], c.target, pace[c.n][0], pace[c.n][1], pace[c.n][2], len(mine)))
-    problems = length_problems(total) + pace_problems(lines, said, seconds) + silence_problems(entries) + hook_problems(entries)
+    report += ["", "line      words  speech s  words a minute  speed used"]
+    for l in lines:
+        n, s = len(textcheck.tokens(said[l.id])), seconds[l.id]
+        report.append("%-8s %5d  %8.2f  %14.0f  %10.2f%s" % (l.id, n, s, textcheck.words_a_minute(n, s), speeds[l.id],
+                                                          "  over %d" % WPM_MAX if textcheck.words_a_minute(n, s) > WPM_MAX else ""))
+    problems = (length_problems(total) + line_pace_problems(lines, said, seconds, speeds) + pace_problems(lines, said, seconds)
+                + silence_problems(entries) + hook_problems(entries))
     (folder / "script-plain.md").write_text(reading_copy(script, entries, values), encoding="ascii")
     report += [""] + ["PROBLEM " + p for p in problems] + ["%d problems" % len(problems)]
     (folder / "script-report.txt").write_text("\n".join(report) + "\n", encoding="ascii")

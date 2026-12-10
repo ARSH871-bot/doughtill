@@ -33,26 +33,27 @@ SAMPLE = """# Sample script (tests only)
 
 ## 0 | Hook | 20 s
 c0-1 | It is Friday evening and the shop is full. | picture:hook-busy-counter
-c0-2 | Paper slips pile up, and one total is wrong. | picture:hook-slips
+c0-2 | Paper slips pile up beside the cash register, and one total is wrong. | picture:hook-slips
 c0-3 | What if the till did the careful parts for you? | picture:hook-question
-c0-4 | Hi, I'm Arsh. This is Pizza Express, a free till app for small pizza shops. | picture:title-card
+c0-4 | Hi, I'm Arsh. This is Pizza Express, a free till application for small family pizza shops. | picture:title-card
 
 ## 1 | What it is | 25 s
-c1-1 | It runs on one Windows PC, and it needs no internet. | clip:main-screen
+c1-1 | It runs on one Windows computer in your shop, and it needs no internet. | clip:main-screen
 c1-2 | It is free, under the {licence} licence. | picture:licence-card
 c1-3 | It is not connected to the PizzaExpress restaurants. | picture:independent
 
 ## 2 | Taking payment | 30 s
-c2-1 | The tax in New Zealand is a 15% sales tax, and the shop calls it GST. | clip:checkout
+c2-1 | The government in New Zealand adds a 15% sales tax, and the shop calls it GST. | clip:checkout
 <!-- explains: GST -->
 c2-2 | With PIZZA10 the total is $46.21. The customer pays $50 and gets $3.79 back. | clip:review-totals
 c2-3 | Every one of the {tests} checks passed before this release. | picture:checklist
 
 ## 3 | Thanks | 10 s
 c3-1 | Thanks for watching. I'm Arsh. | picture:sign-off
+c3-2 | Please tell me what your shop needs, and I will read every comment carefully. | picture:comment
 
 ## 4 | For the curious engineers | 40 s | engineers
-c4-1 | The orders live in SQLite, and the checks run on every pull request. | picture:tech-title
+c4-1 | The orders live in SQLite, and the automatic checks run on every single pull request. | picture:tech-title
 """
 
 
@@ -536,8 +537,8 @@ class Parsing(unittest.TestCase):
         self.assertEqual(script.stray, ())
 
     def test_notes_are_kept(self):
-        text = broken("c0-2 | Paper slips pile up, and one total is wrong. | picture:hook-slips\n",
-                      "c0-2 | Paper slips pile up, and one total is wrong. | picture:hook-slips\n"
+        text = broken("c0-2 | Paper slips pile up beside the cash register, and one total is wrong. | picture:hook-slips\n",
+                      "c0-2 | Paper slips pile up beside the cash register, and one total is wrong. | picture:hook-slips\n"
                       "<!-- stands for: the paper slips a till replaces -->\n")
         line = [l for l in textcheck.parse_script(text).lines if l.id == "c0-2"][0]
         self.assertEqual(line.note, "the paper slips a till replaces")
@@ -560,11 +561,11 @@ class Checks(unittest.TestCase):
             self.caught("and it needs no internet.", "and it needs no %s." % word, "plain word")
 
     def test_plain_word_before_explanation_fails(self):
-        text = broken("c2-1 | The tax in New Zealand is a 15% sales tax, and the shop calls it GST. | clip:checkout\n"
+        text = broken("c2-1 | The government in New Zealand adds a 15% sales tax, and the shop calls it GST. | clip:checkout\n"
                       "<!-- explains: GST -->\n"
                       "c2-2 | With PIZZA10 the total is $46.21. The customer pays $50 and gets $3.79 back. | clip:review-totals\n",
                       "c2-1 | With PIZZA10 the total is $46.21, and GST is added. | clip:review-totals\n"
-                      "c2-2 | The tax in New Zealand is a 15% sales tax, and the shop calls it GST. | clip:checkout\n"
+                      "c2-2 | The government in New Zealand adds a 15% sales tax, and the shop calls it GST. | clip:checkout\n"
                       "<!-- explains: GST -->\n")
         found = problems(text)
         self.assertTrue(has(found, "before it is explained"), found)
@@ -631,18 +632,18 @@ class Checks(unittest.TestCase):
 
     def test_the_engineers_chapter_is_not_held_to_grade_7(self):
         hard = "Unquestionably, comprehensive documentation necessitates considerable organisational infrastructure."
-        found = problems(broken("The orders live in SQLite, and the checks run on every pull request.", hard))
+        found = problems(broken("The orders live in SQLite, and the automatic checks run on every single pull request.", hard))
         self.assertFalse(has(found, "grade"), found)
 
     def test_a_line_must_end_with_a_stop(self):
         self.caught("Thanks for watching. I'm Arsh.", "Thanks for watching. I'm Arsh", "full stop")
 
     def test_more_than_150_words_a_minute_is_caught(self):
-        # one-syllable words are spoken at about 174 words a minute of speech; the planned 600 s does not matter, gaps are not counted
-        fast = "Run, go, jump, sit, stand, come, look, walk, wait, hop. I'm Arsh."
+        # one-syllable words are spoken at about 200 words a minute of speech; the planned 600 s does not matter, gaps are not counted
+        fast = "Run, go, jump, sit, stand, come, look, walk, wait, hop. " * 3 + "I'm Arsh."
         text = broken("## 3 | Thanks | 10 s\nc3-1 | Thanks for watching. I'm Arsh. |", "## 3 | Thanks | 600 s\nc3-1 | %s |" % fast)
         found = problems(text)
-        self.assertTrue(has(found, "chapter 3: about 17"), found)
+        self.assertTrue(has(found, "chapter 3: about 18"), found)  # 46 words, 15 s of estimated speech
         self.assertTrue(has(found, "of speech"), found)
 
     def test_the_estimate_uses_the_speech_only_definition(self):
@@ -934,18 +935,52 @@ class Timeline(unittest.TestCase):
 
 
 class Pace(unittest.TestCase):
-    def test_a_rushed_line_is_slowed_to_the_cap(self):
-        self.assertEqual(yt.adapted_speed(words=10, seconds=3.5, base=0.9), round(0.9 * yt.RUSH_WPS / (10 / 3.5), 2))
-        self.assertLess(yt.adapted_speed(words=10, seconds=3.5, base=0.9), 0.9)
+    def test_the_pace_constants_are_the_natural_ones(self):
+        self.assertEqual((yt.SPEED, yt.SPEED_FLOOR, yt.RUSH_WPS), (0.9, 0.82, 2.5))  # R-Y4: not 0.75, floor 0.82
+        self.assertEqual(yt.RUSH_WPS * 60, yt.WPM_MAX)  # the per-line cap is exactly the 150 words a minute limit
+
+    def test_a_rushed_line_is_slowed_only_as_much_as_it_needs(self):
+        import math
+        self.assertEqual(yt.adapted_speed(words=10, seconds=3.9, base=0.9), math.floor(0.9 * yt.RUSH_WPS / (10 / 3.9) * 100) / 100)
+        self.assertLess(yt.adapted_speed(words=10, seconds=3.9, base=0.9), 0.9)
+        self.assertGreater(yt.adapted_speed(words=10, seconds=3.9, base=0.9), yt.SPEED_FLOOR)
 
     def test_a_line_at_an_ordinary_pace_is_left_alone(self):
         self.assertEqual(yt.adapted_speed(words=10, seconds=4.5, base=0.9), 0.9)  # 133 words a minute
+        self.assertEqual(yt.adapted_speed(words=10, seconds=4.0, base=0.9), 0.9)  # exactly 150: not rushed
 
-    def test_the_slowing_has_a_floor(self):
+    def test_the_slowing_stops_at_the_floor(self):
         self.assertEqual(yt.adapted_speed(words=10, seconds=0.5, base=0.9), yt.SPEED_FLOOR)
+        self.assertEqual(yt.adapted_speed(words=10, seconds=1.0, base=yt.SPEED_FLOOR), yt.SPEED_FLOOR)
 
-    def test_the_cap_is_150_words_a_minute_or_less(self):
-        self.assertLessEqual(yt.RUSH_WPS * 60, yt.WPM_MAX)
+    def test_lines_are_spoken_at_the_least_slowing_that_meets_150_and_never_below_the_floor(self):
+        with tempfile.TemporaryDirectory() as d:
+            calls = []
+            lines = [("fast", "one two three four five six seven eight"), ("calm", "one two three"), ("toofast", "a b c d e f g h")]
+            length = {"one two three four five six seven eight": 2.7, "one two three": 2.6, "a b c d e f g h": 2.0}  # seconds at speed 1.0
+            paths, speeds = yt.pace_lines(lines, Path(d), speed=0.9, runner=fake_runner(calls, seconds_for=lambda text: length[text]))
+            self.assertEqual(speeds["calm"], 0.9)  # 61 words a minute: left alone
+            self.assertTrue(yt.SPEED_FLOOR < speeds["fast"] < 0.9, speeds)  # 156 words a minute at 0.9: slowed a little, not to the floor
+            self.assertEqual(speeds["toofast"], yt.SPEED_FLOOR)  # 190 at the floor: slowed as far as allowed, no further
+            self.assertEqual(yt.speak_paced(lines, Path(d), speed=0.9, runner=fake_runner([], seconds_for=lambda t: length[t])), paths)
+            wpm = {i: textcheck.words_a_minute(len(text.split()), yt.speech_seconds(paths[i])) for i, text in lines}
+            self.assertLessEqual(wpm["fast"], 150.0)
+            self.assertGreater(wpm["fast"], 140.0)  # just under the limit, not slowed more than needed
+            self.assertGreater(wpm["toofast"], 150.0)
+            self.assertTrue(all(j["speed"] >= yt.SPEED_FLOOR for batch in calls for j in batch), "a line was spoken below the floor")
+
+    def test_a_line_that_needs_a_speed_below_the_floor_is_a_script_problem(self):
+        lines = [L("c0-1", 0), L("c0-2", 0)]
+        said = {"c0-1": "a b c d e f g h", "c0-2": "one two three"}
+        seconds = {"c0-1": 2.51, "c0-2": 2.9}  # 191 words a minute at the floor speed; 62 words a minute
+        found = yt.line_pace_problems(lines, said, seconds, {"c0-1": yt.SPEED_FLOOR, "c0-2": 0.9})
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("c0-1", found[0])
+        self.assertIn("rewrite", found[0])
+        self.assertIn("0.82", found[0])
+        self.assertEqual(yt.line_pace_problems(lines[1:], said, seconds, {"c0-2": 0.9}), [])
+        self.assertEqual(yt.line_pace_problems([L("c0-3", 0)], {"c0-3": "one two three four five six seven eight nine ten"},
+                                               {"c0-3": 4.0}, {"c0-3": 0.9}), [])  # exactly 150: passes
 
     def test_words_a_minute_is_measured_over_the_speech_only(self):
         lines = [L("c0-%d" % i, 0) for i in range(1, 6)]
@@ -974,19 +1009,6 @@ class Pace(unittest.TestCase):
         lines = [L("c0-%d" % i, 0) for i in range(1, 4)]
         said = {l.id: "one two three four five six seven" for l in lines}
         self.assertEqual(yt.pace_problems(lines, said, {l.id: 3.0 for l in lines}), [])  # 140 words a minute
-
-    def test_a_rushed_line_is_spoken_again_slower(self):
-        with tempfile.TemporaryDirectory() as d:
-            calls = []
-            # 8 words in 1.5 s (4.6 a second at speed 0.9) is faster than RUSH_WPS: spoken again, slower; 3 words in 4 s is calm
-            lines = [("fast", "one two three four five six seven eight"), ("calm", "one two three")]
-            run = fake_runner(calls, seconds_for=lambda text: 1.5 if "eight" in text else 4.0)
-            paths = yt.speak_paced(lines, Path(d), speed=0.9, runner=run)
-            self.assertEqual(sorted(paths), ["calm", "fast"])
-            self.assertEqual(len(calls), 2)  # the base run, then one slower run for the rushed line
-            self.assertLess(calls[1][0]["speed"], 0.9)
-            self.assertEqual([j["text"] for j in calls[1]], ["one two three four five six seven eight"])
-            self.assertGreater(yt.speech_seconds(paths["fast"]), 1.5 / 0.9)
 
 
 class Hook(unittest.TestCase):
