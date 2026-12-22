@@ -1,6 +1,6 @@
 # Pizza Express Cloud: learning AZ-104 and AZ-305 on the real product - design
 
-Date: 2026-12-22. Owner: Arsh. Status: final draft for owner approval (revised after self-review and the builder check).
+Date: 2026-12-22. Owner: Arsh. Status: approved by the owner 2026-12-22 (labs automated; owner handed remaining choices to Claude).
 Exam versions: AZ-104 and AZ-305 skills measured as of 17 April 2026 (re-check the live study guides before the exams).
 
 ## 1. Intent and why
