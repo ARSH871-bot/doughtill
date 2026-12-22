@@ -6,7 +6,9 @@ namespace PizzaExpress.Cloud.Guard.Adapters;
 /// <summary>
 /// The guard's state table in Azure Table storage. The table itself is created by the infrastructure template, not here,
 /// and the identity needs the "Storage Table Data Contributor" role on the guard storage account (assigned in Task 4).
-/// Not unit-tested (it needs Azure); the rules on top of it are tested against an in-memory copy of its behaviour.
+/// Only two answers mean "somebody else got there first" (409 on create, 412 or 404 on a conditional write); every other
+/// outcome, including a successful write that comes back without an ETag, is an error and is thrown, never turned into
+/// "held by someone else" (the emergency stop must not be silently skipped). Tested with a substituted TableClient.
 /// </summary>
 public sealed class AzureStateTable : IStateTable
 {
@@ -29,7 +31,7 @@ public sealed class AzureStateTable : IStateTable
         try
         {
             var response = await _table.AddEntityAsync(ToEntity(row), cancellationToken);
-            return response.Headers.ETag?.ToString();
+            return RequireETag(response, "create");
         }
         catch (RequestFailedException ex) when (ex.Status == 409)
         {
@@ -42,7 +44,7 @@ public sealed class AzureStateTable : IStateTable
         try
         {
             var response = await _table.UpdateEntityAsync(ToEntity(row), new ETag(eTag), TableUpdateMode.Replace, cancellationToken);
-            return response.Headers.ETag?.ToString();
+            return RequireETag(response, "replace");
         }
         catch (RequestFailedException ex) when (ex.Status is 412 or 404)
         {
@@ -65,6 +67,14 @@ public sealed class AzureStateTable : IStateTable
             return false;
         }
     }
+
+    /// <summary>A write that succeeded but gave no ETag cannot be told apart from a lost race, so it must not look like one.</summary>
+    private static string RequireETag(Response response, string action) =>
+        response.Headers.ETag?.ToString() is { Length: > 0 } eTag
+            ? eTag
+            : throw new InvalidOperationException(
+                $"Table storage accepted the {action} but returned no ETag, so the lease cannot be tracked. "
+                + "This is an error, not 'held by someone else'; the caller must still run and report it.");
 
     private static TableEntity ToEntity(StateRow row)
     {

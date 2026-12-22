@@ -33,7 +33,8 @@ public sealed class RetailPriceList : IPriceList
     }
 
     public Task<PriceLine?> PriceAsync(
-        string serviceName, string armSkuName, string meterName, string region, CancellationToken cancellationToken = default)
+        string serviceName, string armSkuName, string meterName, string region, string? excludeProductNameContaining = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(serviceName);
         ArgumentException.ThrowIfNullOrWhiteSpace(armSkuName);
@@ -44,7 +45,7 @@ public sealed class RetailPriceList : IPriceList
             region,
             where => $"serviceName eq '{Quote(serviceName)}' and armSkuName eq '{Quote(armSkuName)}' and meterName eq '{Quote(meterName)}' "
                 + $"and armRegionName eq '{Quote(where)}' and priceType eq 'Consumption'",
-            (row, where) => Same(row.MeterName, meterName) && Same(row.Region, where),
+            (row, where) => Same(row.MeterName, meterName) && Same(row.Region, where) && !IsExcluded(row, excludeProductNameContaining),
             cancellationToken);
     }
 
@@ -86,9 +87,16 @@ public sealed class RetailPriceList : IPriceList
 
     private static bool Same(string? a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The optional "not this product" rule (for example "Windows" to keep only the Linux row); matched here, not in the OData filter.</summary>
+    private static bool IsExcluded(Row row, string? excludeProductNameContaining) =>
+        !string.IsNullOrWhiteSpace(excludeProductNameContaining)
+        && (row.ProductName?.Contains(excludeProductNameContaining, StringComparison.OrdinalIgnoreCase) ?? false);
+
     /// <summary>
-    /// One meter, possibly with several tiers: the first tier (<c>tierMinimumUnits</c> 0) is the price the cost gate uses;
-    /// if a list has no tier 0, the lowest tier present. Two different meters for one question is not an answer.
+    /// One meter, possibly with several tiers: the price is the HIGHEST price across all of its tiers, a ceiling. It is exact
+    /// for a single-tier meter and for volume discounts (the first tier is the dearest), and it over-estimates only where a free
+    /// grant comes first (0, then paid from some quantity), so the cost gate can never price a lab below its real cost.
+    /// Two different meters for one question (for example the Linux and the Windows row of one VM size) is not an answer.
     /// </summary>
     private static PriceLine? PickOne(List<Row> rows)
     {
@@ -98,8 +106,7 @@ public sealed class RetailPriceList : IPriceList
             return null;
         }
 
-        var firstTier = rows.Min(r => r.TierMinimumUnits);
-        var top = rows.Where(r => r.TierMinimumUnits == firstTier).OrderByDescending(r => r.Price).First();
+        var top = rows.OrderByDescending(r => r.Price).First();
         return new PriceLine(top.MeterId, top.Sku, top.Unit, top.Price);
     }
 
@@ -180,7 +187,8 @@ public sealed class RetailPriceList : IPriceList
             Text(item, "skuName") ?? string.Empty,
             Text(item, "unitOfMeasure") ?? string.Empty,
             price,
-            tier);
+            tier,
+            Text(item, "productName"));
         return true;
     }
 
@@ -201,5 +209,6 @@ public sealed class RetailPriceList : IPriceList
         return null;
     }
 
-    private sealed record Row(string MeterId, string? MeterName, string? Region, string Sku, string Unit, decimal Price, decimal TierMinimumUnits);
+    private sealed record Row(
+        string MeterId, string? MeterName, string? Region, string Sku, string Unit, decimal Price, decimal TierMinimumUnits, string? ProductName);
 }

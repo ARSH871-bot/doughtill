@@ -23,7 +23,7 @@ public sealed class Reading<T>
     /// <summary>True when <see cref="Value"/> is a real answer.</summary>
     public bool IsAvailable { get; }
 
-    /// <summary>Why there is no answer; <c>null</c> when <see cref="IsAvailable"/>.</summary>
+    /// <summary>Why there is no answer (redacted: no GUIDs, addresses or resource ids); <c>null</c> when <see cref="IsAvailable"/>.</summary>
     public string? UnavailableReason { get; }
 
     /// <summary>The answer. Throws <see cref="InvalidOperationException"/> when the reading is unavailable.</summary>
@@ -36,7 +36,7 @@ public sealed class Reading<T>
     public static Reading<T> Unavailable(string reason)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
-        return new Reading<T>(false, default, reason);
+        return new Reading<T>(false, default, LogRedaction.Redact(reason));
     }
 
     /// <summary>Gets the value when there is one.</summary>

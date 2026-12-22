@@ -29,6 +29,18 @@ public sealed record AzureGuardOptions
 
     /// <summary>The owner's private address; never written to a file in the repository.</summary>
     public string? MailRecipientAddress { get; init; }
+
+    /// <summary>
+    /// Says which settings are set, never their values: the generated record text would print the subscription id and the
+    /// owner's address into any log line that mentions the options.
+    /// </summary>
+    public override string ToString() =>
+        $"{nameof(AzureGuardOptions)} {{ SubscriptionId = {State(SubscriptionId)}, StateTableEndpoint = {State(StateTableEndpoint)}, "
+        + $"StateTableName = {StateTableName}, CommunicationEndpoint = {State(CommunicationEndpoint)}, "
+        + $"MailSenderAddress = {State(MailSenderAddress)}, MailRecipientAddress = {State(MailRecipientAddress)} }}";
+
+    private static string State(object? value) =>
+        value is null || (value is string text && string.IsNullOrWhiteSpace(text)) ? "<not set>" : "<set>";
 }
 
 /// <summary>

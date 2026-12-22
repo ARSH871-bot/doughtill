@@ -1,8 +1,25 @@
 namespace PizzaExpress.Cloud.Guard.Adapters;
 
-/// <summary>What happened to a message: which channel delivered it (or none) and why the other channels failed.</summary>
-public sealed record NotifyResult(bool Sent, string? Channel, IReadOnlyList<string> Failures)
+/// <summary>
+/// What happened to a message: which channel delivered it (or none) and why the other channels failed. The reasons are
+/// redacted when the result is made (no GUIDs, addresses or resource ids), so a host can print them safely.
+/// </summary>
+public sealed record NotifyResult
 {
+    public NotifyResult(bool sent, string? channel, IReadOnlyList<string> failures)
+    {
+        ArgumentNullException.ThrowIfNull(failures);
+        Sent = sent;
+        Channel = channel;
+        Failures = failures.Select(LogRedaction.Redact).ToList();
+    }
+
+    public bool Sent { get; }
+
+    public string? Channel { get; }
+
+    public IReadOnlyList<string> Failures { get; }
+
     public override string ToString() =>
         (Sent ? "Sent via " + Channel : "NOT SENT") + (Failures.Count == 0 ? string.Empty : " (failures: " + string.Join("; ", Failures) + ")");
 }

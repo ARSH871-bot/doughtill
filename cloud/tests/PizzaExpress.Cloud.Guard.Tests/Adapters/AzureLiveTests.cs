@@ -52,7 +52,8 @@ public class AzureLiveTests
         using var http = new HttpClient();
         var prices = AzureGuardFactory.Prices(http);
 
-        var vm = await prices.PriceAsync("Virtual Machines", "Standard_B1s", "B1s", GuardSettings.Region);
+        // The Linux and the Windows rows share the meter name, so the lookup must say which one it wants.
+        var vm = await prices.PriceAsync("Virtual Machines", "Standard_B1s", "B1s", GuardSettings.Region, excludeProductNameContaining: "Windows");
         var lb = await prices.PriceByMeterIdAsync("27827eb0-7f60-4928-940b-f5fe15e7a4cb", GuardSettings.Region);
         var nothing = await prices.PriceAsync("Virtual Machines", "Standard_Does_Not_Exist", "Nope", GuardSettings.Region);
 

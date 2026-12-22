@@ -10,12 +10,12 @@ public class RetailPriceListTests
     private const string Page2Url = "https://prices.azure.com/api/retail/prices?currencyCode='NZD'&$filter=x&$skip=100";
 
     private static string Item(string meterId, string meter, decimal price, string currency = "NZD", string type = "Consumption",
-        string sku = "B1s", string unit = "1 Hour", decimal tier = 0m, string region = "australiaeast") =>
+        string sku = "B1s", string unit = "1 Hour", decimal tier = 0m, string region = "australiaeast", string productName = "Virtual Machines BS Series") =>
         "{\"currencyCode\":\"" + currency + "\",\"tierMinimumUnits\":" + tier.ToString(System.Globalization.CultureInfo.InvariantCulture)
         + ",\"retailPrice\":" + price.ToString(System.Globalization.CultureInfo.InvariantCulture)
         + ",\"unitPrice\":" + price.ToString(System.Globalization.CultureInfo.InvariantCulture)
         + ",\"armRegionName\":\"" + region + "\",\"meterId\":\"" + meterId + "\",\"meterName\":\"" + meter
-        + "\",\"skuName\":\"" + sku + "\",\"unitOfMeasure\":\"" + unit + "\",\"type\":\"" + type + "\"}";
+        + "\",\"skuName\":\"" + sku + "\",\"unitOfMeasure\":\"" + unit + "\",\"type\":\"" + type + "\",\"productName\":\"" + productName + "\"}";
 
     private static string Page(string items, string? next = null) =>
         "{\"BillingCurrency\":\"NZD\",\"Items\":[" + items + "],\"NextPageLink\":" + (next is null ? "null" : "\"" + next + "\"") + ",\"Count\":1}";
@@ -108,32 +108,119 @@ public class RetailPriceListTests
         Assert.IsNull(await list.PriceAsync("Virtual Machines", "Standard_B1s", "B1s", "australiaeast"));
     }
 
-    [TestMethod]
-    public async Task PriceList_TieredMeter_ReturnsTheFirstTier_TierMinimumUnitsZero()
-    {
-        // The controller's rule for the cost gate: the row whose tierMinimumUnits is 0, wherever it sits in the list.
-        var (list, _) = Make(_ => FakeHttpHandler.Json(Page(
-            Item("m1", "Standard Memory Duration", 0.0005m, tier: 100000m) + ","
-            + Item("m1", "Standard Memory Duration", 0.0002m, tier: 0m) + ","
-            + Item("m1", "Standard Memory Duration", 0.0003m, tier: 50000m))));
+    // ---- the price is a CEILING across tiers (fix round 1, I1): the gate must never price a lab below its real cost ----
 
-        var price = await list.PriceAsync("Functions", "Flex", "Standard Memory Duration", "australiaeast");
+    [TestMethod]
+    public async Task PriceList_FreeGrantFirstTier_LogAnalyticsShape_ReturnsThePaidPrice_NotZero()
+    {
+        // Real shape: ingestion is 0 for the first 5 GB, then 6.0954 per GB. A lab using 50 GB must not be priced at 0.
+        var (list, _) = Make(_ => FakeHttpHandler.Json(Page(
+            Item("m-ingest", "Analytics Logs Data Ingestion", 0m, unit: "1 GB", tier: 0m) + ","
+            + Item("m-ingest", "Analytics Logs Data Ingestion", 6.0954m, unit: "1 GB", tier: 5m))));
+
+        var price = await list.PriceAsync("Log Analytics", "Pay-as-you-go", "Analytics Logs Data Ingestion", "australiaeast");
 
         Assert.IsNotNull(price);
-        Assert.AreEqual(0.0002m, price.UnitPriceNzd);
-        Assert.AreEqual("m1", price.MeterId);
+        Assert.AreEqual(6.0954m, price.UnitPriceNzd);
+        Assert.AreEqual("m-ingest", price.MeterId);
+        Assert.AreEqual("1 GB", price.Unit);
     }
 
     [TestMethod]
-    public async Task PriceList_TieredMeter_NoTierZeroRow_UsesTheLowestTierPresent()
+    public async Task PriceList_FreeGrantFirstTier_FlexOnDemandShape_ReturnsThePaidPrice_WhateverTheRowOrder()
     {
+        // Real shape: 0 for the first 100,000 GB-s, then 0.0001; listed paid tier first.
         var (list, _) = Make(_ => FakeHttpHandler.Json(Page(
-            Item("m1", "Meter", 0.0900m, tier: 1000m) + "," + Item("m1", "Meter", 0.0500m, tier: 10m) + "," + Item("m1", "Meter", 0.0100m, tier: 5000m))));
+            Item("m-flex", "On Demand Execution Time", 0.0001m, unit: "1 GB Second", tier: 100000m) + ","
+            + Item("m-flex", "On Demand Execution Time", 0m, unit: "1 GB Second", tier: 0m))));
 
-        var price = await list.PriceAsync("Svc", "Sku", "Meter", "australiaeast");
+        var price = await list.PriceAsync("Functions", "Flex Consumption", "On Demand Execution Time", "australiaeast");
 
         Assert.IsNotNull(price);
-        Assert.AreEqual(0.0500m, price.UnitPriceNzd);
+        Assert.AreEqual(0.0001m, price.UnitPriceNzd);
+    }
+
+    [TestMethod]
+    public async Task PriceList_DecreasingTiers_BlobShape_ReturnsTheDearestTier_WhichIsTheFirst()
+    {
+        var (list, _) = Make(_ => FakeHttpHandler.Json(Page(
+            Item("m-hot", "Hot LRS Data Stored", 0.0365m, unit: "1 GB/Month", tier: 0m) + ","
+            + Item("m-hot", "Hot LRS Data Stored", 0.0350m, unit: "1 GB/Month", tier: 51200m) + ","
+            + Item("m-hot", "Hot LRS Data Stored", 0.0340m, unit: "1 GB/Month", tier: 512000m))));
+
+        var price = await list.PriceAsync("Storage", "Hot LRS", "Hot LRS Data Stored", "australiaeast");
+
+        Assert.IsNotNull(price);
+        Assert.AreEqual(0.0365m, price.UnitPriceNzd);
+    }
+
+    [TestMethod]
+    public async Task PriceList_SingleTierMeter_IsExact()
+    {
+        var (list, _) = Make(_ => FakeHttpHandler.Json(Page(Item("m1", "B1s", 0.0241m))));
+
+        Assert.AreEqual(0.0241m, (await list.PriceAsync("Virtual Machines", "Standard_B1s", "B1s", "australiaeast"))!.UnitPriceNzd);
+    }
+
+    [TestMethod]
+    public async Task PriceList_ByMeterId_TieredMeter_AlsoReturnsTheCeiling()
+    {
+        var (list, _) = Make(_ => FakeHttpHandler.Json(Page(
+            Item("m-alerts", "Alerts Metric Monitored", 0m, tier: 0m) + "," + Item("m-alerts", "Alerts Metric Monitored", 0.1825m, tier: 10m))));
+
+        var price = await list.PriceByMeterIdAsync("m-alerts", "australiaeast");
+
+        Assert.IsNotNull(price);
+        Assert.AreEqual(0.1825m, price.UnitPriceNzd);
+    }
+
+    [TestMethod]
+    public async Task PriceList_AllTiersFree_IsAnHonestZero()
+    {
+        var (list, _) = Make(_ => FakeHttpHandler.Json(Page(Item("m-f1", "F1", 0m, tier: 0m) + "," + Item("m-f1", "F1", 0m, tier: 10m))));
+
+        var price = await list.PriceAsync("Azure App Service", "F1", "F1", "australiaeast");
+
+        Assert.IsNotNull(price, "a meter that is free at every tier is found, and costs 0");
+        Assert.AreEqual(0m, price.UnitPriceNzd);
+    }
+
+    [TestMethod]
+    public async Task PriceList_LinuxAndWindowsVmRows_SameMeterName_AreAmbiguous_SoNull()
+    {
+        var (list, _) = Make(_ => FakeHttpHandler.Json(Page(
+            Item("m-linux", "B1s", 0.0241m, productName: "Virtual Machines BS Series") + ","
+            + Item("m-windows", "B1s", 0.0431m, productName: "Virtual Machines BS Series Windows"))));
+
+        Assert.IsNull(await list.PriceAsync("Virtual Machines", "Standard_B1s", "B1s", "australiaeast"), "the gate must refuse rather than guess an OS");
+    }
+
+    [TestMethod]
+    public async Task PriceList_ExcludingWindowsProductNames_MakesTheLookupUnique()
+    {
+        var (list, _) = Make(_ => FakeHttpHandler.Json(Page(
+            Item("m-windows", "B1s", 0.0431m, productName: "Virtual Machines BS Series Windows") + ","
+            + Item("m-linux", "B1s", 0.0241m, productName: "Virtual Machines BS Series"))));
+
+        var price = await list.PriceAsync("Virtual Machines", "Standard_B1s", "B1s", "australiaeast", excludeProductNameContaining: "windows");
+
+        Assert.IsNotNull(price);
+        Assert.AreEqual("m-linux", price.MeterId);
+        Assert.AreEqual(0.0241m, price.UnitPriceNzd);
+    }
+
+    [TestMethod]
+    public async Task PriceList_ByMeterId_IgnoresTheAmbiguityOfSimilarMeters()
+    {
+        // The caller named the exact meter, so a Windows twin with another id (even if returned) is not part of the answer.
+        var (list, _) = Make(_ => FakeHttpHandler.Json(Page(
+            Item("m-linux", "B1s", 0.0241m, productName: "Virtual Machines BS Series") + ","
+            + Item("m-windows", "B1s", 0.0431m, productName: "Virtual Machines BS Series Windows"))));
+
+        var price = await list.PriceByMeterIdAsync("m-linux", "australiaeast");
+
+        Assert.IsNotNull(price);
+        Assert.AreEqual("m-linux", price.MeterId);
     }
 
     [TestMethod]

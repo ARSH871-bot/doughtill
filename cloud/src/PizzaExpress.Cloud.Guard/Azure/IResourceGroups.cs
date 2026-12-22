@@ -12,7 +12,7 @@ public sealed record DeleteResult
     /// <summary>True only when the group was seen to be gone (or was already gone) after the delete.</summary>
     public bool Deleted { get; }
 
-    /// <summary>Why the delete did not finish; <c>null</c> when <see cref="Deleted"/>.</summary>
+    /// <summary>Why the delete did not finish (redacted: no GUIDs, addresses or resource ids); <c>null</c> when <see cref="Deleted"/>.</summary>
     public string? FailureReason { get; }
 
     public static DeleteResult Success { get; } = new(true, null);
@@ -20,7 +20,7 @@ public sealed record DeleteResult
     public static DeleteResult Failed(string reason)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
-        return new DeleteResult(false, reason);
+        return new DeleteResult(false, LogRedaction.Redact(reason));
     }
 
     public override string ToString() => Deleted ? "Deleted" : "Failed: " + FailureReason;
