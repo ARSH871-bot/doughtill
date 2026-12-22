@@ -1,0 +1,59 @@
+namespace PizzaExpress.Cloud.Guard;
+
+/// <summary>
+/// Every fixed value of the cost guardrails in one place (design section 6 and section 11).
+/// Nothing here is a secret: no subscription, tenant or client IDs and no email addresses.
+/// </summary>
+public static class GuardSettings
+{
+    /// <summary>Lab resource groups are named <c>rg-pe-lab-&lt;name&gt;</c> (note the trailing dash).</summary>
+    public const string LabPrefix = "rg-pe-lab-";
+
+    public const string ProjectTagKey = "project";
+    public const string ProjectTagValue = "pizza-express";
+
+    public const string TierTagKey = "tier";
+    public const string TierCore = "core";
+    public const string TierGuard = "guard";
+    public const string TierLab = "lab";
+
+    /// <summary>ISO-8601 UTC instant that always ends in <c>Z</c>, for example <c>2026-12-22T05:00:00Z</c>.</summary>
+    public const string ExpiresTagKey = "expires";
+
+    public static readonly TimeSpan DefaultLabLength = TimeSpan.FromHours(2);
+    public static readonly TimeSpan MaxLabLength = TimeSpan.FromHours(8);
+
+    /// <summary>Reaper A (inside Azure) runs this often.</summary>
+    public static readonly TimeSpan ReaperAInterval = TimeSpan.FromMinutes(15);
+
+    /// <summary>Reaper B (GitHub Actions) runs this often.</summary>
+    public static readonly TimeSpan ReaperBInterval = TimeSpan.FromHours(1);
+
+    /// <summary>A reaper that has not run for this long is reported as not running.</summary>
+    public static readonly TimeSpan HeartbeatStaleAfter = TimeSpan.FromHours(2);
+
+    /// <summary>The daily summary goes out at 20:00 on the wall clock of this zone (daylight saving aware).</summary>
+    public const string SummaryTimeZoneId = "Pacific/Auckland";
+
+    public const int SummaryHourLocal = 20;
+
+    public const decimal MonthlyBudgetNzd = 10m;
+
+    /// <summary>Budget alerts by email at these percentages of ACTUAL spend.</summary>
+    public static readonly IReadOnlyList<int> ActualAlertPercents = new[] { 25, 50, 75, 90 };
+
+    /// <summary>Budget alert at this percentage of FORECAST spend.</summary>
+    public const int ForecastAlertPercent = 100;
+
+    /// <summary>At this percentage of actual spend every lab is deleted at once (emergency labs-off).</summary>
+    public const int EmergencyLabsOffPercent = 60;
+
+    /// <summary>At this percentage of actual spend the core apps are also stopped (emergency core-off).</summary>
+    public const int EmergencyCoreOffPercent = 80;
+
+    /// <summary>Labs may spend at most this much per month in total.</summary>
+    public const decimal LabAllowanceNzd = 5m;
+
+    public const string Region = "australiaeast";
+    public const string Currency = "NZD";
+}

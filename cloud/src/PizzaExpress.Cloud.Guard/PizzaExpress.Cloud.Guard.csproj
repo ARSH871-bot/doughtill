@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>PizzaExpress.Cloud.Guard</RootNamespace>
+    <AssemblyName>PizzaExpress.Cloud.Guard</AssemblyName>
+  </PropertyGroup>
+
+</Project>

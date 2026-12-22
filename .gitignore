@@ -45,3 +45,8 @@ desktop.ini
 
 # Superpowers brainstorm visual-companion (local session state)
 .superpowers/
+
+# Cloud (Azure) local parameter files - real IDs/emails live only in these, never in git
+cloud/**/*.local.json
+cloud/**/*.local.bicepparam
+local.settings.json

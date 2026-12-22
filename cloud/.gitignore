@@ -1,0 +1,11 @@
+# Build output
+bin/
+obj/
+TestResults/
+
+# Local, private parameter files (real subscription IDs, emails, etc. live only here, never in git)
+*.local.json
+*.local.bicepparam
+local.settings.json
+.azure/
+*.user
