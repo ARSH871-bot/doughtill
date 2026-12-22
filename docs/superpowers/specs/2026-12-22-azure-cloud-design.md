@@ -169,8 +169,8 @@ the main control and the budget is the backstop**.
 4. Networking: virtual network and subnets, network security and application security groups, private endpoints and
    private DNS for SQL and storage, a hub-and-spoke peering lab, public DNS, a load balancer lab, Bastion Developer,
    Network Watcher.
-5. Monitoring and recovery: Log Analytics, Application Insights, log queries, alerts and action groups, dashboards; a backup
-   vault's concepts covered without a vault: blob soft delete, versioning and point-in-time restore, and a SQL
+5. Monitoring and recovery: Log Analytics, Application Insights, log queries, alerts and action groups, dashboards; backup and restore
+   without a vault: blob soft delete, versioning and point-in-time restore, and a SQL
    point-in-time restore drill (real, cents); Recovery Services vaults, VM backup and failover in a free Microsoft Learn
    sandbox, because the Backup protected-instance fee is monthly (section 16).
 6. Compute labs: a small Linux VM (sizes, disks, extensions, availability zone), a scale set, App Service with deployment
