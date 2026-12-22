@@ -38,9 +38,10 @@ Goals
    order or payment, and the product strategy's "local core first, no cloud in the till" rule still holds (section 15).
 4. Everything is code: infrastructure in Bicep, deploys through GitHub Actions with OpenID Connect (no stored Azure
    passwords or keys), every lab started and stopped by one command.
-5. **The owner learns by doing (section 13).** Automation is the safety net and the reference answer, not a replacement for
-   practice: in every lab the owner does the task by hand first (portal, then Azure CLI), checks the result, and only then
-   compares it with the code version. AZ-104 tests hands-on skill; watching scripts run does not build it.
+5. **Automated, and explained (owner decision 2026-12-22: "fine to keep it automated").** Every lab and phase is run by
+   code; the owner does not have to click through the portal. Learning comes from the explanation that goes with each
+   automated step (section 13): what it created, why, how to see it in the portal, and what the exam asks about it. Doing a
+   lab by hand stays an optional extra for practice.
 
 Non-goals: online ordering for real customers; card payments; production support for other shops; Kubernetes (AKS) kept
 running; the exam itself (pair this with the free Microsoft Learn paths and practice assessments).
@@ -52,7 +53,7 @@ Anti-goals (a failure even if it works)
 - Breaking the till's offline behaviour, its money rules or its existing 867 tests.
 - Long-lived storage keys or admin credentials stored on the shop PC.
 - Customer personal information leaving the shop PC (section 12): the cloud receives only what the owner dashboard needs.
-- Learning that only happens by reading generated code (goal 5).
+- Automation that runs without explaining what it did and why (goal 5).
 
 ## 4. Constraints
 
@@ -238,10 +239,11 @@ Owner actions: sign in to Azure again; confirm the alert email (kept out of the 
 
 - **Order:** AZ-104 first (it is a prerequisite for the Azure Solutions Architect Expert certification, which AZ-305
   completes), phases 0-6 in that order; the AZ-305 document grows alongside and is finished in phase 7.
-- **Every lab file has the same shape:** the exam objectives it covers; what it costs and for how long; steps the owner
-  does by hand (portal, then CLI); how to check it worked; the code version to compare; "what the exam asks and common
+- **Every lab file has the same shape:** the exam objectives it covers; what it costs and for how long; the automated
+  steps in plain words (what each one creates and why); where to see the result in the portal; how it was checked; an
+  optional by-hand version (portal, then CLI); "what the exam asks and common
   traps"; five practice questions with answers; teardown.
-- **A progress tracker** (`docs/cloud/progress.md`): each exam item with status (not started, done by hand, done in code,
+- **A progress tracker** (`docs/cloud/progress.md`): each exam item with status (not started, built by automation, done by hand (optional),
   explained in my own words), the date, and links to the lab.
 - **Practice:** Microsoft Learn's free practice assessments for both exams at the start (baseline), after phase 3, and
   before booking each exam; weak areas go back into the tracker.
