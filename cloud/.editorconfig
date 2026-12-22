@@ -1,0 +1,11 @@
+# Cloud (Azure) code only. This file is NOT root = true, so the repo-root .editorconfig still applies first; the
+# sections below override just the analyzers the root switches off for the WinForms till (CA1305 and CA1310 are
+# "none" there). The Guard's correctness rests on ordinal comparisons and invariant formatting, so these are errors here.
+
+[*.cs]
+dotnet_diagnostic.CA1304.severity = error   # Specify CultureInfo
+dotnet_diagnostic.CA1305.severity = error   # Specify IFormatProvider
+dotnet_diagnostic.CA1307.severity = error   # Specify StringComparison for clarity
+dotnet_diagnostic.CA1309.severity = error   # Use ordinal StringComparison
+dotnet_diagnostic.CA1310.severity = error   # Specify StringComparison for correctness
+dotnet_diagnostic.CA1311.severity = error   # Specify a culture or use an invariant version

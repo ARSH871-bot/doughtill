@@ -44,10 +44,12 @@ public class SummaryTests
     }
 
     [TestMethod]
-    public void Summary_IsDue_LastSentInTheFuture_NotDue()
+    public void Summary_IsDue_LastSentInTheFuture_DoesNotSuppressTheSummary()
     {
-        // A clock that jumped backwards must never cause a duplicate email.
-        Assert.IsFalse(Summary.IsDue(NzLocal(2026, 12, 22, 20, 30), new DateOnly(2026, 12, 23)));
+        // A last-sent date after today (clock step back, corrupt store) must never silence the daily safety email.
+        Assert.IsTrue(Summary.IsDue(NzLocal(2026, 12, 22, 20, 30), new DateOnly(2026, 12, 23)));
+        Assert.IsTrue(Summary.IsDue(NzLocal(2026, 12, 22, 20, 30), new DateOnly(2099, 1, 1)));
+        Assert.IsFalse(Summary.IsDue(NzLocal(2026, 12, 22, 19, 59), new DateOnly(2099, 1, 1)), "still not before 20:00");
     }
 
     [TestMethod]
@@ -101,7 +103,8 @@ public class SummaryTests
         IReadOnlyList<string>? defender = null,
         int alertRules = 7,
         IReadOnlyList<(string Name, string Reason)>? malformed = null,
-        IReadOnlyList<ForeignGroup>? foreign = null) =>
+        IReadOnlyList<ForeignGroup>? foreign = null,
+        DateOnly? lastSentNzDate = null) =>
         new(
             NowUtc: NzLocal(2026, 12, 22, 20, 0),
             RunningLabs: labs ?? Array.Empty<RunningLab>(),
@@ -115,7 +118,8 @@ public class SummaryTests
             PaidDefenderPlans: defender ?? Array.Empty<string>(),
             AlertRuleCount: alertRules,
             MalformedGroups: malformed ?? Array.Empty<(string Name, string Reason)>(),
-            ForeignGroups: foreign ?? Array.Empty<ForeignGroup>());
+            ForeignGroups: foreign ?? Array.Empty<ForeignGroup>(),
+            LastSentNzDate: lastSentNzDate);
 
     [TestMethod]
     public void Summary_ListsMalformedAndForeignGroups()
@@ -124,11 +128,11 @@ public class SummaryTests
             malformed: new[] { ("rg-pe-lab-bad", "tier is 'core' but the name has the lab prefix") },
             foreign: new[] { new ForeignGroup("rg-other-project", 3.20m), new ForeignGroup("rg-free-thing", 0m) }));
 
-        StringAssert.Contains(text, "rg-pe-lab-bad");
-        StringAssert.Contains(text, "tier is 'core' but the name has the lab prefix");
-        StringAssert.Contains(text, "rg-other-project");
-        StringAssert.Contains(text, "NZ$3.20");
-        StringAssert.Contains(text, "rg-free-thing");
+        StringAssert.Contains(text, "rg-pe-lab-bad", StringComparison.Ordinal);
+        StringAssert.Contains(text, "tier is 'core' but the name has the lab prefix", StringComparison.Ordinal);
+        StringAssert.Contains(text, "rg-other-project", StringComparison.Ordinal);
+        StringAssert.Contains(text, "NZ$3.20", StringComparison.Ordinal);
+        StringAssert.Contains(text, "rg-free-thing", StringComparison.Ordinal);
     }
 
     [TestMethod]
@@ -139,10 +143,10 @@ public class SummaryTests
 
         var text = Summary.Build(Input(labs: labs));
 
-        StringAssert.Contains(text, "rg-pe-lab-demo");
-        StringAssert.Contains(text, "2026-12-22 20:30 NZDT");
-        StringAssert.Contains(text, "NZ$0.40");
-        StringAssert.Contains(text, "in 30 min");
+        StringAssert.Contains(text, "rg-pe-lab-demo", StringComparison.Ordinal);
+        StringAssert.Contains(text, "2026-12-22 20:30 NZDT", StringComparison.Ordinal);
+        StringAssert.Contains(text, "NZ$0.40", StringComparison.Ordinal);
+        StringAssert.Contains(text, "in 30 min", StringComparison.Ordinal);
     }
 
     [TestMethod]
@@ -153,7 +157,7 @@ public class SummaryTests
 
         var text = Summary.Build(Input(labs: labs) with { NowUtc = now });
 
-        StringAssert.Contains(text, "2027-06-15 21:00 NZST");
+        StringAssert.Contains(text, "2027-06-15 21:00 NZST", StringComparison.Ordinal);
     }
 
     [TestMethod]
@@ -161,7 +165,7 @@ public class SummaryTests
     {
         var text = Summary.Build(Input());
 
-        StringAssert.Contains(text, "No labs are running");
+        StringAssert.Contains(text, "No labs are running", StringComparison.Ordinal);
     }
 
     [TestMethod]
@@ -169,10 +173,10 @@ public class SummaryTests
     {
         var text = Summary.Build(Input(monthToDate: 2.10m, forecast: 6.00m));
 
-        StringAssert.Contains(text, "NZ$2.10");
-        StringAssert.Contains(text, "NZ$10.00");
-        StringAssert.Contains(text, "NZ$6.00");
-        StringAssert.Contains(text, "21%");
+        StringAssert.Contains(text, "NZ$2.10", StringComparison.Ordinal);
+        StringAssert.Contains(text, "NZ$10.00", StringComparison.Ordinal);
+        StringAssert.Contains(text, "NZ$6.00", StringComparison.Ordinal);
+        StringAssert.Contains(text, "21%", StringComparison.Ordinal);
     }
 
     [TestMethod]
@@ -180,8 +184,8 @@ public class SummaryTests
     {
         var text = Summary.Build(Input(forecast: 12.50m));
 
-        StringAssert.Contains(text, "ATTENTION");
-        StringAssert.Contains(text, "forecast");
+        StringAssert.Contains(text, "ATTENTION", StringComparison.Ordinal);
+        StringAssert.Contains(text, "forecast", StringComparison.Ordinal);
     }
 
     [TestMethod]
@@ -204,11 +208,11 @@ public class SummaryTests
 
         var text = Summary.Build(Input(heartbeats: heartbeats));
 
-        StringAssert.Contains(text, "Reaper A: last ran 12 min ago");
-        StringAssert.Contains(text, "Reaper B: STALE");
-        StringAssert.Contains(text, "3 h");
-        StringAssert.Contains(text, "Reaper C: NEVER RUN");
-        StringAssert.Contains(text, "ATTENTION");
+        StringAssert.Contains(text, "Reaper A: last ran 12 min ago", StringComparison.Ordinal);
+        StringAssert.Contains(text, "Reaper B: STALE", StringComparison.Ordinal);
+        StringAssert.Contains(text, "3 h", StringComparison.Ordinal);
+        StringAssert.Contains(text, "Reaper C: NEVER RUN", StringComparison.Ordinal);
+        StringAssert.Contains(text, "ATTENTION", StringComparison.Ordinal);
     }
 
     [TestMethod]
@@ -216,7 +220,7 @@ public class SummaryTests
     {
         var heartbeats = new[] { new ReaperHeartbeat("Reaper A", NzLocal(2026, 12, 22, 18, 0)) }; // exactly 2 h ago
 
-        StringAssert.Contains(Summary.Build(Input(heartbeats: heartbeats)), "Reaper A: STALE");
+        StringAssert.Contains(Summary.Build(Input(heartbeats: heartbeats)), "Reaper A: STALE", StringComparison.Ordinal);
     }
 
     [TestMethod]
@@ -224,9 +228,9 @@ public class SummaryTests
     {
         var text = Summary.Build(Input(defender: new[] { "VirtualMachines", "SqlServers" }));
 
-        StringAssert.Contains(text, "ATTENTION");
-        StringAssert.Contains(text, "VirtualMachines");
-        StringAssert.Contains(text, "SqlServers");
+        StringAssert.Contains(text, "ATTENTION", StringComparison.Ordinal);
+        StringAssert.Contains(text, "VirtualMachines", StringComparison.Ordinal);
+        StringAssert.Contains(text, "SqlServers", StringComparison.Ordinal);
     }
 
     [TestMethod]
@@ -234,8 +238,8 @@ public class SummaryTests
     {
         var text = Summary.Build(Input(alertRules: 7));
 
-        StringAssert.Contains(text, "no paid plans");
-        StringAssert.Contains(text, "Alert rules: 7");
+        StringAssert.Contains(text, "no paid plans", StringComparison.Ordinal);
+        StringAssert.Contains(text, "Alert rules: 7", StringComparison.Ordinal);
     }
 
     [TestMethod]
@@ -248,5 +252,86 @@ public class SummaryTests
             defender: new[] { "Plan" }));
 
         Assert.IsTrue(text.All(c => c < 128), "summary must be plain ASCII");
+    }
+
+    [TestMethod]
+    public void Summary_NoHeartbeatRecordsAtAll_FlagsBothExpectedReapers()
+    {
+        var text = Summary.Build(Input(heartbeats: Array.Empty<ReaperHeartbeat>()));
+
+        StringAssert.Contains(text, "Reaper A: NO HEARTBEAT RECORD", StringComparison.Ordinal);
+        StringAssert.Contains(text, "Reaper B: NO HEARTBEAT RECORD", StringComparison.Ordinal);
+        StringAssert.Contains(text, "ATTENTION", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public void Summary_OneReaperMissingFromTheList_IsFlagged()
+    {
+        var heartbeats = new[] { new ReaperHeartbeat("Reaper A", NzLocal(2026, 12, 22, 19, 50)) };
+
+        var text = Summary.Build(Input(heartbeats: heartbeats));
+
+        StringAssert.Contains(text, "Reaper A: last ran 10 min ago", StringComparison.Ordinal);
+        StringAssert.Contains(text, "Reaper B: NO HEARTBEAT RECORD", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public void Summary_LastSentDateInTheFuture_IsReportedAsAnAnomaly()
+    {
+        var text = Summary.Build(Input(lastSentNzDate: new DateOnly(2099, 1, 1)));
+
+        StringAssert.Contains(text, "ATTENTION", StringComparison.Ordinal);
+        StringAssert.Contains(text, "2099-01-01", StringComparison.Ordinal);
+        StringAssert.Contains(text, "ignored", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public void Summary_LastSentDateTodayOrEarlier_IsNotAnAnomaly()
+    {
+        Assert.IsFalse(Summary.Build(Input(lastSentNzDate: new DateOnly(2026, 12, 22))).Contains("ATTENTION", StringComparison.Ordinal));
+        Assert.IsFalse(Summary.Build(Input(lastSentNzDate: new DateOnly(2026, 12, 21))).Contains("ATTENTION", StringComparison.Ordinal));
+        Assert.IsFalse(Summary.Build(Input(lastSentNzDate: null)).Contains("ATTENTION", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void Summary_IsFutureDated_ComparesAgainstTheNzDate()
+    {
+        // 2026-12-22 20:00 NZDT is 07:00Z: the NZ date is the 22nd, even though it is early on the 22nd in UTC terms.
+        var now = NzLocal(2026, 12, 22, 20, 0);
+
+        Assert.IsTrue(Summary.IsFutureDated(now, new DateOnly(2026, 12, 23)));
+        Assert.IsFalse(Summary.IsFutureDated(now, new DateOnly(2026, 12, 22)));
+        Assert.IsFalse(Summary.IsFutureDated(now, null));
+    }
+
+    [TestMethod]
+    [DataRow("th-TH")]  // Buddhist calendar: a culture-sensitive date would print the year 2569
+    [DataRow("sv-SE")]  // uses a real minus sign (U+2212) for negative numbers
+    [DataRow("ar-SA")]
+    public void Summary_Build_IsTheSameUnderAnyCulture(string cultureName)
+    {
+        var input = Input(
+            labs: new[] { new RunningLab("rg-pe-lab-demo", NzLocal(2026, 12, 22, 20, 30), 0.40m) },
+            malformed: new[] { ("rg-pe-lab-bad", "bad") },
+            foreign: new[] { new ForeignGroup("rg-x", 1.5m) },
+            lastSentNzDate: new DateOnly(2099, 1, 1));
+
+        var original = System.Globalization.CultureInfo.CurrentCulture;
+        string expected;
+        string actual;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+            expected = Summary.Build(input);
+            System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo(cultureName);
+            actual = Summary.Build(input);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = original;
+        }
+
+        Assert.AreEqual(expected, actual);
+        StringAssert.Contains(actual, "2099-01-01", StringComparison.Ordinal);
     }
 }

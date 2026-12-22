@@ -13,7 +13,14 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
-    <AnalysisLevel>latest</AnalysisLevel>
+    <!-- Pinned, not "latest": a newer SDK must not add default-on analyzer rules and break the build with no code change. -->
+    <AnalysisLevel>10.0</AnalysisLevel>
+    <!--
+      Keep NuGet's vulnerability audit ON (it still prints a warning), but do not let a newly published advisory
+      (NU1901-NU1904) turn into a build error overnight: the safety net must stay buildable and deployable.
+    -->
+    <NuGetAudit>true</NuGetAudit>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
 

@@ -22,7 +22,8 @@ public sealed record SummaryInput(
     IReadOnlyList<string> PaidDefenderPlans,
     int AlertRuleCount,
     IReadOnlyList<(string Name, string Reason)> MalformedGroups,
-    IReadOnlyList<ForeignGroup> ForeignGroups);
+    IReadOnlyList<ForeignGroup> ForeignGroups,
+    DateOnly? LastSentNzDate = null);
 
 /// <summary>The 8 pm New Zealand daily summary: when it is due and what it says.</summary>
 public static class Summary
@@ -31,8 +32,9 @@ public static class Summary
 
     /// <summary>
     /// True when the summary should be sent now: it is 20:00 or later on the New Zealand wall clock AND no summary has
-    /// been sent for that New Zealand date. A last-sent date that is today or later (for example after a clock change)
-    /// counts as already sent, so a duplicate email is never sent. Daylight saving is handled by the time zone rules.
+    /// been recorded as sent for that New Zealand date. A last-sent date AFTER today never suppresses the summary (a
+    /// clock step back or a damaged record must not silence the daily safety email); <see cref="Build"/> reports it.
+    /// Daylight saving is handled by the time zone rules.
     /// </summary>
     public static bool IsDue(DateTimeOffset nowUtc, DateOnly? lastSentNzDate)
     {
@@ -42,9 +44,12 @@ public static class Summary
             return false;
         }
 
-        var today = DateOnly.FromDateTime(local.DateTime);
-        return lastSentNzDate is null || lastSentNzDate.Value < today;
+        return lastSentNzDate != DateOnly.FromDateTime(local.DateTime);
     }
+
+    /// <summary>True when the recorded last-sent date is later than today's New Zealand date (an anomaly worth reporting).</summary>
+    public static bool IsFutureDated(DateTimeOffset nowUtc, DateOnly? lastSentNzDate) =>
+        lastSentNzDate is { } last && last > NzDateOf(nowUtc);
 
     /// <summary>The New Zealand calendar date of an instant (what to record after sending the summary).</summary>
     public static DateOnly NzDateOf(DateTimeOffset nowUtc) =>
@@ -65,7 +70,7 @@ public static class Summary
         sb.AppendLine();
 
         // ---- running labs
-        sb.AppendLine($"Running labs: {input.RunningLabs.Count}");
+        sb.AppendLine(Inv($"Running labs: {input.RunningLabs.Count}"));
         if (input.RunningLabs.Count == 0)
         {
             sb.AppendLine("  No labs are running.");
@@ -78,10 +83,10 @@ public static class Summary
                 ? "in " + Span(remaining)
                 : "overdue by " + Span(-remaining) + " - a reaper should delete it";
             var cost = lab.CostSoFarNzd is { } c ? ", cost so far " + CostGate.Nzd(c) : string.Empty;
-            sb.AppendLine($"  - {lab.Name} expires {FormatNz(lab.ExpiresUtc, zone, "yyyy-MM-dd HH:mm")} {ZoneName(lab.ExpiresUtc, zone)} ({when}){cost}");
+            sb.AppendLine(Inv($"  - {lab.Name} expires {FormatNz(lab.ExpiresUtc, zone, "yyyy-MM-dd HH:mm")} {ZoneName(lab.ExpiresUtc, zone)} ({when}){cost}"));
             if (remaining <= TimeSpan.Zero)
             {
-                attention.Add($"Lab {lab.Name} is past its expiry and still running.");
+                attention.Add(Inv($"Lab {lab.Name} is past its expiry and still running."));
             }
         }
 
@@ -92,35 +97,58 @@ public static class Summary
             ? 0
             : (int)Math.Round(input.MonthToDateNzd / GuardSettings.MonthlyBudgetNzd * 100m, MidpointRounding.AwayFromZero);
         sb.AppendLine("Spend this month");
-        sb.AppendLine($"  Month to date: {CostGate.Nzd(input.MonthToDateNzd)} of {CostGate.Nzd(GuardSettings.MonthlyBudgetNzd)} ({percent}%)");
-        sb.AppendLine($"  Forecast for the month: {CostGate.Nzd(input.ForecastNzd)}");
+        sb.AppendLine(Inv($"  Month to date: {CostGate.Nzd(input.MonthToDateNzd)} of {CostGate.Nzd(GuardSettings.MonthlyBudgetNzd)} ({percent}%)"));
+        sb.AppendLine(Inv($"  Forecast for the month: {CostGate.Nzd(input.ForecastNzd)}"));
         if (input.ForecastNzd > GuardSettings.MonthlyBudgetNzd)
         {
-            attention.Add($"The forecast {CostGate.Nzd(input.ForecastNzd)} is over the {CostGate.Nzd(GuardSettings.MonthlyBudgetNzd)} monthly budget.");
+            attention.Add(Inv($"The forecast {CostGate.Nzd(input.ForecastNzd)} is over the {CostGate.Nzd(GuardSettings.MonthlyBudgetNzd)} monthly budget."));
         }
 
         sb.AppendLine();
 
         // ---- the safety net itself
         sb.AppendLine("Safety net");
+        // Every expected reaper is listed, so one with no record at all cannot hide behind an empty or short list.
+        var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var beats = new List<(string Name, ReaperHeartbeat? Beat)>();
+        foreach (var expected in GuardSettings.ExpectedReapers)
+        {
+            listed.Add(expected);
+            beats.Add((expected, LatestBeat(input.Heartbeats, expected)));
+        }
+
         foreach (var beat in input.Heartbeats)
         {
-            if (beat.LastRunUtc is not { } last)
+            if (listed.Add(beat.Name))
             {
-                sb.AppendLine($"  {beat.Name}: NEVER RUN");
-                attention.Add($"{beat.Name} has never reported in.");
-                continue;
+                beats.Add((beat.Name, LatestBeat(input.Heartbeats, beat.Name)));
             }
+        }
 
-            var age = now - last;
-            if (age >= GuardSettings.HeartbeatStaleAfter)
+        foreach (var (name, beat) in beats)
+        {
+            if (beat is null)
             {
-                sb.AppendLine($"  {beat.Name}: STALE - last ran {Span(age)} ago (limit {Span(GuardSettings.HeartbeatStaleAfter)})");
-                attention.Add($"{beat.Name} has not run for {Span(age)}.");
+                sb.AppendLine(Inv($"  {name}: NO HEARTBEAT RECORD"));
+                attention.Add(Inv($"{name} has no heartbeat record at all (never set up, or the record could not be read)."));
+            }
+            else if (beat.LastRunUtc is not { } last)
+            {
+                sb.AppendLine(Inv($"  {name}: NEVER RUN"));
+                attention.Add(Inv($"{name} has never reported in."));
             }
             else
             {
-                sb.AppendLine($"  {beat.Name}: last ran {Span(age < TimeSpan.Zero ? TimeSpan.Zero : age)} ago");
+                var age = now - last;
+                if (age >= GuardSettings.HeartbeatStaleAfter)
+                {
+                    sb.AppendLine(Inv($"  {name}: STALE - last ran {Span(age)} ago (limit {Span(GuardSettings.HeartbeatStaleAfter)})"));
+                    attention.Add(Inv($"{name} has not run for {Span(age)}."));
+                }
+                else
+                {
+                    sb.AppendLine(Inv($"  {name}: last ran {Span(age < TimeSpan.Zero ? TimeSpan.Zero : age)} ago"));
+                }
             }
         }
 
@@ -134,7 +162,14 @@ public static class Summary
             attention.Add("Paid Defender for Cloud plans are on: " + string.Join(", ", input.PaidDefenderPlans) + ".");
         }
 
-        sb.AppendLine($"  Alert rules: {input.AlertRuleCount}");
+        sb.AppendLine(Inv($"  Alert rules: {input.AlertRuleCount}"));
+        if (IsFutureDated(now, input.LastSentNzDate))
+        {
+            attention.Add(
+                Inv($"The recorded last-sent date {input.LastSentNzDate:yyyy-MM-dd} is in the future (clock change or damaged record); ")
+                + "it was ignored and this summary was sent anyway.");
+        }
+
         sb.AppendLine();
 
         // ---- look-alikes and other projects
@@ -143,11 +178,11 @@ public static class Summary
             sb.AppendLine("Resource groups that look like labs but fail a check (never deleted)");
             foreach (var (name, reason) in input.MalformedGroups)
             {
-                sb.AppendLine($"  - {name}: {reason}");
+                sb.AppendLine(Inv($"  - {name}: {reason}"));
             }
 
             sb.AppendLine();
-            attention.Add($"{input.MalformedGroups.Count} resource group(s) look like labs but fail a check; look at them by hand.");
+            attention.Add(Inv($"{input.MalformedGroups.Count} resource group(s) look like labs but fail a check; look at them by hand."));
         }
 
         if (input.ForeignGroups.Count > 0)
@@ -155,13 +190,13 @@ public static class Summary
             sb.AppendLine("Other resource groups in this subscription (not this project, only reported)");
             foreach (var group in input.ForeignGroups)
             {
-                sb.AppendLine($"  - {group.Name}: {CostGate.Nzd(group.CostNzd)} this month");
+                sb.AppendLine(Inv($"  - {group.Name}: {CostGate.Nzd(group.CostNzd)} this month"));
             }
 
             var costing = input.ForeignGroups.Count(g => g.CostNzd > 0);
             if (costing > 0)
             {
-                attention.Add($"{costing} resource group(s) outside this project are costing money.");
+                attention.Add(Inv($"{costing} resource group(s) outside this project are costing money."));
             }
         }
 
@@ -196,16 +231,34 @@ public static class Summary
     private static string ZoneName(DateTimeOffset instant, TimeZoneInfo zone) =>
         zone.IsDaylightSavingTime(TimeZoneInfo.ConvertTime(instant, zone)) ? "NZDT" : "NZST";
 
+    /// <summary>Formats with the invariant culture, so the text is the same on every machine (plain ASCII digits and dates).</summary>
+    private static string Inv(FormattableString text) => FormattableString.Invariant(text);
+
+    private static ReaperHeartbeat? LatestBeat(IReadOnlyList<ReaperHeartbeat> beats, string name)
+    {
+        ReaperHeartbeat? best = null;
+        foreach (var beat in beats)
+        {
+            if (string.Equals(beat.Name, name, StringComparison.OrdinalIgnoreCase)
+                && (best is null || (beat.LastRunUtc ?? DateTimeOffset.MinValue) > (best.LastRunUtc ?? DateTimeOffset.MinValue)))
+            {
+                best = beat;
+            }
+        }
+
+        return best;
+    }
+
     private static string Span(TimeSpan span)
     {
         var totalMinutes = (int)Math.Round(span.TotalMinutes, MidpointRounding.AwayFromZero);
         if (totalMinutes < 60)
         {
-            return $"{totalMinutes} min";
+            return Inv($"{totalMinutes} min");
         }
 
         var hours = totalMinutes / 60;
         var minutes = totalMinutes % 60;
-        return minutes == 0 ? $"{hours} h" : $"{hours} h {minutes} min";
+        return minutes == 0 ? Inv($"{hours} h") : Inv($"{hours} h {minutes} min");
     }
 }

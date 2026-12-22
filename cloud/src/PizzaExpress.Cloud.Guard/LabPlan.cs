@@ -87,12 +87,6 @@ public static class LabRules
         }
 
         // From here the name has the exact lab prefix, so it must pass every check or it is reported.
-        if (name.Length == GuardSettings.LabPrefix.Length)
-        {
-            reason = $"name is only the prefix '{GuardSettings.LabPrefix}' with no lab name";
-            return LabVerdict.Malformed;
-        }
-
         if (projectTag.Missing)
         {
             reason = $"lab-prefixed name but tag '{GuardSettings.ProjectTagKey}' is missing";
@@ -115,6 +109,14 @@ public static class LabRules
 
             reason = $"belongs to another project ('{GuardSettings.ProjectTagKey}={projectTag.Value}'); never touched";
             return LabVerdict.NotOurs;
+        }
+
+        if (!IsValidLabName(name))
+        {
+            reason = FormattableString.Invariant(
+                $"name must be '{GuardSettings.LabPrefix}' plus 1 to {GuardSettings.MaxLabNameSuffixLength} characters ")
+                + "(a-z, 0-9 or dash, starting and ending with a letter or digit); anything else is never deleted";
+            return LabVerdict.Malformed;
         }
 
         if (tierTag.Missing || tierTag.CaseVariantKey || !tierTag.IsExact(GuardSettings.TierLab))
@@ -145,6 +147,15 @@ public static class LabRules
             return LabVerdict.Malformed;
         }
 
+        if (expires - now > GuardSettings.MaxLabLength + GuardSettings.ExpiryClockSkewAllowance)
+        {
+            // `lab up` never writes an expiry more than 8 hours ahead, so this was edited by hand or came from a bug.
+            // It is not provably expired, so it is not deleted, but it must not be silently exempt either.
+            reason = FormattableString.Invariant(
+                $"'{GuardSettings.ExpiresTagKey}' is {FormatExpires(expires)}, more than the maximum lab length of {GuardSettings.MaxLabLength.TotalHours:0} hours ahead; the expiry cannot be trusted");
+            return LabVerdict.Malformed;
+        }
+
         if (expires <= now)
         {
             reason = $"lab expired at {FormatExpires(expires)}";
@@ -153,6 +164,35 @@ public static class LabRules
 
         reason = $"lab active until {FormatExpires(expires)}";
         return LabVerdict.LabActive;
+    }
+
+    /// <summary>
+    /// True when <paramref name="name"/> is exactly <c>rg-pe-lab-</c> plus 1 to 50 characters from a-z, 0-9 and dash,
+    /// starting and ending with a letter or digit (no spaces, no upper case, no trailing or doubled leading dash).
+    /// <c>lab up</c> uses the same rule, so a lab it creates is always one the reapers accept.
+    /// </summary>
+    public static bool IsValidLabName(string? name)
+    {
+        if (name is null || !name.StartsWith(GuardSettings.LabPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var suffix = name.AsSpan(GuardSettings.LabPrefix.Length);
+        if (suffix.Length is < 1 or > GuardSettings.MaxLabNameSuffixLength)
+        {
+            return false;
+        }
+
+        foreach (var c in suffix)
+        {
+            if (c is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '-'))
+            {
+                return false;
+            }
+        }
+
+        return suffix[0] != '-' && suffix[^1] != '-';
     }
 
     /// <summary>
@@ -169,7 +209,7 @@ public static class LabRules
         if (requested > GuardSettings.MaxLabLength)
         {
             throw new ArgumentOutOfRangeException(
-                nameof(requested), requested, $"A lab may last at most {GuardSettings.MaxLabLength.TotalHours:0} hours.");
+                nameof(requested), requested, FormattableString.Invariant($"A lab may last at most {GuardSettings.MaxLabLength.TotalHours:0} hours."));
         }
 
         var utc = now.ToUniversalTime() + requested;
@@ -181,30 +221,57 @@ public static class LabRules
         value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>
-    /// Works out what a reaper pass may do. Only <see cref="LabVerdict.LabExpired"/> groups are deleted. Malformed groups,
-    /// and groups that merely look like labs (name close to the prefix, or tagged as this project), are reported.
+    /// Works out what a reaper pass may do. Only <see cref="LabVerdict.LabExpired"/> groups are deleted, each name once
+    /// (Azure resource group names are case-insensitive). If the same name appears with any other verdict, the group fails
+    /// a lab check and is not deleted; that conflict is reported. Malformed groups, and groups that merely look like labs
+    /// (name close to the prefix, or tagged as this project), are reported too.
     /// </summary>
     public static ReapPlan Plan(IEnumerable<ResourceGroupInfo> groups, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(groups);
 
-        var delete = new List<string>();
+        var expired = new List<string>();
+        var expiredSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var failedAnyCheck = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var report = new List<(string Name, string Reason)>();
 
         foreach (var rg in groups)
         {
             var verdict = Classify(rg, now, out var reason);
-            switch (verdict)
+            var name = rg.Name ?? string.Empty;
+
+            if (verdict == LabVerdict.LabExpired)
             {
-                case LabVerdict.LabExpired:
-                    delete.Add(rg.Name);
-                    break;
-                case LabVerdict.Malformed:
-                    report.Add((rg.Name, reason));
-                    break;
-                case LabVerdict.NotOurs when IsLookAlike(rg):
-                    report.Add((rg.Name, reason + " (looks like part of this project)"));
-                    break;
+                if (expiredSeen.Add(name))
+                {
+                    expired.Add(name);
+                }
+
+                continue;
+            }
+
+            failedAnyCheck.Add(name);
+
+            if (verdict == LabVerdict.Malformed)
+            {
+                report.Add((name, reason));
+            }
+            else if (verdict == LabVerdict.NotOurs && IsLookAlike(rg))
+            {
+                report.Add((name, reason + " (looks like part of this project)"));
+            }
+        }
+
+        var delete = new List<string>();
+        foreach (var name in expired)
+        {
+            if (failedAnyCheck.Contains(name))
+            {
+                report.Add((name, "listed more than once with different results; not deleted"));
+            }
+            else
+            {
+                delete.Add(name);
             }
         }
 
@@ -220,7 +287,7 @@ public static class LabRules
     {
         ArgumentNullException.ThrowIfNull(rg);
 
-        var name = rg.Name ?? string.Empty;
+        var name = (rg.Name ?? string.Empty).Trim();
         if (name.StartsWith(GuardSettings.LabPrefix.TrimEnd('-'), StringComparison.OrdinalIgnoreCase))
         {
             return true;

@@ -94,7 +94,7 @@ public class LabRulesTests
         var verdict = LabRules.Classify(rg, Now, out var reason);
 
         Assert.AreEqual(LabVerdict.Malformed, verdict);
-        StringAssert.Contains(reason, "project");
+        StringAssert.Contains(reason, "project", StringComparison.Ordinal);
     }
 
     [TestMethod]
@@ -146,7 +146,7 @@ public class LabRulesTests
         var verdict = LabRules.Classify(Lab("rg-pe-lab-demo", expires), Now, out var reason);
 
         Assert.AreEqual(LabVerdict.Malformed, verdict);
-        StringAssert.Contains(reason, "expires");
+        StringAssert.Contains(reason, "expires", StringComparison.Ordinal);
     }
 
     [TestMethod]

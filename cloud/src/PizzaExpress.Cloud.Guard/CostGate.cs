@@ -16,6 +16,9 @@ public enum CostOutcome
     Allowed,
     RefusedOverAllowance,
     RefusedMissingPrice,
+
+    /// <summary>The estimate itself is not usable (no missing-price list, or a negative total): refused, never guessed.</summary>
+    RefusedInvalidEstimate,
 }
 
 public sealed record CostDecision(CostOutcome Outcome, string Message)
@@ -27,18 +30,32 @@ public sealed record CostDecision(CostOutcome Outcome, string Message)
 public static class CostGate
 {
     /// <summary>
-    /// Refuses (fails closed) when any price is missing, when this month's lab spend plus the estimate would pass the
-    /// lab allowance (NZ$5.00), or when this month's total spend plus the estimate would pass the budget (NZ$10.00).
-    /// Landing exactly on a limit is allowed.
+    /// Refuses (fails closed) when the estimate is unusable (no missing-price list, negative total), when any price is
+    /// missing, when this month's lab spend plus the estimate would pass the lab allowance (NZ$5.00), or when this
+    /// month's total spend plus the estimate would pass the budget (NZ$10.00). Landing exactly on a limit is allowed.
+    /// The month's total is never taken as less than what labs alone have spent (lagging data cannot under-count).
     /// </summary>
     public static CostDecision Check(LabCostEstimate estimate, decimal monthToDateNzd, decimal labSpentThisMonthNzd)
     {
         ArgumentNullException.ThrowIfNull(estimate);
-        ArgumentOutOfRangeException.ThrowIfNegative(estimate.TotalNzd);
         ArgumentOutOfRangeException.ThrowIfNegative(monthToDateNzd);
         ArgumentOutOfRangeException.ThrowIfNegative(labSpentThisMonthNzd);
 
-        if (estimate.Missing is { Count: > 0 })
+        if (estimate.Missing is null)
+        {
+            return new CostDecision(
+                CostOutcome.RefusedInvalidEstimate,
+                "Lab refused: the cost estimate has no list of missing prices, so it cannot be trusted.");
+        }
+
+        if (estimate.TotalNzd < 0)
+        {
+            return new CostDecision(
+                CostOutcome.RefusedInvalidEstimate,
+                $"Lab refused: the cost estimate is negative ({Nzd(estimate.TotalNzd)}), so it cannot be trusted.");
+        }
+
+        if (estimate.Missing.Count > 0)
         {
             return new CostDecision(
                 CostOutcome.RefusedMissingPrice,
@@ -55,12 +72,13 @@ public static class CostGate
                 + $"is {Nzd(labTotal)}, over the {Nzd(GuardSettings.LabAllowanceNzd)} monthly lab allowance.");
         }
 
-        var monthTotal = monthToDateNzd + estimate.TotalNzd;
+        var monthSoFar = Math.Max(monthToDateNzd, labSpentThisMonthNzd);
+        var monthTotal = monthSoFar + estimate.TotalNzd;
         if (monthTotal > GuardSettings.MonthlyBudgetNzd)
         {
             return new CostDecision(
                 CostOutcome.RefusedOverAllowance,
-                $"Lab refused: estimated {Nzd(estimate.TotalNzd)} plus {Nzd(monthToDateNzd)} spent so far this month "
+                $"Lab refused: estimated {Nzd(estimate.TotalNzd)} plus {Nzd(monthSoFar)} spent so far this month "
                 + $"is {Nzd(monthTotal)}, over the {Nzd(GuardSettings.MonthlyBudgetNzd)} monthly budget.");
         }
 

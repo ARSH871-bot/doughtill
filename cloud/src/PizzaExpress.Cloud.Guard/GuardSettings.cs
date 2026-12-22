@@ -23,11 +23,23 @@ public static class GuardSettings
     public static readonly TimeSpan DefaultLabLength = TimeSpan.FromHours(2);
     public static readonly TimeSpan MaxLabLength = TimeSpan.FromHours(8);
 
+    /// <summary>
+    /// An <c>expires</c> tag more than <see cref="MaxLabLength"/> plus this much ahead of now cannot have come from
+    /// <c>lab up</c>; the group is reported as malformed (it is never deleted, but it is never silently ignored either).
+    /// </summary>
+    public static readonly TimeSpan ExpiryClockSkewAllowance = TimeSpan.FromMinutes(5);
+
+    /// <summary>A lab name is <see cref="LabPrefix"/> plus 1 to this many characters from a-z, 0-9 and dash.</summary>
+    public const int MaxLabNameSuffixLength = 50;
+
     /// <summary>Reaper A (inside Azure) runs this often.</summary>
     public static readonly TimeSpan ReaperAInterval = TimeSpan.FromMinutes(15);
 
     /// <summary>Reaper B (GitHub Actions) runs this often.</summary>
     public static readonly TimeSpan ReaperBInterval = TimeSpan.FromHours(1);
+
+    /// <summary>The reapers the daily summary expects a heartbeat record from; one with no record at all is flagged.</summary>
+    public static readonly IReadOnlyList<string> ExpectedReapers = new[] { "Reaper A", "Reaper B" };
 
     /// <summary>A reaper that has not run for this long is reported as not running.</summary>
     public static readonly TimeSpan HeartbeatStaleAfter = TimeSpan.FromHours(2);

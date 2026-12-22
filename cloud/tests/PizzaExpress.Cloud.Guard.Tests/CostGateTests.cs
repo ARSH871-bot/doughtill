@@ -33,7 +33,7 @@ public class CostGateTests
 
         Assert.AreEqual(CostOutcome.RefusedOverAllowance, decision.Outcome);
         Assert.IsFalse(decision.IsAllowed);
-        StringAssert.Contains(decision.Message, "NZ$5.00");
+        StringAssert.Contains(decision.Message, "NZ$5.00", StringComparison.Ordinal);
     }
 
     [TestMethod]
@@ -43,7 +43,7 @@ public class CostGateTests
         var decision = CostGate.Check(Estimate(1.00m), monthToDateNzd: 9.50m, labSpentThisMonthNzd: 0.50m);
 
         Assert.AreEqual(CostOutcome.RefusedOverAllowance, decision.Outcome);
-        StringAssert.Contains(decision.Message, "NZ$10.00");
+        StringAssert.Contains(decision.Message, "NZ$10.00", StringComparison.Ordinal);
     }
 
     [TestMethod]
@@ -55,7 +55,7 @@ public class CostGateTests
 
         Assert.AreEqual(CostOutcome.RefusedMissingPrice, decision.Outcome);
         Assert.IsFalse(decision.IsAllowed);
-        StringAssert.Contains(decision.Message, "Standard_B1s");
+        StringAssert.Contains(decision.Message, "Standard_B1s", StringComparison.Ordinal);
     }
 
     [TestMethod]
@@ -79,9 +79,39 @@ public class CostGateTests
     }
 
     [TestMethod]
-    public void CostGate_NegativeInputs_Throw()
+    public void CostGate_NullMissingList_FailsClosed()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => CostGate.Check(Estimate(-1m), 0m, 0m));
+        // An estimate that never filled in its list of missing prices (for example a half-deserialised one) is not trusted.
+        var decision = CostGate.Check(new LabCostEstimate(0.10m, null!), monthToDateNzd: 0m, labSpentThisMonthNzd: 0m);
+
+        Assert.AreEqual(CostOutcome.RefusedInvalidEstimate, decision.Outcome);
+        Assert.IsFalse(decision.IsAllowed);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(decision.Message));
+    }
+
+    [TestMethod]
+    public void CostGate_NegativeEstimate_Refused()
+    {
+        var decision = CostGate.Check(Estimate(-1m), monthToDateNzd: 0m, labSpentThisMonthNzd: 0m);
+
+        Assert.AreEqual(CostOutcome.RefusedInvalidEstimate, decision.Outcome);
+        Assert.IsFalse(decision.IsAllowed);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(decision.Message));
+    }
+
+    [TestMethod]
+    public void CostGate_MonthToDateBelowLabSpend_UsesTheLargerOfTheTwo()
+    {
+        // Lagging or inconsistent data: month-to-date says 0 but labs already spent 3. The month cannot be less than labs.
+        var decision = CostGate.Check(Estimate(1.00m), monthToDateNzd: 0m, labSpentThisMonthNzd: 3.00m);
+
+        Assert.IsTrue(decision.IsAllowed);
+        StringAssert.Contains(decision.Message, "NZ$4.00 of NZ$10.00", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public void CostGate_NegativeMonthToDateOrLabSpend_Throw()
+    {
         Assert.Throws<ArgumentOutOfRangeException>(() => CostGate.Check(Estimate(1m), -1m, 0m));
         Assert.Throws<ArgumentOutOfRangeException>(() => CostGate.Check(Estimate(1m), 0m, -1m));
     }
