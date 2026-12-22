@@ -320,6 +320,12 @@ public static class LabRules
         return false;
     }
 
+    /// <summary>
+    /// Reads an <c>expires</c> tag value exactly as <see cref="Classify"/> does (ISO-8601 UTC ending in <c>Z</c>); false for anything else.
+    /// For reports that need the time of a group already classified as a lab.
+    /// </summary>
+    public static bool TryReadExpires(string? text, out DateTimeOffset value) => TryParseExpires(text, out value);
+
     private static bool TryParseExpires(string? text, out DateTimeOffset value)
     {
         value = default;

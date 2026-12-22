@@ -252,4 +252,17 @@ public class LabRulesHardeningTests
         Assert.AreEqual(TimeSpan.FromMinutes(5), GuardSettings.ExpiryClockSkewAllowance);
         CollectionAssert.AreEqual(new[] { "Reaper A", "Reaper B" }, GuardSettings.ExpectedReapers.ToArray());
     }
+
+    [TestMethod]
+    public void TryReadExpires_ReadsWhatFormatExpiresWrites_AndRefusesTheRest()
+    {
+        var moment = new DateTimeOffset(2026, 12, 22, 5, 30, 15, TimeSpan.Zero);
+
+        Assert.IsTrue(LabRules.TryReadExpires(LabRules.FormatExpires(moment), out var read));
+        Assert.AreEqual(moment, read);
+        Assert.IsFalse(LabRules.TryReadExpires("2026-12-22T05:30:15+13:00", out _));
+        Assert.IsFalse(LabRules.TryReadExpires("2026-12-22 05:30:15", out _));
+        Assert.IsFalse(LabRules.TryReadExpires(null, out _));
+        Assert.IsFalse(LabRules.TryReadExpires(string.Empty, out _));
+    }
 }

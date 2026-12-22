@@ -39,7 +39,33 @@ public static class GuardSettings
     public static readonly TimeSpan ReaperBInterval = TimeSpan.FromHours(1);
 
     /// <summary>The reapers the daily summary expects a heartbeat record from; one with no record at all is flagged.</summary>
-    public static readonly IReadOnlyList<string> ExpectedReapers = new[] { "Reaper A", "Reaper B" };
+    public static readonly IReadOnlyList<string> ExpectedReapers = new[] { ReaperAName, ReaperBName };
+
+    /// <summary>The heartbeat name of the reaper that runs inside Azure (the Functions app).</summary>
+    public const string ReaperAName = "Reaper A";
+
+    /// <summary>The heartbeat name of the reaper that runs from GitHub Actions (<c>pe-lab reap --once</c>).</summary>
+    public const string ReaperBName = "Reaper B";
+
+    /// <summary>
+    /// How long an emergency stop holds its lease: longer than one run (list, delete every lab, wait for each to be gone), short
+    /// enough that a crashed run does not block the next emergency for long. A throw when taking the lease never blocks the stop.
+    /// </summary>
+    public static readonly TimeSpan EmergencyLeaseDuration = TimeSpan.FromMinutes(15);
+
+    public const string EmergencyLeaseName = "emergency-stop";
+
+    /// <summary>A reaper reads month-to-date cost itself at most this often (ruling R-C6); cost data lags, so more often only risks throttling.</summary>
+    public static readonly TimeSpan CostCheckInterval = TimeSpan.FromHours(1);
+
+    /// <summary>A reaper run starts at a fixed minute, so an hourly check can start up to this much early and still count as an hour.</summary>
+    public static readonly TimeSpan CostCheckSlack = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// The second notification channel (ruling R-C11): a log line that starts with this text. The guard's one log-search alert
+    /// emails any line that starts with it, so an alert still arrives when the email service itself is broken.
+    /// </summary>
+    public const string AlertLogPrefix = "GUARD-ALERT";
 
     /// <summary>A reaper that has not run for this long is reported as not running.</summary>
     public static readonly TimeSpan HeartbeatStaleAfter = TimeSpan.FromHours(2);

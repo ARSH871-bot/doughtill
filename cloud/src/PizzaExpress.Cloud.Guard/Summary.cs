@@ -12,6 +12,9 @@ public sealed record ReaperHeartbeat(string Name, DateTimeOffset? LastRunUtc);
 /// <summary>A resource group that is not part of this project, with what it costs this month.</summary>
 public sealed record ForeignGroup(string Name, decimal CostNzd);
 
+/// <summary>One line of "what cost the most this month": a service and meter (or a resource) with its month-to-date cost.</summary>
+public sealed record CostItem(string Name, decimal CostNzd);
+
 /// <summary>Everything the daily summary reports. All times are UTC instants; the text shows New Zealand time.</summary>
 public sealed record SummaryInput(
     DateTimeOffset NowUtc,
@@ -23,7 +26,23 @@ public sealed record SummaryInput(
     int AlertRuleCount,
     IReadOnlyList<(string Name, string Reason)> MalformedGroups,
     IReadOnlyList<ForeignGroup> ForeignGroups,
-    DateOnly? LastSentNzDate = null);
+    DateOnly? LastSentNzDate = null)
+{
+    /// <summary>Why the cost figures are not known (cost data lags or is missing). When set, <see cref="MonthToDateNzd"/> and <see cref="ForecastNzd"/> are ignored: the summary says "unavailable", never 0.</summary>
+    public string? CostUnavailableReason { get; init; }
+
+    /// <summary>Why the Defender for Cloud check could not be made; when set the summary says "not checked", never "no paid plans".</summary>
+    public string? DefenderUnavailableReason { get; init; }
+
+    /// <summary>Why the alert rules could not be counted; when set the summary says "not counted", never a number.</summary>
+    public string? AlertRulesUnavailableReason { get; init; }
+
+    /// <summary>The month's biggest cost items, largest first, so an unexpected meter shows within a day (ruling R-C10). <c>null</c> = not read, no section.</summary>
+    public IReadOnlyList<CostItem>? TopCostItems { get; init; }
+
+    /// <summary>Other data gaps the owner should know about (a list that could not be read); each becomes an ATTENTION line.</summary>
+    public IReadOnlyList<string>? Notes { get; init; }
+}
 
 /// <summary>The 8 pm New Zealand daily summary: when it is due and what it says.</summary>
 public static class Summary
@@ -45,6 +64,16 @@ public static class Summary
         }
 
         return lastSentNzDate != DateOnly.FromDateTime(local.DateTime);
+    }
+
+    /// <summary>
+    /// True during the first 15 minutes of the summary hour (20:00 to 20:14 New Zealand time). Used only when the last-sent record
+    /// cannot be read: the summary then goes out in this one window (once, by the first timer run in it) instead of on every run.
+    /// </summary>
+    public static bool IsInFirstWindow(DateTimeOffset nowUtc)
+    {
+        var local = TimeZoneInfo.ConvertTime(nowUtc, NzZone);
+        return local.Hour == GuardSettings.SummaryHourLocal && local.Minute < 15;
     }
 
     /// <summary>True when the recorded last-sent date is later than today's New Zealand date (an anomaly worth reporting).</summary>
@@ -93,15 +122,41 @@ public static class Summary
         sb.AppendLine();
 
         // ---- spend
-        var percent = GuardSettings.MonthlyBudgetNzd == 0
-            ? 0
-            : (int)Math.Round(input.MonthToDateNzd / GuardSettings.MonthlyBudgetNzd * 100m, MidpointRounding.AwayFromZero);
         sb.AppendLine("Spend this month");
-        sb.AppendLine(Inv($"  Month to date: {CostGate.Nzd(input.MonthToDateNzd)} of {CostGate.Nzd(GuardSettings.MonthlyBudgetNzd)} ({percent}%)"));
-        sb.AppendLine(Inv($"  Forecast for the month: {CostGate.Nzd(input.ForecastNzd)}"));
-        if (input.ForecastNzd > GuardSettings.MonthlyBudgetNzd)
+        if (!string.IsNullOrWhiteSpace(input.CostUnavailableReason))
         {
-            attention.Add(Inv($"The forecast {CostGate.Nzd(input.ForecastNzd)} is over the {CostGate.Nzd(GuardSettings.MonthlyBudgetNzd)} monthly budget."));
+            // Never print 0 for a figure that is not known: an outage must not look like "nothing spent".
+            var reason = Adapters.LogRedaction.Redact(input.CostUnavailableReason);
+            sb.AppendLine("  Month to date: UNAVAILABLE - " + reason);
+            sb.AppendLine("  Forecast for the month: UNAVAILABLE");
+            attention.Add("Cost data is unavailable (" + reason + "), so spend is not known. Time-based reaping still protects; the budget alerts may be late.");
+        }
+        else
+        {
+            var percent = GuardSettings.MonthlyBudgetNzd == 0
+                ? 0
+                : (int)Math.Round(input.MonthToDateNzd / GuardSettings.MonthlyBudgetNzd * 100m, MidpointRounding.AwayFromZero);
+            sb.AppendLine(Inv($"  Month to date: {CostGate.Nzd(input.MonthToDateNzd)} of {CostGate.Nzd(GuardSettings.MonthlyBudgetNzd)} ({percent}%)"));
+            sb.AppendLine(Inv($"  Forecast for the month: {CostGate.Nzd(input.ForecastNzd)}"));
+            if (input.ForecastNzd > GuardSettings.MonthlyBudgetNzd)
+            {
+                attention.Add(Inv($"The forecast {CostGate.Nzd(input.ForecastNzd)} is over the {CostGate.Nzd(GuardSettings.MonthlyBudgetNzd)} monthly budget."));
+            }
+        }
+
+        if (input.TopCostItems is { } top)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Biggest costs this month");
+            if (top.Count == 0)
+            {
+                sb.AppendLine("  (nothing billed yet)");
+            }
+
+            foreach (var item in top)
+            {
+                sb.AppendLine(Inv($"  - {Adapters.LogRedaction.Redact(item.Name)}: {CostGate.Nzd(item.CostNzd)}"));
+            }
         }
 
         sb.AppendLine();
@@ -152,7 +207,13 @@ public static class Summary
             }
         }
 
-        if (input.PaidDefenderPlans.Count == 0)
+        if (!string.IsNullOrWhiteSpace(input.DefenderUnavailableReason))
+        {
+            var reason = Adapters.LogRedaction.Redact(input.DefenderUnavailableReason);
+            sb.AppendLine("  Defender for Cloud: NOT CHECKED - " + reason);
+            attention.Add("Defender for Cloud could not be checked (" + reason + "); a paid plan would not be seen.");
+        }
+        else if (input.PaidDefenderPlans.Count == 0)
         {
             sb.AppendLine("  Defender for Cloud: no paid plans on");
         }
@@ -162,7 +223,15 @@ public static class Summary
             attention.Add("Paid Defender for Cloud plans are on: " + string.Join(", ", input.PaidDefenderPlans) + ".");
         }
 
-        sb.AppendLine(Inv($"  Alert rules: {input.AlertRuleCount}"));
+        if (!string.IsNullOrWhiteSpace(input.AlertRulesUnavailableReason))
+        {
+            sb.AppendLine("  Alert rules: NOT COUNTED - " + Adapters.LogRedaction.Redact(input.AlertRulesUnavailableReason));
+        }
+        else
+        {
+            sb.AppendLine(Inv($"  Alert rules: {input.AlertRuleCount}"));
+        }
+
         if (IsFutureDated(now, input.LastSentNzDate))
         {
             attention.Add(
@@ -197,6 +266,14 @@ public static class Summary
             if (costing > 0)
             {
                 attention.Add(Inv($"{costing} resource group(s) outside this project are costing money."));
+            }
+        }
+
+        foreach (var note in input.Notes ?? Array.Empty<string>())
+        {
+            if (!string.IsNullOrWhiteSpace(note))
+            {
+                attention.Add(Adapters.LogRedaction.Redact(note));
             }
         }
 
@@ -249,7 +326,8 @@ public static class Summary
         return best;
     }
 
-    private static string Span(TimeSpan span)
+    /// <summary>A short, plain description of a length of time: "45 min", "2 h", "1 h 30 min" (rounded to the minute).</summary>
+    public static string Span(TimeSpan span)
     {
         var totalMinutes = (int)Math.Round(span.TotalMinutes, MidpointRounding.AwayFromZero);
         if (totalMinutes < 60)

@@ -1,0 +1,13 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
+    "GUARD_SUBSCRIPTION_ID": "<subscription-id: a GUID>",
+    "GUARD_STATE_TABLE_ENDPOINT": "https://<guard-storage-account>.table.core.windows.net",
+    "GUARD_STATE_TABLE_NAME": "guardstate",
+    "GUARD_COMMUNICATION_ENDPOINT": "https://<communication-service>.<geo>.communication.azure.com",
+    "GUARD_MAIL_SENDER": "<DoNotReply@your-azure-managed-domain>",
+    "GUARD_MAIL_RECIPIENT": "<the owner's private address>"
+  }
+}

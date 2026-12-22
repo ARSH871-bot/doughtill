@@ -13,12 +13,22 @@ public class CostQueryTests
 
         public Exception? Failure { get; set; }
 
+        public CostTable? MeterTable { get; set; }
+
+        public int MeterRequests { get; private set; }
+
         public List<bool> Requests { get; } = new();
 
         public Task<CostTable> QueryMonthToDateAsync(bool groupByResourceGroup, CancellationToken cancellationToken)
         {
             Requests.Add(groupByResourceGroup);
             return Failure is not null ? throw Failure : Task.FromResult(Table!);
+        }
+
+        public Task<CostTable> QueryMonthToDateByMeterAsync(CancellationToken cancellationToken)
+        {
+            MeterRequests++;
+            return Failure is not null ? throw Failure : Task.FromResult(MeterTable!);
         }
     }
 
@@ -334,5 +344,111 @@ public class CostQueryTests
     {
         Assert.ThrowsExactly<ArgumentNullException>(() => new CostQuery(null!, new FakeGroups()));
         Assert.ThrowsExactly<ArgumentNullException>(() => new CostQuery(new FakeCostApi(), null!));
+    }
+
+    // ---- per-group costs (for `status` and the daily summary) ----
+
+    [TestMethod]
+    public async Task GroupCosts_SumsPerGroup_IgnoringCase_AndNamesTheUngroupedCost()
+    {
+        var (query, api, _) = Make(ByGroup(("rg-pe-lab-a", 0.50m), ("RG-PE-LAB-A", 0.25m), ("rg-pe-core", 0.10m), ("", 0.05m)));
+
+        var reading = await query.GroupCostsThisMonthNzdAsync();
+
+        Assert.IsTrue(reading.IsAvailable);
+        Assert.AreEqual(0.75m, reading.Value["rg-pe-lab-a"]);
+        Assert.AreEqual(0.10m, reading.Value["rg-pe-core"]);
+        Assert.AreEqual(0.05m, reading.Value["(not in any resource group)"]);
+        CollectionAssert.AreEqual(new[] { true }, api.Requests, "one query grouped by resource group");
+    }
+
+    [TestMethod]
+    public async Task GroupCosts_NoRowsYet_IsUnavailable_NotAnEmptyDictionary()
+    {
+        var (query, _, _) = Make(new CostTable(new[] { "PreTaxCost", "ResourceGroup", "Currency" }, Array.Empty<IReadOnlyList<object?>>(), false));
+
+        var reading = await query.GroupCostsThisMonthNzdAsync();
+
+        Assert.IsFalse(reading.IsAvailable);
+    }
+
+    // ---- top cost items (daily summary, ruling R-C10) ----
+
+    private static CostTable ByMeter(params (string Service, string Meter, decimal Cost, string Currency)[] rows) =>
+        new(
+            new[] { "PreTaxCost", "ServiceName", "Meter", "Currency" },
+            rows.Select(r => (IReadOnlyList<object?>)new object?[] { r.Cost, r.Service, r.Meter, r.Currency }).ToList(),
+            false);
+
+    [TestMethod]
+    public async Task TopCostItems_LargestFirst_LimitedToTheCount_AndSummedByName()
+    {
+        var api = new FakeCostApi
+        {
+            MeterTable = ByMeter(
+                ("Storage", "LRS Data Stored", 0.10m, "NZD"),
+                ("Log Analytics", "Data Ingestion", 1.00m, "NZD"),
+                ("Log Analytics", "Data Ingestion", 0.25m, "NZD"),
+                ("Functions", "Execution Time", 0.60m, "NZD"),
+                ("Key Vault", "Operations", 0.02m, "NZD")),
+        };
+        var query = new CostQuery(api, new FakeGroups());
+
+        var reading = await query.TopCostItemsAsync(3);
+
+        Assert.IsTrue(reading.IsAvailable);
+        CollectionAssert.AreEqual(
+            new[] { "Log Analytics / Data Ingestion", "Functions / Execution Time", "Storage / LRS Data Stored" },
+            reading.Value.Select(i => i.Name).ToList());
+        Assert.AreEqual(1.25m, reading.Value[0].CostNzd);
+        Assert.AreEqual(1, api.MeterRequests);
+    }
+
+    [TestMethod]
+    public async Task TopCostItems_ZeroCostItems_AreDropped()
+    {
+        var api = new FakeCostApi { MeterTable = ByMeter(("Functions", "Executions", 0m, "NZD")) };
+        var query = new CostQuery(api, new FakeGroups());
+
+        var reading = await query.TopCostItemsAsync(5);
+
+        Assert.IsTrue(reading.IsAvailable);
+        Assert.IsEmpty(reading.Value, "a free meter is not a 'biggest cost'");
+    }
+
+    [TestMethod]
+    public async Task TopCostItems_NotNzd_NoRows_OrNoMeterColumn_AreUnavailable()
+    {
+        var notNzd = new CostQuery(new FakeCostApi { MeterTable = ByMeter(("Storage", "LRS", 1m, "USD")) }, new FakeGroups());
+        var noRows = new CostQuery(
+            new FakeCostApi { MeterTable = new CostTable(new[] { "PreTaxCost", "ServiceName", "Meter", "Currency" }, Array.Empty<IReadOnlyList<object?>>(), false) },
+            new FakeGroups());
+        var noMeter = new CostQuery(
+            new FakeCostApi { MeterTable = new CostTable(new[] { "PreTaxCost", "Currency" }, new[] { (IReadOnlyList<object?>)new object?[] { 1m, "NZD" } }, false) },
+            new FakeGroups());
+
+        Assert.IsFalse((await notNzd.TopCostItemsAsync(5)).IsAvailable);
+        Assert.IsFalse((await noRows.TopCostItemsAsync(5)).IsAvailable);
+        Assert.IsFalse((await noMeter.TopCostItemsAsync(5)).IsAvailable);
+    }
+
+    [TestMethod]
+    public async Task TopCostItems_AzureFailure_IsUnavailable_AndRedacted()
+    {
+        var api = new FakeCostApi { Failure = new RequestFailedException(403, "AuthorizationFailed for 11111111-2222-3333-4444-555555555555") };
+        var query = new CostQuery(api, new FakeGroups());
+
+        var reading = await query.TopCostItemsAsync(5);
+
+        Assert.IsFalse(reading.IsAvailable);
+        Assert.DoesNotContain("11111111-2222-3333-4444-555555555555", reading.UnavailableReason!, StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public async Task TopCostItems_CountMustBePositive()
+    {
+        var query = new CostQuery(new FakeCostApi { MeterTable = ByMeter(("A", "B", 1m, "NZD")) }, new FakeGroups());
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => query.TopCostItemsAsync(0));
     }
 }

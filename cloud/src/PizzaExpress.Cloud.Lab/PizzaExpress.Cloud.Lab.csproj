@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- The command people type is pe-lab. -->
+    <AssemblyName>pe-lab</AssemblyName>
+    <RootNamespace>PizzaExpress.Cloud.PeLab</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PizzaExpress.Cloud.Guard\PizzaExpress.Cloud.Guard.csproj" />
+  </ItemGroup>
+
+</Project>

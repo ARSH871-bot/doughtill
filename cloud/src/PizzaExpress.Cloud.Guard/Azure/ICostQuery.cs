@@ -21,6 +21,18 @@ public interface ICostQuery
     /// like a lab), plus cost that sits in no resource group. Largest first.
     /// </summary>
     Task<Reading<IReadOnlyList<ForeignGroup>>> NonProjectGroupCostsAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Month-to-date cost of every resource group by name (letter case ignored; cost that sits in no group is under
+    /// <c>(not in any resource group)</c>). For <c>pe-lab status</c> and the daily summary ("cost so far" of a lab); data lags by hours.
+    /// </summary>
+    Task<Reading<IReadOnlyDictionary<string, decimal>>> GroupCostsThisMonthNzdAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The month's most expensive items, largest first (at most <paramref name="count"/>, each named <c>service / meter</c>), so an
+    /// unexpected meter shows in the daily summary within a day (ruling R-C10). Items that cost nothing are left out.
+    /// </summary>
+    Task<Reading<IReadOnlyList<CostItem>>> TopCostItemsAsync(int count, CancellationToken cancellationToken = default);
 }
 
 /// <summary>A small table as Cost Management returns it: column names, and rows whose numbers are decimals and text is string.</summary>
@@ -34,4 +46,7 @@ public interface ICostQueryApi
 {
     /// <summary>One row with the total, or one row per resource group (columns include the group name).</summary>
     Task<CostTable> QueryMonthToDateAsync(bool groupByResourceGroup, CancellationToken cancellationToken);
+
+    /// <summary>One row per service and meter (columns include the service name and the meter name).</summary>
+    Task<CostTable> QueryMonthToDateByMeterAsync(CancellationToken cancellationToken);
 }

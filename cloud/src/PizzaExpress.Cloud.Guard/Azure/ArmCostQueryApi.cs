@@ -31,13 +31,20 @@ public sealed class ArmCostQueryApi : ICostQueryApi
         _scope = SubscriptionResource.CreateResourceIdentifier(subscriptionId);
     }
 
-    public async Task<CostTable> QueryMonthToDateAsync(bool groupByResourceGroup, CancellationToken cancellationToken)
+    public Task<CostTable> QueryMonthToDateAsync(bool groupByResourceGroup, CancellationToken cancellationToken) =>
+        QueryAsync(groupByResourceGroup ? new[] { "ResourceGroup" } : Array.Empty<string>(), cancellationToken);
+
+    /// <summary>Grouped by service and meter, so the daily summary can show the month's biggest cost meters (ruling R-C10).</summary>
+    public Task<CostTable> QueryMonthToDateByMeterAsync(CancellationToken cancellationToken) =>
+        QueryAsync(new[] { "ServiceName", "Meter" }, cancellationToken);
+
+    private async Task<CostTable> QueryAsync(IReadOnlyList<string> groupings, CancellationToken cancellationToken)
     {
         for (var i = 0; ; i++)
         {
             try
             {
-                return await RunAsync(CostColumnNames[i], groupByResourceGroup, cancellationToken);
+                return await RunAsync(CostColumnNames[i], groupings, cancellationToken);
             }
             catch (RequestFailedException ex) when (ex.Status == 400 && i < CostColumnNames.Length - 1)
             {
@@ -46,13 +53,13 @@ public sealed class ArmCostQueryApi : ICostQueryApi
         }
     }
 
-    private async Task<CostTable> RunAsync(string costColumn, bool groupByResourceGroup, CancellationToken cancellationToken)
+    private async Task<CostTable> RunAsync(string costColumn, IReadOnlyList<string> groupings, CancellationToken cancellationToken)
     {
         var dataset = new QueryDataset();
         dataset.Aggregation["totalCost"] = new QueryAggregation(costColumn, FunctionType.Sum);
-        if (groupByResourceGroup)
+        foreach (var dimension in groupings)
         {
-            dataset.Grouping.Add(new QueryGrouping(QueryColumnType.Dimension, "ResourceGroup"));
+            dataset.Grouping.Add(new QueryGrouping(QueryColumnType.Dimension, dimension));
         }
 
         var definition = new QueryDefinition(ExportType.ActualCost, TimeframeType.MonthToDate, dataset);

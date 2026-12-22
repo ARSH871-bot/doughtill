@@ -217,6 +217,8 @@ public class LogRedactionTests
         public FailingCostApi(Exception failure) => _failure = failure;
 
         public Task<CostTable> QueryMonthToDateAsync(bool groupByResourceGroup, CancellationToken cancellationToken) => throw _failure;
+
+        public Task<CostTable> QueryMonthToDateByMeterAsync(CancellationToken cancellationToken) => throw _failure;
     }
 
     private sealed class NoGroups : IResourceGroups

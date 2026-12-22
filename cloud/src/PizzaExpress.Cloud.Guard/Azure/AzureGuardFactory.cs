@@ -3,6 +3,7 @@ using Azure.Core;
 using Azure.Data.Tables;
 using Azure.Identity;
 using Azure.ResourceManager;
+using PizzaExpress.Cloud.Guard.Operations;
 
 namespace PizzaExpress.Cloud.Guard.Adapters;
 
@@ -76,6 +77,14 @@ public static class AzureGuardFactory
         ArgumentNullException.ThrowIfNull(credential);
         RequireSubscription(options);
         return new DefenderPlans(new ArmDefenderPricingApi(new ArmClient(credential), options.SubscriptionId));
+    }
+
+    public static IAlertRuleCounter AlertRules(AzureGuardOptions options, TokenCredential credential)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(credential);
+        RequireSubscription(options);
+        return new ArmAlertRuleCounter(new ArmClient(credential), options.SubscriptionId);
     }
 
     /// <summary>The public price list needs no sign-in. The caller owns the <see cref="HttpClient"/> (share one; do not create one per call).</summary>

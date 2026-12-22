@@ -15,6 +15,8 @@ public sealed class CostQuery : ICostQuery
 
     private static readonly string[] CostColumns = { "Cost", "PreTaxCost" };
     private static readonly string[] GroupColumns = { "ResourceGroupName", "ResourceGroup" };
+    private static readonly string[] ServiceColumns = { "ServiceName", "MeterCategory" };
+    private static readonly string[] MeterColumns = { "Meter", "MeterName", "MeterSubCategory" };
 
     private readonly ICostQueryApi _api;
     private readonly IResourceGroups _groups;
@@ -86,6 +88,69 @@ public sealed class CostQuery : ICostQuery
         return Reading<IReadOnlyList<ForeignGroup>>.Of(result);
     }
 
+    public async Task<Reading<IReadOnlyDictionary<string, decimal>>> GroupCostsThisMonthNzdAsync(CancellationToken cancellationToken = default)
+    {
+        var rows = await ReadRowsAsync(groupByResourceGroup: true, cancellationToken);
+        if (!rows.TryGet(out var costs))
+        {
+            return Reading<IReadOnlyDictionary<string, decimal>>.Unavailable(rows.UnavailableReason!);
+        }
+
+        var byName = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (group, cost) in costs)
+        {
+            var name = string.IsNullOrWhiteSpace(group) ? NoGroupName : group.Trim();
+            byName[name] = byName.GetValueOrDefault(name) + cost;
+        }
+
+        return Reading<IReadOnlyDictionary<string, decimal>>.Of(byName);
+    }
+
+    public async Task<Reading<IReadOnlyList<CostItem>>> TopCostItemsAsync(int count, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+
+        CostTable table;
+        try
+        {
+            table = await _api.QueryMonthToDateByMeterAsync(cancellationToken);
+        }
+        catch (RequestFailedException ex)
+        {
+            return Reading<IReadOnlyList<CostItem>>.Unavailable(Describe("Cost Management", ex));
+        }
+
+        var meter = IndexOf(table.Columns, MeterColumns);
+        if (meter < 0)
+        {
+            return Reading<IReadOnlyList<CostItem>>.Unavailable("The cost data has no meter column.");
+        }
+
+        var service = IndexOf(table.Columns, ServiceColumns);
+        var parsed = ParseRows(table, new[] { service, meter }, missingLabelReason: null);
+        if (!parsed.TryGet(out var rows))
+        {
+            return Reading<IReadOnlyList<CostItem>>.Unavailable(parsed.UnavailableReason!);
+        }
+
+        var byName = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (labels, cost) in rows)
+        {
+            var name = string.Join(" / ", labels.Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l!.Trim()));
+            name = name.Length == 0 ? "(unnamed meter)" : name;
+            byName[name] = byName.GetValueOrDefault(name) + cost;
+        }
+
+        IReadOnlyList<CostItem> top = byName
+            .Where(p => p.Value > 0)
+            .OrderByDescending(p => p.Value)
+            .ThenBy(p => p.Key, StringComparer.OrdinalIgnoreCase)
+            .Take(count)
+            .Select(p => new CostItem(p.Key, p.Value))
+            .ToList();
+        return Reading<IReadOnlyList<CostItem>>.Of(top);
+    }
+
     private static bool IsLabNamed(string? name) =>
         !string.IsNullOrWhiteSpace(name) && LabRules.IsLookAlike(new ResourceGroupInfo(name, new Dictionary<string, string>(), null));
 
@@ -109,17 +174,25 @@ public sealed class CostQuery : ICostQuery
             return Reading<List<(string?, decimal)>>.Unavailable(Describe("Cost Management", ex));
         }
 
-        return Parse(table, groupByResourceGroup);
+        var group = IndexOf(table.Columns, GroupColumns);
+        var parsed = ParseRows(table, new[] { group }, groupByResourceGroup ? "The cost data has no resource group column." : null);
+        return parsed.TryGet(out var rows)
+            ? Reading<List<(string?, decimal)>>.Of(rows.Select(r => (r.Labels[0], r.Cost)).ToList())
+            : Reading<List<(string?, decimal)>>.Unavailable(parsed.UnavailableReason!);
     }
 
-    private static Reading<List<(string? Group, decimal Cost)>> Parse(CostTable table, bool needGroup)
+    /// <summary>
+    /// Reads the table strictly (a cost column, a currency column that is NZD on every row, one complete page, at least one
+    /// row, numbers that are numbers). <paramref name="labelColumns"/> are the indexes of the text columns to carry along; an
+    /// index below 0 is a column that is not there, which is only an error when <paramref name="missingLabelReason"/> says so.
+    /// </summary>
+    private static Reading<List<(string?[] Labels, decimal Cost)>> ParseRows(CostTable table, int[] labelColumns, string? missingLabelReason)
     {
-        static Reading<List<(string?, decimal)>> No(string reason) => Reading<List<(string?, decimal)>>.Unavailable(reason);
+        static Reading<List<(string?[], decimal)>> No(string reason) => Reading<List<(string?[], decimal)>>.Unavailable(reason);
 
         var columns = table.Columns;
         var cost = IndexOf(columns, CostColumns);
         var currency = IndexOf(columns, new[] { "Currency" });
-        var group = IndexOf(columns, GroupColumns);
 
         if (cost < 0)
         {
@@ -131,9 +204,9 @@ public sealed class CostQuery : ICostQuery
             return No("The cost data has no currency column, so NZD cannot be confirmed.");
         }
 
-        if (needGroup && group < 0)
+        if (missingLabelReason is not null && labelColumns.Any(i => i < 0))
         {
-            return No("The cost data has no resource group column.");
+            return No(missingLabelReason);
         }
 
         if (table.HasMorePages)
@@ -146,8 +219,8 @@ public sealed class CostQuery : ICostQuery
             return No("Cost Management has no cost rows yet (a new subscription can take up to 48 hours, and some offers have none).");
         }
 
-        var parsed = new List<(string? Group, decimal Cost)>(table.Rows.Count);
-        var widest = Math.Max(cost, Math.Max(currency, group));
+        var parsed = new List<(string?[] Labels, decimal Cost)>(table.Rows.Count);
+        var widest = Math.Max(cost, Math.Max(currency, labelColumns.Max()));
         foreach (var row in table.Rows)
         {
             if (row.Count <= widest)
@@ -166,10 +239,10 @@ public sealed class CostQuery : ICostQuery
                 return No("The cost data has a cost that is not a number.");
             }
 
-            parsed.Add((group >= 0 ? row[group] as string : null, amount));
+            parsed.Add((labelColumns.Select(i => i >= 0 ? row[i] as string : null).ToArray(), amount));
         }
 
-        return Reading<List<(string?, decimal)>>.Of(parsed);
+        return Reading<List<(string?[], decimal)>>.Of(parsed);
     }
 
     private static int IndexOf(IReadOnlyList<string> columns, string[] names)
