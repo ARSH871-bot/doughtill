@@ -99,13 +99,29 @@ public class AzureStateTableTests
         StringAssert.Contains(ex.Message, "ETag", StringComparison.Ordinal);
     }
 
+    private static RequestFailedException Failure(int status, string? errorCode) => new(status, "from the table service", errorCode, innerException: null);
+
     [TestMethod]
-    public async Task TryAdd_AlreadyExists409_IsNull()
+    public async Task TryAdd_EntityAlreadyExists409_IsNull()
     {
         var (table, client) = Make();
-        client.AddEntityAsync(Arg.Any<TableEntity>(), Arg.Any<CancellationToken>()).ThrowsAsync(new RequestFailedException(409, "EntityAlreadyExists"));
+        client.AddEntityAsync(Arg.Any<TableEntity>(), Arg.Any<CancellationToken>()).ThrowsAsync(Failure(409, "EntityAlreadyExists"));
 
         Assert.IsNull(await table.TryAddAsync(Row(), CancellationToken.None));
+    }
+
+    [TestMethod]
+    public async Task TryAdd_ConflictThatIsNotTheRowExisting_Throws_NeverReadAsHeld()
+    {
+        // 409 TableBeingDeleted (and an unlabelled 409 / a missing table) says nothing about another run holding the lease.
+        foreach (var (status, code) in new (int, string?)[] { (409, "TableBeingDeleted"), (409, "TableAlreadyExists"), (409, null), (409, ""), (404, "TableNotFound"), (404, "ResourceNotFound") })
+        {
+            var (table, client) = Make();
+            client.AddEntityAsync(Arg.Any<TableEntity>(), Arg.Any<CancellationToken>()).ThrowsAsync(Failure(status, code));
+
+            var ex = await Assert.ThrowsAsync<RequestFailedException>(() => table.TryAddAsync(Row(), CancellationToken.None), $"{status} {code}");
+            Assert.AreEqual(status, ex.Status);
+        }
     }
 
     [TestMethod]
@@ -140,21 +156,36 @@ public class AzureStateTableTests
     }
 
     [TestMethod]
-    public async Task TryReplace_ChangedOrGone_IsNull_ButOtherFailuresPropagate()
+    public async Task TryReplace_LostRace_IsNull()
     {
-        foreach (var status in new[] { 412, 404 })
+        // 412 is "the ETag no longer matches" whatever the code says; 404 EntityNotFound is the row deleted between our read and our write.
+        foreach (var (status, code) in new (int, string?)[] { (412, "UpdateConditionNotSatisfied"), (412, null), (404, "EntityNotFound") })
         {
             var (table, client) = Make();
             client.UpdateEntityAsync(Arg.Any<TableEntity>(), Arg.Any<ETag>(), TableUpdateMode.Replace, Arg.Any<CancellationToken>())
-                .ThrowsAsync(new RequestFailedException(status, "changed"));
+                .ThrowsAsync(Failure(status, code));
 
-            Assert.IsNull(await table.TryReplaceAsync(Row(), "old", CancellationToken.None), $"status {status}");
+            Assert.IsNull(await table.TryReplaceAsync(Row(), "old", CancellationToken.None), $"{status} {code}");
         }
+    }
 
-        var (failing, failingClient) = Make();
-        failingClient.UpdateEntityAsync(Arg.Any<TableEntity>(), Arg.Any<ETag>(), TableUpdateMode.Replace, Arg.Any<CancellationToken>())
-            .ThrowsAsync(new RequestFailedException(503, "unavailable"));
-        await Assert.ThrowsAsync<RequestFailedException>(() => failing.TryReplaceAsync(Row(), "old", CancellationToken.None));
+    [TestMethod]
+    public async Task TryReplace_AnythingElse_Throws_NeverReadAsHeld()
+    {
+        // A missing table, a table being deleted, a generic "resource not found", an unlabelled 404, throttling and permission errors.
+        foreach (var (status, code) in new (int, string?)[]
+        {
+            (404, "TableNotFound"), (404, "ResourceNotFound"), (404, null), (409, "TableBeingDeleted"), (409, "EntityAlreadyExists"),
+            (503, "ServerBusy"), (403, "AuthorizationFailure"),
+        })
+        {
+            var (table, client) = Make();
+            client.UpdateEntityAsync(Arg.Any<TableEntity>(), Arg.Any<ETag>(), TableUpdateMode.Replace, Arg.Any<CancellationToken>())
+                .ThrowsAsync(Failure(status, code));
+
+            var ex = await Assert.ThrowsAsync<RequestFailedException>(() => table.TryReplaceAsync(Row(), "old", CancellationToken.None), $"{status} {code}");
+            Assert.AreEqual(status, ex.Status);
+        }
     }
 
     // ---- TryDelete ----
@@ -169,19 +200,28 @@ public class AzureStateTableTests
     }
 
     [TestMethod]
-    public async Task TryDelete_ChangedOrGone_IsFalse_ButOtherFailuresPropagate()
+    public async Task TryDelete_ChangedOrRowGone_IsFalse()
     {
-        foreach (var status in new[] { 412, 404 })
+        // 412: somebody else's newer lease. 404 on the ROW (EntityNotFound / ResourceNotFound): already gone, which is what a release wants.
+        foreach (var (status, code) in new (int, string?)[] { (412, "UpdateConditionNotSatisfied"), (412, null), (404, "EntityNotFound"), (404, "ResourceNotFound") })
         {
             var (table, client) = Make();
-            client.DeleteEntityAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ETag>(), Arg.Any<CancellationToken>()).ThrowsAsync(new RequestFailedException(status, "x"));
+            client.DeleteEntityAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ETag>(), Arg.Any<CancellationToken>()).ThrowsAsync(Failure(status, code));
 
-            Assert.IsFalse(await table.TryDeleteAsync("lease", "emergency-stop", "tag", CancellationToken.None), $"status {status}");
+            Assert.IsFalse(await table.TryDeleteAsync("lease", "emergency-stop", "tag", CancellationToken.None), $"{status} {code}");
         }
+    }
 
-        var (failing, failingClient) = Make();
-        failingClient.DeleteEntityAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ETag>(), Arg.Any<CancellationToken>()).ThrowsAsync(new RequestFailedException(500, "x"));
-        await Assert.ThrowsAsync<RequestFailedException>(() => failing.TryDeleteAsync("lease", "emergency-stop", "tag", CancellationToken.None));
+    [TestMethod]
+    public async Task TryDelete_MissingTableOrOtherFailure_Throws()
+    {
+        foreach (var (status, code) in new (int, string?)[] { (404, "TableNotFound"), (404, null), (409, "TableBeingDeleted"), (500, "InternalError") })
+        {
+            var (table, client) = Make();
+            client.DeleteEntityAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ETag>(), Arg.Any<CancellationToken>()).ThrowsAsync(Failure(status, code));
+
+            await Assert.ThrowsAsync<RequestFailedException>(() => table.TryDeleteAsync("lease", "emergency-stop", "tag", CancellationToken.None), $"{status} {code}");
+        }
     }
 
     // ---- Get ----
@@ -230,16 +270,60 @@ public class AzureStateTableTests
     }
 
     [TestMethod]
-    public async Task Lease_WhenTheInsertConflicts_IsNull_HeldBySomeoneElse()
+    public async Task Lease_WhenTheInsertLosesTheRace_IsNull_HeldBySomeoneElse()
     {
         var (table, client) = Make();
-        client.GetEntityIfExistsAsync<TableEntity>(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IEnumerable<string>>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<NullableResponse<TableEntity>>(new FakeNullable(null)));
-        client.AddEntityAsync(Arg.Any<TableEntity>(), Arg.Any<CancellationToken>()).ThrowsAsync(new RequestFailedException(409, "EntityAlreadyExists"));
+        NoLeaseRow(client);
+        client.AddEntityAsync(Arg.Any<TableEntity>(), Arg.Any<CancellationToken>()).ThrowsAsync(Failure(409, "EntityAlreadyExists"));
         var leases = new Leases(table, new FakeTime(TestData.Now));
 
         Assert.IsNull(await leases.TryAcquireAsync("emergency-stop", TimeSpan.FromMinutes(10)));
     }
+
+    [TestMethod]
+    public async Task Lease_WhenTheLeasesTableIsMissingOrBeingDeleted_Throws_SoTheEmergencyStopStillRuns()
+    {
+        foreach (var (status, code) in new (int, string?)[] { (404, "TableNotFound"), (404, "ResourceNotFound"), (409, "TableBeingDeleted") })
+        {
+            var (table, client) = Make();
+            NoLeaseRow(client);
+            client.AddEntityAsync(Arg.Any<TableEntity>(), Arg.Any<CancellationToken>()).ThrowsAsync(Failure(status, code));
+            var leases = new Leases(table, new FakeTime(TestData.Now));
+
+            // null would read as "another run holds the lease, skip the stop": here nothing holds anything.
+            await Assert.ThrowsAsync<RequestFailedException>(() => leases.TryAcquireAsync("emergency-stop", TimeSpan.FromMinutes(10)), $"{status} {code}");
+        }
+    }
+
+    [TestMethod]
+    public async Task Lease_TakeOverOfAnExpiredLease_LostRaceIsNull_ButAMissingTableThrows()
+    {
+        var expired = new TableEntity("lease", "emergency-stop")
+        {
+            ["holder"] = "old",
+            ["expiresUtc"] = TestData.Now.AddMinutes(-5).ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+        };
+        expired.ETag = new ETag("W/\"old\"");
+
+        var (raced, racedClient) = Make();
+        racedClient.GetEntityIfExistsAsync<TableEntity>(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IEnumerable<string>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<NullableResponse<TableEntity>>(new FakeNullable(expired)));
+        racedClient.UpdateEntityAsync(Arg.Any<TableEntity>(), Arg.Any<ETag>(), TableUpdateMode.Replace, Arg.Any<CancellationToken>())
+            .ThrowsAsync(Failure(412, "UpdateConditionNotSatisfied"));
+        Assert.IsNull(await new Leases(raced, new FakeTime(TestData.Now)).TryAcquireAsync("emergency-stop", TimeSpan.FromMinutes(10)));
+
+        var (missing, missingClient) = Make();
+        missingClient.GetEntityIfExistsAsync<TableEntity>(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IEnumerable<string>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<NullableResponse<TableEntity>>(new FakeNullable(expired)));
+        missingClient.UpdateEntityAsync(Arg.Any<TableEntity>(), Arg.Any<ETag>(), TableUpdateMode.Replace, Arg.Any<CancellationToken>())
+            .ThrowsAsync(Failure(404, "TableNotFound"));
+        await Assert.ThrowsAsync<RequestFailedException>(
+            () => new Leases(missing, new FakeTime(TestData.Now)).TryAcquireAsync("emergency-stop", TimeSpan.FromMinutes(10)));
+    }
+
+    private static void NoLeaseRow(TableClient client) =>
+        client.GetEntityIfExistsAsync<TableEntity>(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IEnumerable<string>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<NullableResponse<TableEntity>>(new FakeNullable(null)));
 
     [TestMethod]
     public void Constructor_NullClient_Throws() =>

@@ -46,7 +46,13 @@ public interface ILease : IAsyncDisposable
 /// <summary>Named, time-limited locks, so two callers (for example two emergency stops at once) do one run, not two.</summary>
 public interface ILeases
 {
-    /// <summary>The lease, or <c>null</c> when somebody else holds an unexpired one. Never throws because of a race.</summary>
+    /// <summary>
+    /// The lease, or <c>null</c> when another run holds an unexpired one (or won the race to take it): only then skip. A throw means
+    /// the lease could not be taken (the table is missing or being deleted, no permission, throttling, an unexpected answer):
+    /// still run the stop and report the error, because nothing is known to hold the lease and the stop is idempotent. If the
+    /// lease row was written but its ETag could not be read back, the throw can leave a lease behind that blocks other runs until
+    /// it expires; the run that got the throw is the one that must do the work.
+    /// </summary>
     Task<ILease?> TryAcquireAsync(string name, TimeSpan duration, CancellationToken cancellationToken = default);
 }
 
