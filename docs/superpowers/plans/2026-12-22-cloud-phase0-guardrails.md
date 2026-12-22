@@ -115,10 +115,13 @@ Communication Services Email with an Azure-managed domain, managed identity).
 **Interfaces (produces):** `pe-lab up <name> [--hours N] [--estimate <lab-costs.json>]` (cost gate first, then create),
 `pe-lab down <name>`, `pe-lab status`, `pe-lab reap --once [--dry-run]` (Reaper B), `pe-lab check-account` (read-only
 report: subscriptions, offer, currency, roles, spending limit, Defender plans). Functions: `ReaperTimer` (`0 */15 * * * *`,
-runs the plan, deletes, records heartbeat, emails on any failure or stale heartbeat of Reaper B), `EmergencyStop` (HTTP,
+runs the plan, deletes, records heartbeat, emails on any failure or stale heartbeat of Reaper B; once an hour it also reads
+month-to-date cost itself and triggers labs-off at 60% and core-off at 80% on its own - ruling R-C6 - so the emergency
+stop never depends only on the budget alert reaching the function), `EmergencyStop` (HTTP,
 function-key auth, body `{ "level": "labs" | "core" }`: labs = delete every lab now; core = also stop the core apps; idempotent
 with a lease so concurrent calls do one run), `DailySummaryTimer` (every 15 min, sends when `Summary.IsDue`).
-- [ ] Step 1: tests first: `Up_RefusedByCostGate_CreatesNothing`, `Up_Allowed_CreatesTaggedGroup`, `Reap_DryRun_DeletesNothing`,
+- [ ] Step 1: tests first: `ReaperTimer_HourlyCostCheck_At60Percent_DeletesLabs`, `ReaperTimer_HourlyCostCheck_At80Percent_StopsCore`,
+  `ReaperTimer_CostDataUnavailable_StillReapsByTime`, `Up_RefusedByCostGate_CreatesNothing`, `Up_Allowed_CreatesTaggedGroup`, `Reap_DryRun_DeletesNothing`,
   `Reap_DeleteFailure_NotifiesOnce`, `Emergency_TwiceConcurrently_OneRun`, `Summary_SentOnceAtNz2000`, `StaleHeartbeat_Reported`.
 - [ ] Step 2-4: run (fail), implement, run (pass). Step 5: commit `cloud: pe-lab command and guard functions`.
 
@@ -143,7 +146,8 @@ with a lease so concurrent calls do one run), `DailySummaryTimer` (every 15 min,
 
 ### Task 5: Bootstrap scripts and the explained lab notes
 
-**Files:** `cloud/bootstrap/Check-Account.ps1` (runs `pe-lab check-account`), `cloud/bootstrap/New-ProjectSubscription.md`
+**Files:** `cloud/bootstrap/Check-Account.ps1` (runs `pe-lab check-account`, which also tests Cost Management access and warns that a
+new subscription can take up to 48 hours before cost data and budgets work - ruling R-C7), `cloud/bootstrap/New-ProjectSubscription.md`
 (portal steps for creating the dedicated subscription, with screenshots described in words), `cloud/bootstrap/Initialize-GitHubOidc.ps1`
 (idempotent: app registration, federated credentials for `repo:ARSH871-bot/pizza-ordering-system:ref:refs/heads/master` and
 `...:environment:azure-guard`, role assignment at the project subscription; prints the IDs to put in GitHub variables, writes
@@ -166,7 +170,8 @@ zip deploy; smoke check that the reaper heartbeat appears), `cloud-reaper.yml` (
 ### Task 7: Proof (controller with the owner) - Phase 0 is done only when all pass
 
 - [ ] Owner: `az login`; `Check-Account.ps1` report reviewed; dedicated subscription created; `Initialize-GitHubOidc.ps1`;
-  `Deploy-Guard.ps1`.
+  `Deploy-Guard.ps1`. The budget and cost-based proofs wait until 48 hours after the subscription is created (R-C7);
+  the time-based reaper proofs do not wait.
 - [ ] Reaper A deletes a 10-minute test lab by itself; with Reaper A disabled, Reaper B deletes another (after the owner
   merges the Phase 0 pull request, because scheduled workflows run only from the default branch).
 - [ ] Policy refuses a lab without `expires` and a Standard Bastion; `pe-lab up` refuses a lab whose estimate breaks the

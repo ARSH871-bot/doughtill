@@ -101,7 +101,9 @@ the main control and the budget is the backstop**.
    B-series list, premium disks, non-free database tiers); allowed regions only.
 4. **The core is free by design and cannot run away:** scale-to-zero apps with a low maximum replica count, the SQL free
    offer set to pause at its limit, Cosmos DB free tier with a throughput limit, a Log Analytics daily cap.
-5. **Budget backstop (NZ$10/month):** alerts by email at 25%, 50%, 75% and 90% of actual spend and at 100% of forecast;
+5. **Budget backstop (NZ$10/month), with a self-check:** Reaper A also reads month-to-date cost itself once an hour
+   and applies the same 60% and 80% actions on its own, because cost data lags hours and a budget alert may not reach the
+   function. The budget alerts are the second path: alerts by email at 25%, 50%, 75% and 90% of actual spend and at 100% of forecast;
    at **60% actual** an action group triggers the reapers' emergency mode (delete every lab now); at **80% actual** it also
    stops the core apps (scale to zero and stop) until the owner turns them back on. If the subscription type offers a
    spending limit (free credit subscriptions), it stays on.
