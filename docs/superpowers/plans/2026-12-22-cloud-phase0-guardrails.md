@@ -96,7 +96,7 @@ additions in the root `.gitignore` (`cloud/**/*.local.json`, `cloud/**/*.local.b
 **Interfaces (produces):** `IResourceGroups.ListAsync()`, `DeleteAsync(name)` (deletes, then polls until gone; returns
 `DeleteResult { Deleted, Failed(reason) }`; retries throttling 3 times with backoff), `CreateLabAsync(name, expiresUtc)`
 (creates the group with the three tags, refuses names without the prefix); `ICostQuery.MonthToDateNzdAsync()`,
-`LabSpendThisMonthNzdAsync()` (cost grouped by tag `tier=lab`), `NonProjectGroupCostsAsync()`; `IPriceList.PriceAsync(serviceName,
+`LabSpendThisMonthNzdAsync()` (cost of resource groups named `rg-pe-lab-*`; resource tags are not inherited from the group - R-C9), `NonProjectGroupCostsAsync()`; `IPriceList.PriceAsync(serviceName,
 armSkuName, meterName, region)` using `https://prices.azure.com/api/retail/prices?currencyCode='NZD'&$filter=...` with
 paging via `NextPageLink`, returning null when not found; `IDefenderPlans.PaidPlansOnAsync()`; `IHeartbeats` (record and
 read last run per reaper; Azure Table storage in the guard storage account); `INotifier.SendAsync(subject, text)` (Azure
@@ -134,6 +134,11 @@ with a lease so concurrent calls do one run), `DailySummaryTimer` (every 15 min,
   `rg-pe-lab-*` without a valid `expires` tag; deny Azure Firewall, Application Gateway, virtual network gateways,
   ExpressRoute, Front Door, Bastion SKUs other than Developer, VM sizes outside an allow-list of small B-series, premium
   and ultra disks; allowed locations `australiaeast` (and `global` for global resources).
+- Policy, allow-list first (R-C10): the built-in "Allowed resource types" policy at the subscription with a curated list of
+  every type Phases 0-6 use; anything else is refused, which also blocks unknown cost traps such as the Private Link
+  "Fixed Private Endpoint T1" (NZ$25.55/hour) and the per-network "Standard Service Endpoint" (NZ$0.18/hour) meters
+  found in the price list; research which settings create those two meters and deny them explicitly when found. Also
+  deny Container Apps dedicated workload profiles, environment private endpoints and planned maintenance (cost-facts.md).
 - Budget NZ$10/month at subscription scope with the thresholds; action group (email from a parameter; Azure Function action to
   `EmergencyStop`); cost anomaly alert.
 - Guard storage account (tables for heartbeats and leases), Functions app on Flex Consumption with a system-assigned
