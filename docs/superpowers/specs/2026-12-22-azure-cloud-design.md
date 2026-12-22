@@ -170,7 +170,9 @@ the main control and the budget is the backstop**.
    private DNS for SQL and storage, a hub-and-spoke peering lab, public DNS, a load balancer lab, Bastion Developer,
    Network Watcher.
 5. Monitoring and recovery: Log Analytics, Application Insights, log queries, alerts and action groups, dashboards; a backup
-   vault for blobs, SQL point-in-time restore drill, VM backup and failover as labs.
+   vault's concepts covered without a vault: blob soft delete, versioning and point-in-time restore, and a SQL
+   point-in-time restore drill (real, cents); Recovery Services vaults, VM backup and failover in a free Microsoft Learn
+   sandbox, because the Backup protected-instance fee is monthly (section 16).
 6. Compute labs: a small Linux VM (sizes, disks, extensions, availability zone), a scale set, App Service with deployment
    slots, Container Instances, Container Registry - each a lab with an expiry.
 7. The AZ-305 architecture document for the 50-shop chain: one decision record per objective, cost estimates from the
@@ -196,7 +198,7 @@ AZ-104 (5 areas, 15 skill groups)
 | Configure secure access to virtual networks | Built + lab (phase 4) |
 | Configure name resolution and load balancing | Lab (phase 4) |
 | Monitor resources in Azure | Built (phase 5) |
-| Implement backup and recovery | Built + lab (phase 5) |
+| Implement backup and recovery | Built (storage and SQL restore) + Learn sandbox (vaults) (phase 5) |
 
 AZ-305 (4 areas, 12 objectives): each objective is a chapter of the phase 7 document - logging and monitoring;
 authentication and authorization; governance; relational data; semi-structured and unstructured data; data integration;
@@ -284,3 +286,20 @@ Owner actions: sign in to Azure again; confirm the alert email (kept out of the 
   companion app, demo data, till unchanged"); moving any cloud feature into the till stays a future owner decision.
 - **Left to the builder:** the private channel for the daily summary, the reaper host, daylight-saving handling for the
   8 pm summary, image visibility in GitHub's registry, and which IDs are secrets versus variables in public logs.
+
+## 16. Price check (2026-12-22, Azure Retail Prices API in NZD, Australia East)
+
+Checked by Claude after approval; it confirms the NZ$10 month and adds two traps the policies now block.
+- Confirmed cheap: small Linux VMs NZ$0.012-0.024/hour (B1ls, B1s, B2pts v2, B2ats v2); Standard SSD E1 disk NZ$0.74/month;
+  Standard public IP NZ$0.009/hour; App Service Linux S1 (deployment slots) NZ$0.22/hour; Container Registry Basic NZ$0.30/day;
+  Log Analytics first 5 GB/month free; Functions Flex Consumption free up to 100,000 GB-seconds and 250,000 executions a
+  month (the guard uses 512 MB instances, about 15,000 GB-seconds); email NZ$0.0005 each; metric alerts mostly free or
+  cents. All AZ-104 labs together: about NZ$3-4 if each runs 1-2 hours; the always-on part about NZ$0.50-1.50 a month.
+- Trap 1, blocked by Policy: a Container Apps environment with a dedicated workload profile, planned maintenance or an
+  environment private endpoint adds NZ$0.1825/hour each (about NZ$133/month). Only the Consumption profile is allowed.
+- Trap 2: the Azure Backup protected-instance fee is monthly (VM NZ$18.25, vaulted Blob or Files NZ$26.46) and daily
+  proration is not confirmed, so no backup vault is used in the project and backup labs are refused by the cost gate
+  (section 8, phase 5). A backup lab is allowed later only if a bill proves daily proration (owner decision).
+- Log-search alert rules cost NZ$0.91-5.48/month depending on frequency: at most one, at 15 minutes or slower.
+- Load balancer and private endpoint prices are resolved by exact meter in Phase 0 Task 4; until then the cost gate refuses
+  any lab that needs them.
