@@ -305,3 +305,27 @@ Checked by Claude after approval; it confirms the NZ$10 month and adds two traps
 - Log-search alert rules cost NZ$0.91-5.48/month depending on frequency: at most one, at 15 minutes or slower.
 - Load balancer and private endpoint prices are resolved by exact meter in Phase 0 Task 4; until then the cost gate refuses
   any lab that needs them.
+
+## 17. Decisions made while building Phase 0 (2026-12-22; Claude's calls under the owner's hand-over)
+
+Recorded here so later phases build on them (full reasoning in the Phase 0 ledger).
+- Cost data lags hours and a budget alert may not reach its function: Reaper A checks month-to-date itself every hour
+  and applies the 60% and 80% actions on its own; the budget alerts are the second path (section 6, point 5).
+- A new subscription can take up to 48 hours before cost data and budgets work; budget proofs wait for that. Without
+  cost data the time-based reapers still work and the cost gate refuses rather than allows.
+- Lab spend is counted by resource-group name (`rg-pe-lab-*`), because resource tags are not inherited from the group.
+- Policy is an allow-list first: custom definitions kept in the repo (allowed resource types, VM sizes, locations, lab
+  expiry tag) plus explicit denials, so unknown cost traps are refused by default; no built-in definition IDs typed from
+  memory. Container Apps may use only the Consumption workload profile.
+- Prices: the cost gate uses the highest price among a meter's tiers (never a free-grant NZ$0 row), looks up the region
+  then "Global", and refuses ambiguous matches.
+- The emergency stop runs per level (labs, core), in the background, and deletes any group with a proven lab identity
+  whatever its expiry; it never runs on a web request's time limit.
+- The daily summary never shows "none" for something it could not read: it says UNAVAILABLE or UNKNOWN and flags it.
+- Alerts reach the owner by email first, then by a GUARD-ALERT log line watched by one log-search alert; GitHub runs
+  that cannot alert fail visibly. A day's alert counts as sent only after a channel succeeded.
+- `pe-lab up` refuses new labs once month-to-date reaches 60%; a lab without a cost estimate needs `--manual`, lasts at
+  most 2 hours and is recorded as unestimated.
+- GitHub sign-in to Azure: federated credentials for both the name-based and the newer immutable GitHub subject formats;
+  two identities - an approval-gated deploy identity and an unattended reaper identity with only lab and cost rights.
+- PSRule for Azure and actionlint run on GitHub's runners, not on the owner's PC.
