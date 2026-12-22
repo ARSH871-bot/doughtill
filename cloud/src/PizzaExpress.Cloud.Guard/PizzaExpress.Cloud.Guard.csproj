@@ -6,4 +6,13 @@
     <AssemblyName>PizzaExpress.Cloud.Guard</AssemblyName>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Azure.ResourceManager" />
+    <PackageReference Include="Azure.ResourceManager.CostManagement" />
+    <PackageReference Include="Azure.ResourceManager.SecurityCenter" />
+    <PackageReference Include="Azure.Data.Tables" />
+    <PackageReference Include="Azure.Communication.Email" />
+  </ItemGroup>
+
 </Project>

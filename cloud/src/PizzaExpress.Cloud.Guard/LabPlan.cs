@@ -196,6 +196,21 @@ public static class LabRules
     }
 
     /// <summary>
+    /// True when the group provably IS one of this project's labs, whatever its <c>expires</c> tag says: a valid lab name
+    /// (<see cref="IsValidLabName"/>), tag <c>project=pizza-express</c> and tag <c>tier=lab</c>, with tag names and values
+    /// matched exactly. This is the identity that emergency labs-off and the delete adapter require before any delete.
+    /// </summary>
+    public static bool HasLabIdentity(ResourceGroupInfo rg)
+    {
+        ArgumentNullException.ThrowIfNull(rg);
+
+        var tags = rg.Tags ?? new Dictionary<string, string>();
+        return IsValidLabName(rg.Name)
+            && ReadTag(tags, GuardSettings.ProjectTagKey).IsExact(GuardSettings.ProjectTagValue)
+            && ReadTag(tags, GuardSettings.TierTagKey).IsExact(GuardSettings.TierLab);
+    }
+
+    /// <summary>
     /// The expiry time for a lab started at <paramref name="now"/> for <paramref name="requested"/>: UTC, whole seconds.
     /// Throws <see cref="ArgumentOutOfRangeException"/> when the length is zero, negative or more than 8 hours.
     /// </summary>

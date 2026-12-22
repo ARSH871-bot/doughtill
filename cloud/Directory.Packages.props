@@ -17,4 +17,13 @@
     <PackageVersion Include="MSTest.TestFramework" Version="4.5.3" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Azure SDK for the guard's adapters (src/PizzaExpress.Cloud.Guard/Azure). Pinned; upgrade here only. -->
+    <PackageVersion Include="Azure.Identity" Version="1.21.0" />
+    <PackageVersion Include="Azure.ResourceManager" Version="1.14.0" />
+    <PackageVersion Include="Azure.ResourceManager.CostManagement" Version="1.0.3" />
+    <PackageVersion Include="Azure.ResourceManager.SecurityCenter" Version="1.1.0" />
+    <PackageVersion Include="Azure.Data.Tables" Version="12.13.0" />
+    <PackageVersion Include="Azure.Communication.Email" Version="1.1.0" />
+  </ItemGroup>
 </Project>
