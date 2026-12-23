@@ -238,11 +238,14 @@ public sealed class EmergencyStopper
             throw;
         }
 
-        // ---- tell the owner: failures once per group per day, then one summary of what the run did
+        // ---- tell the owner: failures once per group per day, then one summary of what the run did.
+        // The emails use a token of their own: a shutdown that interrupts the stop must not also cancel the message about it.
+        using var alertWindow = new CancellationTokenSource(GuardSettings.EmergencyAlertWindow);
+        var alertToken = alertWindow.Token;
         foreach (var (name, reason) in failed)
         {
             var outcome = await _alerts.RaiseAsync(
-                AlertKeys.DeleteFailed(name), $"Lab delete failed: {name}", $"Emergency {levelName} could not delete {name}: {reason}", cancellationToken);
+                AlertKeys.DeleteFailed(name), $"Lab delete failed: {name}", $"Emergency {levelName} could not delete {name}: {reason}", alertToken);
             if (outcome.Raised)
             {
                 raised.Add($"Lab delete failed: {name}");
@@ -263,7 +266,7 @@ public sealed class EmergencyStopper
         if (problems.Count > 0)
         {
             var outcome = await _alerts.RaiseAsync(
-                AlertKeys.EmergencyError(levelName), $"Emergency {levelName} had a problem", string.Join(Environment.NewLine, problems), cancellationToken);
+                AlertKeys.EmergencyError(levelName), $"Emergency {levelName} had a problem", string.Join(Environment.NewLine, problems), alertToken);
             if (outcome.Raised)
             {
                 raised.Add($"Emergency {levelName} had a problem");
@@ -278,14 +281,14 @@ public sealed class EmergencyStopper
                 AlertKeys.EmergencyActed(levelName, what),
                 $"EMERGENCY {levelName}: {deleted.Count} lab(s) deleted" + (core is { Stopped.Count: > 0 } ? $", {core.Stopped.Count} core app(s) stopped" : string.Empty),
                 Report(levelName, trigger, deleted, failed, core),
-                cancellationToken);
+                alertToken);
             if (outcome.Raised)
             {
                 raised.Add($"EMERGENCY {levelName}");
             }
 
             // The "nothing to delete" notice of the same day would only be noise after this one.
-            await _alerts.ConsumeAsync(AlertKeys.EmergencyToday(levelName), cancellationToken);
+            await _alerts.ConsumeAsync(AlertKeys.EmergencyToday(levelName), alertToken);
         }
         else if (failed.Count == 0 && problems.Count == 0)
         {
@@ -293,7 +296,7 @@ public sealed class EmergencyStopper
                 AlertKeys.EmergencyToday(levelName),
                 $"Emergency {levelName} ran: nothing to delete",
                 Report(levelName, trigger, deleted, failed, core),
-                cancellationToken);
+                alertToken);
             if (outcome.Raised)
             {
                 raised.Add($"Emergency {levelName} ran: nothing to delete");
@@ -349,7 +352,8 @@ public sealed class EmergencyStopper
 
         try
         {
-            await _alerts.RaiseAsync(AlertKeys.EmergencyInterrupted(levelName), $"Emergency {levelName} was interrupted", text.ToString().TrimEnd(), CancellationToken.None);
+            using var alertWindow = new CancellationTokenSource(GuardSettings.EmergencyAlertWindow);
+            await _alerts.RaiseAsync(AlertKeys.EmergencyInterrupted(levelName), $"Emergency {levelName} was interrupted", text.ToString().TrimEnd(), alertWindow.Token);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

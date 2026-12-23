@@ -60,6 +60,12 @@ public static class GuardSettings
     /// <summary>The start of each emergency lease name; the level is added (<c>emergency-stop-labs-off</c>, <c>emergency-stop-core-off</c>) so one level never blocks the other.</summary>
     public const string EmergencyLeaseName = "emergency-stop";
 
+    /// <summary>
+    /// The emergency stop sends its emails with a token of its own that runs out after this long, not with the stop's token: a host that is
+    /// shutting down must not cancel the one message that tells the owner what the stop did.
+    /// </summary>
+    public static readonly TimeSpan EmergencyAlertWindow = TimeSpan.FromSeconds(30);
+
     /// <summary>A reaper reads month-to-date cost itself at most this often (ruling R-C6); cost data lags, so more often only risks throttling.</summary>
     public static readonly TimeSpan CostCheckInterval = TimeSpan.FromHours(1);
 

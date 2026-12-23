@@ -103,6 +103,7 @@ public class EmergencyStopperTests
     // ---- the lease: idempotent, one run ----
 
     [TestMethod]
+    [Timeout(10000)]
     public async Task Emergency_TwiceConcurrently_OneRun()
     {
         var rig = WithLabs(ActiveLab("rg-pe-lab-a"), ActiveLab("rg-pe-lab-b"));
@@ -277,6 +278,7 @@ public class EmergencyStopperTests
     // ---- fix round 1 (I1): labs-off and core-off do not block each other ----
 
     [TestMethod]
+    [Timeout(10000)]
     public async Task Emergency_LabsRunning_CoreRequestStillStopsCore()
     {
         var rig = WithLabs(ActiveLab("rg-pe-lab-a"));
@@ -297,6 +299,7 @@ public class EmergencyStopperTests
     }
 
     [TestMethod]
+    [Timeout(10000)]
     public async Task Emergency_CoreRunning_LabsRequestIsNotSkippedEither()
     {
         var rig = WithLabs(ActiveLab("rg-pe-lab-a"));
@@ -312,6 +315,7 @@ public class EmergencyStopperTests
     }
 
     [TestMethod]
+    [Timeout(10000)]
     public async Task Emergency_TwoRequestsForTheSameLevel_StillDoOneRun()
     {
         var rig = WithLabs(ActiveLab("rg-pe-lab-a"));
@@ -545,5 +549,45 @@ public class EmergencyStopperTests
 
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
+    }
+
+    // ---- fix round 2: the emergency email is not cancelled by the shutdown that interrupted the stop ----
+
+    private sealed class HostShutsDownWhileSending : INotifier
+    {
+        private readonly CancellationTokenSource _host;
+        private int _calls;
+
+        public HostShutsDownWhileSending(CancellationTokenSource host) => _host = host;
+
+        public List<string> Delivered { get; } = new();
+
+        public Task<NotifyResult> SendAsync(string subject, string text, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _calls) == 1)
+            {
+                _host.Cancel(); // the host starts shutting down while the first emergency email is going out
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            Delivered.Add(subject);
+            return Task.FromResult(new NotifyResult(true, "Test", Array.Empty<string>()));
+        }
+    }
+
+    [TestMethod]
+    [Timeout(10000)]
+    public async Task Emergency_HostShutdownWhileTheEmailIsGoingOut_StillSendsIt_AndTheRunCompletes()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-a"));
+        using var host = new CancellationTokenSource();
+        var notifier = new HostShutsDownWhileSending(host);
+        var alerts = new AlertCenter(notifier, rig.Gate, rig.Log);
+        var stopper = new EmergencyStopper(rig.Groups, rig.CoreApps, rig.Leases, rig.Requests, alerts, rig.Time, rig.Log);
+
+        var result = await stopper.RunAsync(EmergencyLevel.Labs, "test", host.Token);
+
+        Assert.AreEqual(1, result.Deleted.Count);
+        Assert.IsTrue(notifier.Delivered.Any(s => s.Contains("EMERGENCY labs-off", StringComparison.Ordinal)), "the owner hears it even though the host is shutting down");
     }
 }

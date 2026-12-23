@@ -56,7 +56,14 @@ public sealed class AlertCenter
         {
             delivery = await _notifier.SendAsync(safeSubject, safeText, cancellationToken);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
+        {
+            // Cancelled mid-send (the host is shutting down): nobody was told, so the day's slot is given back, on a token that this
+            // same cancellation cannot cancel, and the cancellation carries on. The run that finishes the job can then send the alert.
+            await _gate.ReleaseAsync(key, CancellationToken.None);
+            throw;
+        }
+        catch (Exception ex)
         {
             delivery = new NotifyResult(false, null, new[] { "The notifier failed: " + LogRedaction.Describe(ex) });
         }
@@ -65,7 +72,7 @@ public sealed class AlertCenter
         if (!delivery.Sent)
         {
             // Nobody was told, so the day's slot must not be used up: the next run tries again.
-            await _gate.ReleaseAsync(key, cancellationToken);
+            await _gate.ReleaseAsync(key, CancellationToken.None);
             _log.Error($"ALERT NOT DELIVERED: {safeSubject}. The owner was not told by any channel; it will be tried again on the next run.");
         }
 

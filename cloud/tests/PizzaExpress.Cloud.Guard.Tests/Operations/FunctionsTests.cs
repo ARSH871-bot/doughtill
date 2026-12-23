@@ -188,6 +188,7 @@ public class FunctionsTests
     }
 
     [TestMethod]
+    [Timeout(10000)]
     public async Task EmergencyStop_AnswersAtOnce_WhileTheStopIsStillRunning()
     {
         var rig = new Rig();
@@ -207,6 +208,7 @@ public class FunctionsTests
     }
 
     [TestMethod]
+    [Timeout(10000)]
     public async Task EmergencyStop_DoesNotRunOnTheRequestsToken_ACallerWhoHangsUpDoesNotStopIt()
     {
         var rig = new Rig();
@@ -227,6 +229,7 @@ public class FunctionsTests
     }
 
     [TestMethod]
+    [Timeout(10000)]
     public async Task EmergencyStop_HostShutsDownMidStop_IsReported_AndTheReaperFinishesTheJob()
     {
         var rig = new Rig();
@@ -326,6 +329,7 @@ public class FunctionsTests
     }
 
     [TestMethod]
+    [Timeout(10000)]
     public async Task EmergencyStop_TwiceConcurrently_OneRun()
     {
         var rig = new Rig();
@@ -346,6 +350,7 @@ public class FunctionsTests
     }
 
     [TestMethod]
+    [Timeout(10000)]
     public async Task EmergencyStop_DeleteFailure_IsEmailed_AndTheRequestStaysSoTheReaperRetries()
     {
         var rig = new Rig();
@@ -363,6 +368,7 @@ public class FunctionsTests
     }
 
     [TestMethod]
+    [Timeout(10000)]
     public async Task EmergencyStop_RequestCannotBeWrittenDown_StillRunsTheStop()
     {
         var rig = new Rig();
