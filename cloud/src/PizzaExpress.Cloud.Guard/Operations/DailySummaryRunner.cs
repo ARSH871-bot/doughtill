@@ -34,10 +34,11 @@ public sealed class DailySummaryRunner
     private readonly INotifier _notifier;
     private readonly TimeProvider _time;
     private readonly IGuardLog _log;
+    private readonly ILabNotes? _labNotes;
 
     public DailySummaryRunner(
         IResourceGroups groups, ICostQuery costs, IDefenderPlans defender, IAlertRuleCounter alertRules, IHeartbeats heartbeats,
-        ISummaryLog summaryLog, INotifier notifier, TimeProvider time, IGuardLog log)
+        ISummaryLog summaryLog, INotifier notifier, TimeProvider time, IGuardLog log, ILabNotes? labNotes = null)
     {
         ArgumentNullException.ThrowIfNull(groups);
         ArgumentNullException.ThrowIfNull(costs);
@@ -57,6 +58,7 @@ public sealed class DailySummaryRunner
         _notifier = notifier;
         _time = time;
         _log = log;
+        _labNotes = labNotes;
     }
 
     /// <summary>A straight-line guess of the month's cost: the month-to-date spread over the whole month (at least one day is assumed to have passed).</summary>
@@ -131,10 +133,10 @@ public sealed class DailySummaryRunner
     {
         var notes = new List<string>();
 
-        // ---- resource groups: running labs and look-alikes
+        // ---- resource groups: running labs and look-alikes (an unreadable list is "unknown", never "no labs")
         var running = new List<(string Name, DateTimeOffset Expires)>();
         var malformed = new List<(string Name, string Reason)>();
-        var groups = await ReadAsync(() => _groups.ListAsync(cancellationToken), "The resource group list", notes);
+        var (groups, groupsUnavailable) = await ReadAsync(() => _groups.ListAsync(cancellationToken), "The resource group list");
         if (groups is not null)
         {
             foreach (var group in groups)
@@ -161,13 +163,18 @@ public sealed class DailySummaryRunner
         IReadOnlyDictionary<string, decimal>? costByGroup = groupCosts.TryGet(out var gc)
             ? new Dictionary<string, decimal>(gc, StringComparer.OrdinalIgnoreCase)
             : null;
-        var labs = running
-            .OrderBy(l => l.Expires)
-            .Select(l => new RunningLab(l.Name, l.Expires, costByGroup is not null && costByGroup.TryGetValue(l.Name, out var c) ? c : null))
-            .ToList();
+        var labs = new List<RunningLab>();
+        foreach (var lab in running.OrderBy(l => l.Expires))
+        {
+            labs.Add(
+                new RunningLab(lab.Name, lab.Expires, costByGroup is not null && costByGroup.TryGetValue(lab.Name, out var c) ? c : null)
+                {
+                    Unestimated = await IsUnestimatedAsync(lab.Name, notes, cancellationToken),
+                });
+        }
 
         // ---- heartbeats
-        var beats = await ReadAsync(() => _heartbeats.ReadAllAsync(cancellationToken), "The reaper heartbeats", notes) ?? Array.Empty<ReaperHeartbeat>();
+        var (beats, beatsUnavailable) = await ReadAsync(() => _heartbeats.ReadAllAsync(cancellationToken), "The reaper heartbeats");
 
         var spent = monthToDate.TryGet(out var mtd) ? mtd : 0m;
         return new SummaryInput(
@@ -175,7 +182,7 @@ public sealed class DailySummaryRunner
             RunningLabs: labs,
             MonthToDateNzd: spent,
             ForecastNzd: monthToDate.IsAvailable ? Forecast(spent, now) : 0m,
-            Heartbeats: beats,
+            Heartbeats: beats ?? Array.Empty<ReaperHeartbeat>(),
             PaidDefenderPlans: defender.TryGet(out var plans) ? plans : Array.Empty<string>(),
             AlertRuleCount: rules.TryGet(out var count) ? count : 0,
             MalformedGroups: malformed,
@@ -186,24 +193,52 @@ public sealed class DailySummaryRunner
             DefenderUnavailableReason = defender.IsAvailable ? null : defender.UnavailableReason,
             AlertRulesUnavailableReason = rules.IsAvailable ? null : rules.UnavailableReason,
             TopCostItems = top.TryGet(out var items) ? items : null,
+            TopCostItemsUnavailableReason = top.IsAvailable ? null : top.UnavailableReason,
+            ForeignGroupsUnavailableReason = foreign.IsAvailable ? null : foreign.UnavailableReason,
+            RunningLabsUnknownReason = groupsUnavailable,
+            HeartbeatsUnavailableReason = beatsUnavailable,
             Notes = notes,
         };
     }
 
-    /// <summary>Runs one read; a failure becomes a line in the summary (redacted) and a log line, never an exception.</summary>
-    private async Task<T?> ReadAsync<T>(Func<Task<T>> read, string what, List<string> notes)
+    /// <summary>Whether the lab was started with <c>--manual</c>. A note store that cannot be read is a line in the summary, not a guess.</summary>
+    private async Task<bool> IsUnestimatedAsync(string group, List<string> notes, CancellationToken cancellationToken)
+    {
+        if (_labNotes is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return await _labNotes.IsUnestimatedAsync(group, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var note = "The notes about labs started without an estimate could not be read: " + LogRedaction.Describe(ex);
+            if (!notes.Contains(note))
+            {
+                notes.Add(note);
+                _log.Error(note);
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>Runs one read; a failure becomes an "unavailable" reason (redacted) and a log line, never an exception.</summary>
+    private async Task<(T? Value, string? UnavailableReason)> ReadAsync<T>(Func<Task<T>> read, string what)
         where T : class
     {
         try
         {
-            return await read();
+            return (await read(), null);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            var note = $"{what} could not be read: {LogRedaction.Describe(ex)}";
-            notes.Add(note);
-            _log.Error(note);
-            return null;
+            var reason = $"{what} could not be read: {LogRedaction.Describe(ex)}";
+            _log.Error(reason);
+            return (null, reason);
         }
     }
 

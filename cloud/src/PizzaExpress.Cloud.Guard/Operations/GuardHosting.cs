@@ -175,8 +175,9 @@ public sealed class GuardRuntime
     private GuardRuntime(
         IResourceGroups groups, ICostQuery costs, IDefenderPlans defender, IAlertRuleCounter alertRules, IHeartbeats heartbeats,
         ISummaryLog summaryLog, INotifier notifier, AlertCenter alerts, EmergencyStopper emergency, ICostCheckSchedule schedule, IPriceList prices,
-        TimeProvider time, IGuardLog log)
+        ILabNotes labNotes, TimeProvider time, IGuardLog log)
     {
+        LabNotes = labNotes;
         _groups = groups;
         _costs = costs;
         _defender = defender;
@@ -201,6 +202,9 @@ public sealed class GuardRuntime
     public IDefenderPlans Defender => _defender;
 
     public IPriceList Prices { get; }
+
+    /// <summary>Notes about labs (started with <c>--manual</c>, so unestimated); the daily summary shows them.</summary>
+    public ILabNotes LabNotes { get; }
 
     public INotifier Notifier => _notifier;
 
@@ -238,10 +242,10 @@ public sealed class GuardRuntime
         }
 
         var alerts = new AlertCenter(notifier, new AlertGate(table, clock), log);
-        var emergency = new EmergencyStopper(groups, new NoCoreApps(), new Leases(table, clock), alerts, clock, log);
+        var emergency = new EmergencyStopper(groups, new NoCoreApps(), new Leases(table, clock), new EmergencyRequests(table), alerts, clock, log);
         return new GuardRuntime(
             groups, costs, defender, rules, new Heartbeats(table), new SummaryLog(table), notifier, alerts, emergency, new CostCheckSchedule(table),
-            prices, clock, log);
+            prices, new LabNotes(table), clock, log);
     }
 
     public ReaperRunner NewReaper(string reaperName) =>
@@ -250,5 +254,5 @@ public sealed class GuardRuntime
             _time, _log);
 
     public DailySummaryRunner NewSummary() =>
-        new(_groups, _costs, _defender, _alertRules, _heartbeats, _summaryLog, _notifier, _time, _log);
+        new(_groups, _costs, _defender, _alertRules, _heartbeats, _summaryLog, _notifier, _time, _log, LabNotes);
 }

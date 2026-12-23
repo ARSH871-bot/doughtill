@@ -64,7 +64,9 @@ public sealed class AlertCenter
         _log.Warning($"ALERT: {safeSubject} ({delivery})");
         if (!delivery.Sent)
         {
-            _log.Error($"ALERT NOT DELIVERED: {safeSubject}. The owner was not told by any channel; read the run log.");
+            // Nobody was told, so the day's slot must not be used up: the next run tries again.
+            await _gate.ReleaseAsync(key, cancellationToken);
+            _log.Error($"ALERT NOT DELIVERED: {safeSubject}. The owner was not told by any channel; it will be tried again on the next run.");
         }
 
         return new AlertOutcome(true, delivery);

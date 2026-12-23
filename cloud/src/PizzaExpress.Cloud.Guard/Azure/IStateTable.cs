@@ -40,7 +40,15 @@ public interface ILease : IAsyncDisposable
 {
     string Name { get; }
 
+    /// <summary>When the lease runs out unless it is renewed (it moves forward with each successful <see cref="RenewAsync"/>).</summary>
     DateTimeOffset ExpiresUtc { get; }
+
+    /// <summary>
+    /// Pushes the expiry to now plus <paramref name="duration"/>, so a long job keeps its lease. Returns false when the lease is no longer
+    /// ours (it expired and somebody else took it, or it was released); a storage failure throws, and the caller decides (the emergency
+    /// stop carries on: the stop is idempotent and must not be abandoned because a lease could not be extended).
+    /// </summary>
+    Task<bool> RenewAsync(TimeSpan duration, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Named, time-limited locks, so two callers (for example two emergency stops at once) do one run, not two.</summary>

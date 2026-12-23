@@ -127,7 +127,7 @@ public class EmergencyStopperTests
     public async Task Emergency_LeaseHeldByAnotherRun_IsSkipped_WithNoDeletesAndNoEmail()
     {
         var rig = WithLabs(ActiveLab("rg-pe-lab-a"));
-        await using var held = await rig.Leases.TryAcquireAsync(GuardSettings.EmergencyLeaseName, TimeSpan.FromMinutes(5));
+        await using var held = await rig.Leases.TryAcquireAsync(EmergencyStopper.LeaseNameFor(EmergencyLevel.Labs), TimeSpan.FromMinutes(5));
         Assert.IsNotNull(held);
 
         var result = await rig.Emergency.RunAsync(EmergencyLevel.Labs, "test");
@@ -272,5 +272,278 @@ public class EmergencyStopperTests
         await rig.Emergency.RunAsync(EmergencyLevel.Labs, "month-to-date spend NZ$6.20 is 62% of the budget");
 
         StringAssert.Contains(rig.Notifier.Sent[0].Text, "NZ$6.20", StringComparison.Ordinal);
+    }
+
+    // ---- fix round 1 (I1): labs-off and core-off do not block each other ----
+
+    [TestMethod]
+    public async Task Emergency_LabsRunning_CoreRequestStillStopsCore()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-a"));
+        rig.CoreApps.Result = new CoreAppsResult(new[] { "api" }, Array.Empty<string>(), "Stopped 1 core app.");
+        var release = new TaskCompletionSource();
+        rig.Groups.DeleteGate = release.Task;
+
+        var labs = rig.Emergency.RunAsync(EmergencyLevel.Labs, "60% budget alert");
+        var core = rig.Emergency.RunAsync(EmergencyLevel.Core, "80% budget alert");
+        release.SetResult();
+        var labsResult = await labs;
+        var coreResult = await core;
+
+        Assert.IsFalse(labsResult.Skipped);
+        Assert.IsFalse(coreResult.Skipped, "the stronger request must never be swallowed by the weaker one that is running");
+        Assert.AreEqual(1, rig.CoreApps.StopCalls, "the core apps were stopped");
+        CollectionAssert.AreEqual(new[] { "api" }, coreResult.Core!.Stopped.ToList());
+    }
+
+    [TestMethod]
+    public async Task Emergency_CoreRunning_LabsRequestIsNotSkippedEither()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-a"));
+        var release = new TaskCompletionSource();
+        rig.Groups.DeleteGate = release.Task;
+
+        var core = rig.Emergency.RunAsync(EmergencyLevel.Core, "80%");
+        var labs = rig.Emergency.RunAsync(EmergencyLevel.Labs, "60%");
+        release.SetResult();
+
+        Assert.IsFalse((await labs).Skipped);
+        Assert.IsFalse((await core).Skipped);
+    }
+
+    [TestMethod]
+    public async Task Emergency_TwoRequestsForTheSameLevel_StillDoOneRun()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-a"));
+        var release = new TaskCompletionSource();
+        rig.Groups.DeleteGate = release.Task;
+
+        var first = rig.Emergency.RunAsync(EmergencyLevel.Core, "80%");
+        var second = await rig.Emergency.RunAsync(EmergencyLevel.Core, "80% again");
+        release.SetResult();
+        await first;
+
+        Assert.IsTrue(second.Skipped);
+        Assert.AreEqual(1, rig.CoreApps.StopCalls);
+    }
+
+    [TestMethod]
+    public void LeaseNames_DifferPerLevel_AndAreSafeTableKeys()
+    {
+        var labs = EmergencyStopper.LeaseNameFor(EmergencyLevel.Labs);
+        var core = EmergencyStopper.LeaseNameFor(EmergencyLevel.Core);
+
+        Assert.AreNotEqual(labs, core);
+        Assert.IsTrue((labs + core).All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'));
+    }
+
+    // ---- fix round 1 (I2): a stop that is cancelled or interrupted is reported, and the lease is kept while it works ----
+
+    [TestMethod]
+    public async Task Emergency_CancelledAfterTheFirstDelete_IsReported_WithWhatWasAndWasNotDeleted()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-a"), ActiveLab("rg-pe-lab-b"), ActiveLab("rg-pe-lab-c"));
+        using var cts = new CancellationTokenSource();
+        rig.Groups.DeleteBehavior = name =>
+        {
+            if (name == "rg-pe-lab-a")
+            {
+                cts.Cancel();
+            }
+
+            return null;
+        };
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => rig.Emergency.RunAsync(EmergencyLevel.Labs, "test", cts.Token));
+
+        Assert.AreEqual(1, rig.Groups.DeleteAttempts.Count, "nothing more is attempted once cancelled");
+        var mail = rig.Notifier.Sent.Single();
+        StringAssert.Contains(mail.Subject, "interrupted", StringComparison.OrdinalIgnoreCase);
+        StringAssert.Contains(mail.Text, "rg-pe-lab-a", StringComparison.Ordinal);
+        StringAssert.Contains(mail.Text, "rg-pe-lab-b", StringComparison.Ordinal);
+        StringAssert.Contains(mail.Text, "rg-pe-lab-c", StringComparison.Ordinal);
+        StringAssert.Contains(mail.Text, "NOT", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public async Task Emergency_Cancelled_ReleasesTheLease_SoTheNextRunCanFinish()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-a"), ActiveLab("rg-pe-lab-b"));
+        using var cts = new CancellationTokenSource();
+        rig.Groups.DeleteBehavior = _ =>
+        {
+            cts.Cancel();
+            return null;
+        };
+        await Assert.ThrowsAsync<OperationCanceledException>(() => rig.Emergency.RunAsync(EmergencyLevel.Labs, "test", cts.Token));
+        rig.Groups.DeleteBehavior = null;
+
+        var second = await rig.Emergency.RunAsync(EmergencyLevel.Labs, "second");
+
+        Assert.IsFalse(second.Skipped);
+        CollectionAssert.AreEqual(new[] { "rg-pe-lab-b" }, second.Deleted.ToList());
+    }
+
+    [TestMethod]
+    public async Task Emergency_CancelledBeforeAnythingHappened_StillTellsTheOwner()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-a"));
+        using var cts = new CancellationTokenSource();
+        rig.Groups.ListFailure = new OperationCanceledException(cts.Token);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => rig.Emergency.RunAsync(EmergencyLevel.Labs, "test", cts.Token));
+
+        StringAssert.Contains(rig.Notifier.Sent.Single().Subject, "interrupted", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [TestMethod]
+    public async Task Emergency_LongStop_KeepsItsLease_ByRenewingBeforeEachDelete()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-a"), ActiveLab("rg-pe-lab-b"), ActiveLab("rg-pe-lab-c"));
+        var heldDuringTheThirdDelete = false;
+        rig.Groups.DeleteBehavior = name =>
+        {
+            // each delete "takes" 12 minutes: by the third one 24 minutes have passed, more than the 15-minute lease
+            rig.Time.Now = rig.Time.Now.AddMinutes(12);
+            if (name == "rg-pe-lab-c")
+            {
+                heldDuringTheThirdDelete =
+                    rig.Leases.TryAcquireAsync(EmergencyStopper.LeaseNameFor(EmergencyLevel.Labs), TimeSpan.FromMinutes(1)).GetAwaiter().GetResult() is null;
+            }
+
+            return null;
+        };
+
+        var result = await rig.Emergency.RunAsync(EmergencyLevel.Labs, "test");
+
+        Assert.AreEqual(3, result.Deleted.Count);
+        Assert.IsTrue(heldDuringTheThirdDelete, "no second run could start while the first was still deleting");
+    }
+
+    [TestMethod]
+    public async Task Emergency_LeaseRenewalFails_TheStopCarriesOn()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-a"), ActiveLab("rg-pe-lab-b"));
+        var stopper = new EmergencyStopper(rig.Groups, rig.CoreApps, new RenewFailsLeases(), rig.Requests, rig.Alerts, rig.Time, rig.Log);
+
+        var result = await stopper.RunAsync(EmergencyLevel.Labs, "test");
+
+        Assert.AreEqual(2, result.Deleted.Count);
+        Assert.IsTrue(rig.Log.Contains("renew"));
+    }
+
+    // ---- fix round 1 (I2): the request is written down, and finished by the reaper if the stop dies ----
+
+    [TestMethod]
+    public async Task RunRequested_WhenItSucceeds_ClearsTheRequest()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-a"));
+        await rig.Requests.RequestAsync(EmergencyLevel.Labs, rig.Time.Now);
+        rig.Time.Now = Now.AddSeconds(5);
+
+        var result = await rig.Emergency.RunRequestedAsync(EmergencyLevel.Labs, "http");
+
+        Assert.IsFalse(result.Skipped);
+        Assert.AreEqual(0, (await rig.Requests.PendingAsync(rig.Time.Now)).Count);
+    }
+
+    [TestMethod]
+    public async Task RunRequested_WhenAGroupCouldNotBeDeleted_KeepsTheRequest_SoTheReaperRetries()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-locked"));
+        rig.Groups.DeleteBehavior = _ => DeleteResult.Failed("locked", DeleteFailureKind.Conflict);
+        await rig.Requests.RequestAsync(EmergencyLevel.Labs, rig.Time.Now);
+        rig.Time.Now = Now.AddSeconds(5);
+
+        await rig.Emergency.RunRequestedAsync(EmergencyLevel.Labs, "http");
+
+        Assert.AreEqual(1, (await rig.Requests.PendingAsync(rig.Time.Now)).Count);
+    }
+
+    [TestMethod]
+    public async Task RunRequested_WhenSkippedBecauseAnotherRunHoldsTheLease_KeepsTheRequest()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-a"));
+        await using var held = await rig.Leases.TryAcquireAsync(EmergencyStopper.LeaseNameFor(EmergencyLevel.Labs), TimeSpan.FromMinutes(5));
+        await rig.Requests.RequestAsync(EmergencyLevel.Labs, rig.Time.Now);
+        rig.Time.Now = Now.AddSeconds(5);
+
+        var result = await rig.Emergency.RunRequestedAsync(EmergencyLevel.Labs, "http");
+
+        Assert.IsTrue(result.Skipped);
+        Assert.AreEqual(1, (await rig.Requests.PendingAsync(rig.Time.Now)).Count);
+    }
+
+    [TestMethod]
+    public async Task RunRequested_WhenCancelled_KeepsTheRequest_AndTheReaperFinishesIt()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-a"), ActiveLab("rg-pe-lab-b"));
+        await rig.Requests.RequestAsync(EmergencyLevel.Labs, rig.Time.Now);
+        rig.Time.Now = Now.AddSeconds(5);
+        using var cts = new CancellationTokenSource();
+        rig.Groups.DeleteBehavior = _ =>
+        {
+            cts.Cancel();
+            return null;
+        };
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => rig.Emergency.RunRequestedAsync(EmergencyLevel.Labs, "http", cts.Token));
+        Assert.AreEqual(1, (await rig.Requests.PendingAsync(rig.Time.Now)).Count);
+
+        rig.Groups.DeleteBehavior = null;
+        rig.Time.Now = Now.AddMinutes(10);
+        var finished = await rig.Emergency.RunPendingAsync();
+
+        Assert.AreEqual(1, finished.Count);
+        CollectionAssert.AreEqual(new[] { "rg-pe-lab-b" }, finished[0].Deleted.ToList());
+        Assert.AreEqual(0, (await rig.Requests.PendingAsync(rig.Time.Now)).Count);
+        Assert.IsEmpty(rig.Groups.Current);
+    }
+
+    [TestMethod]
+    public async Task RunPending_NothingPending_DoesNothing()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-a"));
+
+        var finished = await rig.Emergency.RunPendingAsync();
+
+        Assert.AreEqual(0, finished.Count);
+        Assert.AreEqual(0, rig.Groups.DeleteAttempts.Count);
+    }
+
+    [TestMethod]
+    public async Task RunPending_CoreAndLabsBothPending_RunsCoreOnce_AndClearsBoth()
+    {
+        var rig = WithLabs(ActiveLab("rg-pe-lab-a"));
+        await rig.Requests.RequestAsync(EmergencyLevel.Labs, rig.Time.Now);
+        await rig.Requests.RequestAsync(EmergencyLevel.Core, rig.Time.Now);
+        rig.Time.Now = Now.AddMinutes(1);
+
+        var finished = await rig.Emergency.RunPendingAsync();
+
+        Assert.AreEqual(1, finished.Count);
+        Assert.AreEqual(EmergencyLevel.Core, finished[0].Level);
+        Assert.AreEqual(1, rig.CoreApps.StopCalls);
+        Assert.AreEqual(0, (await rig.Requests.PendingAsync(rig.Time.Now)).Count, "core-off includes labs-off");
+    }
+
+    private sealed class RenewFailsLeases : ILeases
+    {
+        public Task<ILease?> TryAcquireAsync(string name, TimeSpan duration, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ILease?>(new Handle(name));
+
+        private sealed class Handle : ILease
+        {
+            public Handle(string name) => Name = name;
+
+            public string Name { get; }
+
+            public DateTimeOffset ExpiresUtc => DateTimeOffset.MaxValue;
+
+            public Task<bool> RenewAsync(TimeSpan duration, CancellationToken cancellationToken = default) =>
+                throw new InvalidOperationException("table down");
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 }

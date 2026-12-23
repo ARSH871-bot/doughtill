@@ -115,4 +115,48 @@ public class CostGateTests
         Assert.Throws<ArgumentOutOfRangeException>(() => CostGate.Check(Estimate(1m), -1m, 0m));
         Assert.Throws<ArgumentOutOfRangeException>(() => CostGate.Check(Estimate(1m), 0m, -1m));
     }
+
+    // ---- fix round 1 (M6): no new lab at or above the labs-off threshold ----
+
+    [TestMethod]
+    public void NewLab_JustBelowTheLabsOffThreshold_IsAllowed()
+    {
+        var decision = CostGate.CheckNewLab(Estimate(0.10m), monthToDateNzd: 5.99m, labSpentThisMonthNzd: 0m);
+
+        Assert.AreEqual(CostOutcome.Allowed, decision.Outcome, decision.Message);
+        Assert.IsTrue(decision.IsAllowed);
+    }
+
+    [TestMethod]
+    [DataRow("6.00", "0")]
+    [DataRow("6.01", "0")]
+    [DataRow("9.00", "4.00")]   // CostGate.Check would allow this one (it lands exactly on the budget); a new lab must still be refused
+    public void NewLab_AtOrAboveTheLabsOffThreshold_IsRefused_BecauseTheHourlyCheckWouldDeleteItAtOnce(string month, string labs)
+    {
+        var decision = CostGate.CheckNewLab(
+            Estimate(0.10m),
+            decimal.Parse(month, System.Globalization.CultureInfo.InvariantCulture),
+            decimal.Parse(labs, System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.AreEqual(CostOutcome.RefusedEmergencyThreshold, decision.Outcome);
+        Assert.IsFalse(decision.IsAllowed);
+        StringAssert.Contains(decision.Message, "60%", System.StringComparison.Ordinal);
+        StringAssert.Contains(decision.Message, "delete", System.StringComparison.OrdinalIgnoreCase);
+    }
+
+    [TestMethod]
+    public void NewLab_OtherRefusalsKeepTheirOwnOutcome()
+    {
+        Assert.AreEqual(
+            CostOutcome.RefusedMissingPrice,
+            CostGate.CheckNewLab(new LabCostEstimate(0m, new[] { "VM" }), 7m, 0m).Outcome);
+        Assert.AreEqual(CostOutcome.RefusedOverAllowance, CostGate.CheckNewLab(Estimate(1.00m), 4.50m, 4.50m).Outcome);
+        Assert.AreEqual(CostOutcome.RefusedOverAllowance, CostGate.CheckNewLab(Estimate(0.01m), 10.50m, 0m).Outcome);
+    }
+
+    [TestMethod]
+    public void Check_ItselfIsUnchanged_ItStillAllowsLandingOnTheBudget()
+    {
+        Assert.AreEqual(CostOutcome.Allowed, CostGate.Check(Estimate(1.00m), 9.00m, 4.00m).Outcome);
+    }
 }

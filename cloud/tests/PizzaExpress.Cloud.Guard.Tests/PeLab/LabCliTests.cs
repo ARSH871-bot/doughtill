@@ -61,6 +61,7 @@ public class LabCliTests
                     Time = Rig.Time,
                     Defender = new FakeDefender(),
                     Probe = Probe,
+                    Notes = Notes,
                     NewReaper = () => Rig.Reaper(GuardSettings.ReaperBName),
                     ReadFile = path => Files.TryGetValue(path, out var text) ? Task.FromResult(text) : throw new FileNotFoundException("no such file"),
                 },
@@ -79,6 +80,23 @@ public class LabCliTests
         public FakeClock Clock { get; } = new();
 
         public FakeProbe Probe { get; } = new();
+
+        public LabNotes Notes => new(Rig.Table);
+
+        /// <summary>The same services, with another note store.</summary>
+        public LabServices ServicesWith(ILabNotes notes) => new()
+        {
+            Groups = Service,
+            Costs = Rig.Costs,
+            Prices = Prices,
+            Clock = Clock,
+            Time = Rig.Time,
+            Defender = new FakeDefender(),
+            Probe = Probe,
+            Notes = notes,
+            NewReaper = () => Rig.Reaper(GuardSettings.ReaperBName),
+            ReadFile = path => Files.TryGetValue(path, out var text) ? Task.FromResult(text) : throw new FileNotFoundException("no such file"),
+        };
 
         public Dictionary<string, string> Files { get; } = new(StringComparer.Ordinal);
 
@@ -165,20 +183,168 @@ public class LabCliTests
         Sensitive.AssertClean(h.Text);
     }
 
+    // ---- fix round 1 (R-C16, M7): no estimate only with --manual ----
+
     [TestMethod]
-    public async Task Up_WithoutAnEstimate_SaysSo_ButStillChecksWhatIsAlreadySpent()
+    public async Task Up_WithNeitherEstimateNorManual_IsRefused_AndSaysWhichToUse()
     {
         var h = new Harness();
 
-        var ok = await h.Run("up", "bare");
-        StringAssert.Contains(h.Text, "No --estimate", StringComparison.Ordinal);
-        Assert.AreEqual(0, ok);
+        var exit = await h.Run("up", "bare");
 
+        Assert.AreEqual(2, exit);
+        Assert.AreEqual(0, h.Api.Created.Count);
+        StringAssert.Contains(h.Text, "--estimate", StringComparison.Ordinal);
+        StringAssert.Contains(h.Text, "--manual", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public async Task Up_EstimateAndManualTogether_IsAUsageError()
+    {
+        var h = new Harness();
+        h.Files["costs.json"] = TwoItemEstimate;
+
+        Assert.AreEqual(2, await h.Run("up", "x", "--estimate", "costs.json", "--manual"));
+        Assert.AreEqual(0, h.Api.Created.Count);
+    }
+
+    [TestMethod]
+    public async Task Up_Manual_CreatesTheLab_ForTwoHours_AndRecordsItAsUnestimated()
+    {
+        var h = new Harness();
+
+        var exit = await h.Run("up", "portal-lab", "--manual");
+
+        Assert.AreEqual(0, exit, h.Text);
+        Assert.AreEqual(LabRules.FormatExpires(Now.AddHours(2)), h.Api.Created.Single().Tags["expires"]);
+        StringAssert.Contains(h.Text, "No --estimate", StringComparison.Ordinal);
+        var ledger = h.Text.Split('\n').Single(l => l.StartsWith("LEDGER", StringComparison.Ordinal));
+        StringAssert.Contains(ledger, "rg-pe-lab-portal-lab", StringComparison.Ordinal);
+        StringAssert.Contains(ledger, "UNESTIMATED", StringComparison.Ordinal);
+        StringAssert.Contains(ledger, "2 h", StringComparison.Ordinal);
+        Assert.IsTrue(await h.Notes.IsUnestimatedAsync("rg-pe-lab-portal-lab"), "recorded where the summary and status can see it");
+    }
+
+    [TestMethod]
+    [DataRow("2.01")]
+    [DataRow("3")]
+    [DataRow("8")]
+    public async Task Up_Manual_IsCappedAtTwoHours(string hours)
+    {
+        var h = new Harness();
+
+        var exit = await h.Run("up", "x", "--manual", "--hours", hours);
+
+        Assert.AreEqual(2, exit);
+        Assert.AreEqual(0, h.Api.Created.Count);
+        StringAssert.Contains(h.Text, "2", StringComparison.Ordinal);
+        StringAssert.Contains(h.Text, "--estimate", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    [DataRow("0.5", 30)]
+    [DataRow("2", 120)]
+    public async Task Up_Manual_AllowsUpToTwoHours(string hours, int minutes)
+    {
+        var h = new Harness();
+
+        Assert.AreEqual(0, await h.Run("up", "x", "--manual", "--hours", hours));
+
+        Assert.AreEqual(LabRules.FormatExpires(Now.AddMinutes(minutes)), h.Api.Created.Single().Tags["expires"]);
+    }
+
+    [TestMethod]
+    public async Task Up_Manual_StillChecksWhatIsAlreadySpent()
+    {
         var over = new Harness();
         over.Rig.Costs.LabSpend = Reading<decimal>.Of(5.20m);
-        var refused = await over.Run("up", "bare");
-        Assert.AreEqual(1, refused, "labs already over their allowance: no new lab, estimate or not");
+
+        Assert.AreEqual(1, await over.Run("up", "bare", "--manual"), "labs already over their allowance: no new lab");
         Assert.AreEqual(0, over.Api.Created.Count);
+        Assert.IsFalse(await over.Notes.IsUnestimatedAsync("rg-pe-lab-bare"), "nothing is recorded for a lab that was not created");
+    }
+
+    [TestMethod]
+    public async Task Up_Manual_NoteCannotBeSaved_StillCreatesTheLab_AndWarns_AndPrintsTheLedgerLine()
+    {
+        var h = new Harness();
+        var cli = new LabCli(h.ServicesWith(new ThrowingNotes()), h.Output, h.Output);
+
+        var exit = await cli.RunAsync(new[] { "up", "x", "--manual" }, CancellationToken.None);
+
+        Assert.AreEqual(0, exit, h.Text);
+        Assert.AreEqual(1, h.Api.Created.Count);
+        StringAssert.Contains(h.Text, "could not be saved", StringComparison.OrdinalIgnoreCase);
+        StringAssert.Contains(h.Text, "LEDGER", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public async Task Up_WithAnEstimate_ForgetsAnOldManualNoteForThatName()
+    {
+        var h = new Harness();
+        await h.Notes.RecordUnestimatedAsync("rg-pe-lab-x", Now.AddDays(-1), TimeSpan.FromHours(2));
+        h.Files["costs.json"] = TwoItemEstimate;
+
+        Assert.AreEqual(0, await h.Run("up", "x", "--estimate", "costs.json"));
+
+        Assert.IsFalse(await h.Notes.IsUnestimatedAsync("rg-pe-lab-x"));
+    }
+
+    [TestMethod]
+    public async Task Down_ForgetsTheManualNote()
+    {
+        var h = new Harness();
+        h.AddLab("rg-pe-lab-x", Now.AddHours(1));
+        await h.Notes.RecordUnestimatedAsync("rg-pe-lab-x", Now, TimeSpan.FromHours(2));
+
+        Assert.AreEqual(0, await h.Run("down", "x"));
+
+        Assert.IsFalse(await h.Notes.IsUnestimatedAsync("rg-pe-lab-x"));
+    }
+
+    [TestMethod]
+    public async Task Status_MarksAManualLabAsUnestimated()
+    {
+        var h = new Harness();
+        h.AddLab("rg-pe-lab-manual", Now.AddMinutes(40));
+        h.AddLab("rg-pe-lab-priced", Now.AddMinutes(40));
+        await h.Notes.RecordUnestimatedAsync("rg-pe-lab-manual", Now, TimeSpan.FromHours(2));
+
+        Assert.AreEqual(0, await h.Run("status"));
+
+        var manual = h.Text.Split('\n').Single(l => l.Contains("rg-pe-lab-manual", StringComparison.Ordinal));
+        var priced = h.Text.Split('\n').Single(l => l.Contains("rg-pe-lab-priced", StringComparison.Ordinal));
+        StringAssert.Contains(manual, "UNESTIMATED", StringComparison.Ordinal);
+        Assert.DoesNotContain("UNESTIMATED", priced, StringComparison.Ordinal);
+    }
+
+    // ---- fix round 1 (M6): no new lab at or above the labs-off threshold ----
+
+    [TestMethod]
+    [DataRow("--manual")]
+    [DataRow("--estimate")]
+    public async Task Up_AtOrAboveSixtyPercentOfTheBudget_IsRefused_BecauseTheHourlyCheckWouldDeleteIt(string mode)
+    {
+        var h = new Harness();
+        h.Files["costs.json"] = TwoItemEstimate;
+        h.Rig.Costs.MonthToDate = Reading<decimal>.Of(6.00m);
+        h.Rig.Costs.LabSpend = Reading<decimal>.Of(1.00m);
+
+        var exit = mode == "--manual" ? await h.Run("up", "x", "--manual") : await h.Run("up", "x", "--estimate", "costs.json");
+
+        Assert.AreEqual(1, exit);
+        Assert.AreEqual(0, h.Api.Created.Count);
+        StringAssert.Contains(h.Text, "60%", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public async Task Up_JustBelowTheThreshold_IsAllowed()
+    {
+        var h = new Harness();
+        h.Rig.Costs.MonthToDate = Reading<decimal>.Of(5.99m);
+        h.Rig.Costs.LabSpend = Reading<decimal>.Of(1.00m);
+
+        Assert.AreEqual(0, await h.Run("up", "x", "--manual"), h.Text);
     }
 
     [TestMethod]
@@ -187,7 +353,7 @@ public class LabCliTests
         var h = new Harness();
         h.Rig.Costs.MonthToDate = Reading<decimal>.Unavailable("Cost Management has no cost rows yet");
 
-        var refused = await h.Run("up", "x");
+        var refused = await h.Run("up", "x", "--manual");
         Assert.AreEqual(1, refused);
         Assert.AreEqual(0, h.Api.Created.Count);
         StringAssert.Contains(h.Text, "--ledger-spend", StringComparison.Ordinal);
@@ -195,13 +361,13 @@ public class LabCliTests
         var allowed = new Harness();
         allowed.Rig.Costs.MonthToDate = Reading<decimal>.Unavailable("no rows");
         allowed.Rig.Costs.LabSpend = Reading<decimal>.Unavailable("no rows");
-        Assert.AreEqual(0, await allowed.Run("up", "x", "--ledger-spend", "1.25"), allowed.Text);
+        Assert.AreEqual(0, await allowed.Run("up", "x", "--manual", "--ledger-spend", "1.25"), allowed.Text);
         Assert.AreEqual(1, allowed.Api.Created.Count);
 
         var tooMuch = new Harness();
         tooMuch.Rig.Costs.MonthToDate = Reading<decimal>.Unavailable("no rows");
         tooMuch.Rig.Costs.LabSpend = Reading<decimal>.Unavailable("no rows");
-        Assert.AreEqual(1, await tooMuch.Run("up", "x", "--ledger-spend", "5.01"), "the ledger figure is held to the same limits");
+        Assert.AreEqual(1, await tooMuch.Run("up", "x", "--manual", "--ledger-spend", "5.01"), "the ledger figure is held to the same limits");
         Assert.AreEqual(0, tooMuch.Api.Created.Count);
     }
 
@@ -211,7 +377,7 @@ public class LabCliTests
         var h = new Harness();
         h.Rig.Costs.Failure = new RequestFailedException(403, Sensitive.AuthorizationFailedMessage());
 
-        var exit = await h.Run("up", "x");
+        var exit = await h.Run("up", "x", "--manual");
 
         Assert.AreEqual(1, exit);
         Assert.AreEqual(0, h.Api.Created.Count);
@@ -223,17 +389,17 @@ public class LabCliTests
     {
         var h = new Harness();
 
-        Assert.AreEqual(0, await h.Run("up", "VNet-Basics"));
+        Assert.AreEqual(0, await h.Run("up", "VNet-Basics", "--manual"));
         Assert.AreEqual("rg-pe-lab-vnet-basics", h.Api.Created.Single().Name);
 
         var full = new Harness();
-        Assert.AreEqual(0, await full.Run("up", "RG-PE-LAB-Full"));
+        Assert.AreEqual(0, await full.Run("up", "RG-PE-LAB-Full", "--manual"));
         Assert.AreEqual("rg-pe-lab-full", full.Api.Created.Single().Name);
 
         foreach (var bad in new[] { "bad name", "-x", "x-", "x_y", "a/b", "ünï", new string('a', 51), "" })
         {
             var b = new Harness();
-            Assert.AreEqual(2, await b.Run("up", bad), "name: '" + bad + "'");
+            Assert.AreEqual(2, await b.Run("up", bad, "--manual"), "name: '" + bad + "'");
             Assert.AreEqual(0, b.Api.Created.Count);
         }
     }
@@ -251,8 +417,9 @@ public class LabCliTests
     public async Task Up_HoursOutOfRange_IsAUsageError_AndCreatesNothing(string hours)
     {
         var h = new Harness();
+        h.Files["costs.json"] = TwoItemEstimate;
 
-        var exit = await h.Run("up", "x", "--hours", hours);
+        var exit = await h.Run("up", "x", "--estimate", "costs.json", "--hours", hours);
 
         Assert.AreEqual(2, exit);
         Assert.AreEqual(0, h.Api.Created.Count);
@@ -265,8 +432,9 @@ public class LabCliTests
     public async Task Up_HoursInRange_SetsTheExpiry(string hours, int minutes)
     {
         var h = new Harness();
+        h.Files["costs.json"] = TwoItemEstimate;
 
-        Assert.AreEqual(0, await h.Run("up", "x", "--hours", hours));
+        Assert.AreEqual(0, await h.Run("up", "x", "--estimate", "costs.json", "--hours", hours));
 
         Assert.AreEqual(LabRules.FormatExpires(Now.AddMinutes(minutes)), h.Api.Created.Single().Tags["expires"]);
     }
@@ -276,7 +444,7 @@ public class LabCliTests
     {
         var h = new Harness();
 
-        await h.Run("up", "x");
+        await h.Run("up", "x", "--manual");
 
         Assert.AreEqual(LabRules.FormatExpires(Now.AddHours(2)), h.Api.Created.Single().Tags["expires"]);
     }
@@ -286,17 +454,17 @@ public class LabCliTests
     {
         var h = new Harness();
         h.Clock.AzureNow = Now.AddMinutes(10);
-        Assert.AreEqual(1, await h.Run("up", "x"));
+        Assert.AreEqual(1, await h.Run("up", "x", "--manual"));
         Assert.AreEqual(0, h.Api.Created.Count);
         StringAssert.Contains(h.Text, "clock", StringComparison.OrdinalIgnoreCase);
 
         var behind = new Harness();
         behind.Clock.AzureNow = Now.AddMinutes(-6);
-        Assert.AreEqual(1, await behind.Run("up", "x"));
+        Assert.AreEqual(1, await behind.Run("up", "x", "--manual"));
 
         var fine = new Harness();
         fine.Clock.AzureNow = Now.AddMinutes(4);
-        Assert.AreEqual(0, await fine.Run("up", "x"));
+        Assert.AreEqual(0, await fine.Run("up", "x", "--manual"));
     }
 
     [TestMethod]
@@ -305,7 +473,7 @@ public class LabCliTests
         var h = new Harness();
         h.Clock.AzureNow = null;
 
-        Assert.AreEqual(1, await h.Run("up", "x"));
+        Assert.AreEqual(1, await h.Run("up", "x", "--manual"));
         Assert.AreEqual(0, h.Api.Created.Count);
     }
 
@@ -315,7 +483,7 @@ public class LabCliTests
         var h = new Harness();
         h.Api.Groups["rg-pe-lab-x"] = Rg("rg-pe-lab-x", ("owner", "someone"));
 
-        var exit = await h.Run("up", "x");
+        var exit = await h.Run("up", "x", "--manual");
 
         Assert.AreEqual(1, exit);
         Assert.AreEqual(0, h.Api.Created.Count);
@@ -623,7 +791,7 @@ public class LabCliTests
             h.Output,
             h.Output);
 
-        var exit = await cli.RunAsync(new[] { "up", "x" }, CancellationToken.None);
+        var exit = await cli.RunAsync(new[] { "up", "x", "--manual" }, CancellationToken.None);
 
         Assert.AreEqual(1, exit);
         Sensitive.AssertClean(h.Text);
@@ -639,5 +807,15 @@ public class LabCliTests
 
         public Task<ResourceGroupInfo> CreateLabAsync(string name, DateTimeOffset expiresUtc, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("boom " + Sensitive.Email + " /subscriptions/" + Sensitive.SubscriptionId + "/x");
+    }
+
+    private sealed class ThrowingNotes : ILabNotes
+    {
+        public Task RecordUnestimatedAsync(string group, DateTimeOffset createdUtc, TimeSpan length, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("table down");
+
+        public Task<bool> IsUnestimatedAsync(string group, CancellationToken cancellationToken = default) => throw new InvalidOperationException("table down");
+
+        public Task ClearAsync(string group, CancellationToken cancellationToken = default) => throw new InvalidOperationException("table down");
     }
 }

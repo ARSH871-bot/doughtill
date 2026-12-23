@@ -32,8 +32,22 @@ try
     var log = new RedactingGuardLog(new ConsoleGuardLog(Console.Out));
 
     var groups = AzureGuardFactory.ResourceGroups(options, credential);
+
+    // The guard's table holds the notes about labs started with --manual. Without its settings there is no note store (the ledger
+    // line is still printed); `reap` needs the full settings and says so itself.
+    ILabNotes? notes = null;
+    try
+    {
+        notes = new LabNotes(AzureGuardFactory.StateTable(GuardEnvironment.Read(Setting), credential));
+    }
+    catch (ArgumentException)
+    {
+        // not configured for this command
+    }
+
     var services = new LabServices
     {
+        Notes = notes,
         Groups = groups,
         Costs = AzureGuardFactory.Costs(options, credential, groups),
         Prices = AzureGuardFactory.Prices(http),

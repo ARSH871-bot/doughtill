@@ -54,6 +54,29 @@ public class AlertingTests
         Assert.IsTrue(await gate.ClaimAsync("anything"));
     }
 
+    [TestMethod]
+    public async Task AlertGate_Release_AllowsAClaimAgain_AndReleasingNothingIsHarmless()
+    {
+        var gate = new AlertGate(new InMemoryStateTable(), new FakeTime(TestData.Now));
+
+        Assert.IsTrue(await gate.ClaimAsync("k"));
+        Assert.IsFalse(await gate.ClaimAsync("k"));
+        await gate.ReleaseAsync("k");
+        Assert.IsTrue(await gate.ClaimAsync("k"), "released: the next run may report it");
+        await gate.ReleaseAsync("never-claimed");
+    }
+
+    [TestMethod]
+    public async Task AlertGate_ReleaseFailure_IsSwallowed()
+    {
+        var table = new InMemoryStateTable();
+        var gate = new AlertGate(table, new FakeTime(TestData.Now));
+        Assert.IsTrue(await gate.ClaimAsync("k"));
+        table.Failure = new InvalidOperationException("table down");
+
+        await gate.ReleaseAsync("k");
+    }
+
     // ---- LogAlertNotifier: the second channel (ruling R-C11) ----
 
     [TestMethod]
@@ -152,6 +175,37 @@ public class AlertingTests
         Assert.IsTrue(outcome.Raised);
         Assert.IsFalse(outcome.Delivery!.Sent);
         Assert.IsTrue(rig.Log.Lines.Any(l => l.StartsWith("ERROR", StringComparison.Ordinal) && l.Contains("NOT DELIVERED", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task AlertCenter_NothingDelivered_ReleasesTheDailyClaim_SoTheNextRunTriesAgain()
+    {
+        var rig = new Rig();
+        rig.Notifier.Fail = true;
+
+        var first = await rig.Alerts.RaiseAsync("k", "Subject", "Body");
+        rig.Notifier.Fail = false;
+        var second = await rig.Alerts.RaiseAsync("k", "Subject", "Body");
+        var third = await rig.Alerts.RaiseAsync("k", "Subject", "Body");
+
+        Assert.IsTrue(first.Raised);
+        Assert.IsFalse(first.Delivery!.Sent);
+        Assert.IsTrue(second.Raised, "the slot was given back because nothing was delivered");
+        Assert.IsTrue(second.Delivery!.Sent);
+        Assert.IsFalse(third.Raised, "delivered once: now it is once for the day");
+        Assert.AreEqual(1, rig.Notifier.Sent.Count);
+    }
+
+    [TestMethod]
+    public async Task AlertCenter_NotifierThrows_ReleasesTheClaimToo()
+    {
+        var table = new InMemoryStateTable();
+        var gate = new AlertGate(table, new FakeTime(TestData.Now));
+        var center = new AlertCenter(new ThrowingNotifier(), gate, new ListLog());
+
+        await center.RaiseAsync("k", "s", "t");
+
+        Assert.IsTrue(await gate.ClaimAsync("k"), "an alert that reached nobody must not use up the day's slot");
     }
 
     [TestMethod]

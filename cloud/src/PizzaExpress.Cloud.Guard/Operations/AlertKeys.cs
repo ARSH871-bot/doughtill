@@ -18,6 +18,10 @@ internal static class AlertKeys
 
     public static string EmergencyError(string level) => "emergency-error:" + level;
 
+    public static string EmergencyInterrupted(string level) => "emergency-interrupted:" + level;
+
+    public static string RunPendingFailed(string reaper) => "run-failed:" + reaper.ToLowerInvariant() + ":pending-emergency";
+
     public static string EmergencyToday(string level) => "emergency-today:" + level;
 
     public static string EmergencyActed(string level, string what) => $"emergency-acted:{level}:{what}";

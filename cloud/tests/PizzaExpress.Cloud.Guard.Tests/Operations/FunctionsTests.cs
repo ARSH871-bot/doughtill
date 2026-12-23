@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Azure.Functions.Worker.Http;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using NSubstitute;
@@ -131,24 +132,46 @@ public class FunctionsTests
         CollectionAssert.AreEqual(new[] { "post" }, trigger.Methods);
     }
 
-    // ---- EmergencyStop over HTTP ----
+    // ---- EmergencyStop over HTTP (fix round 1, I2: accepted at once, run on the host's token, request written down) ----
 
-    private static EmergencyStop Stop(Rig rig) => new(rig.Emergency, NullLogger<EmergencyStop>.Instance);
+    private sealed class TestLifetime : IHostApplicationLifetime
+    {
+        private readonly CancellationTokenSource _stopping = new();
+
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => _stopping.Token;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication() => _stopping.Cancel();
+    }
+
+    private static EmergencyStop Stop(Rig rig, IHostApplicationLifetime? lifetime = null) =>
+        new(rig.Emergency, lifetime ?? new TestLifetime(), NullLogger<EmergencyStop>.Instance);
+
+    private static async Task<HttpResponseData> Post(EmergencyStop stop, string body, string query = "")
+    {
+        var response = await stop.Run(FakeRequest.Post(body, query), CancellationToken.None);
+        await stop.WaitForRunsAsync();
+        return response;
+    }
 
     [TestMethod]
-    public async Task EmergencyStop_Labs_DeletesEveryLab_AndAnswers200()
+    public async Task EmergencyStop_Labs_DeletesEveryLab_AndAnswers202()
     {
         var rig = new Rig();
         rig.Groups.With(ActiveLab("rg-pe-lab-a"), ExpiredLab("rg-pe-lab-b"));
 
-        var response = await Stop(rig).Run(FakeRequest.Post("{ \"level\": \"labs\" }"), CancellationToken.None);
+        var response = await Post(Stop(rig), "{ \"level\": \"labs\" }");
 
-        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode);
         Assert.IsEmpty(rig.Groups.Current);
         Assert.AreEqual(0, rig.CoreApps.StopCalls);
         var json = JsonDocument.Parse(((FakeResponse)response).Text());
-        Assert.AreEqual("completed", json.RootElement.GetProperty("status").GetString());
-        Assert.AreEqual(2, json.RootElement.GetProperty("deleted").GetArrayLength());
+        Assert.AreEqual("accepted", json.RootElement.GetProperty("status").GetString());
+        Assert.AreEqual("labs", json.RootElement.GetProperty("level").GetString());
+        Assert.AreEqual(0, (await rig.Requests.PendingAsync(rig.Time.Now)).Count, "finished, so the written-down request is cleared");
     }
 
     [TestMethod]
@@ -157,11 +180,80 @@ public class FunctionsTests
         var rig = new Rig();
         rig.Groups.With(ActiveLab("rg-pe-lab-a"));
 
-        var response = await Stop(rig).Run(FakeRequest.Post("{\"level\":\"CORE\"}"), CancellationToken.None);
+        var response = await Post(Stop(rig), "{\"level\":\"CORE\"}");
 
-        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode);
         Assert.AreEqual(1, rig.CoreApps.StopCalls);
         Assert.IsEmpty(rig.Groups.Current);
+    }
+
+    [TestMethod]
+    public async Task EmergencyStop_AnswersAtOnce_WhileTheStopIsStillRunning()
+    {
+        var rig = new Rig();
+        rig.Groups.With(ActiveLab("rg-pe-lab-a"));
+        var release = new TaskCompletionSource();
+        rig.Groups.DeleteGate = release.Task;
+        var stop = Stop(rig);
+
+        var response = await stop.Run(FakeRequest.Post("{\"level\":\"labs\"}"), CancellationToken.None);
+
+        Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode, "the caller is answered long before a resource group is gone");
+        Assert.AreEqual(1, rig.Groups.Current.Count, "the stop is still working");
+        Assert.AreEqual(1, (await rig.Requests.PendingAsync(rig.Time.Now)).Count, "and the request is already written down");
+        release.SetResult();
+        await stop.WaitForRunsAsync();
+        Assert.IsEmpty(rig.Groups.Current);
+    }
+
+    [TestMethod]
+    public async Task EmergencyStop_DoesNotRunOnTheRequestsToken_ACallerWhoHangsUpDoesNotStopIt()
+    {
+        var rig = new Rig();
+        rig.Groups.With(ActiveLab("rg-pe-lab-a"), ActiveLab("rg-pe-lab-b"));
+        var release = new TaskCompletionSource();
+        rig.Groups.DeleteGate = release.Task;
+        var stop = Stop(rig);
+        using var request = new CancellationTokenSource();
+
+        await stop.Run(FakeRequest.Post("{\"level\":\"labs\"}"), request.Token);
+        request.Cancel(); // the client disconnected / the invocation was cancelled
+        release.SetResult();
+        await stop.WaitForRunsAsync();
+
+        Assert.IsEmpty(rig.Groups.Current, "both labs were deleted anyway");
+        Assert.AreEqual(1, rig.Notifier.Sent.Count);
+        StringAssert.Contains(rig.Notifier.Sent[0].Subject, "deleted", StringComparison.OrdinalIgnoreCase);
+    }
+
+    [TestMethod]
+    public async Task EmergencyStop_HostShutsDownMidStop_IsReported_AndTheReaperFinishesTheJob()
+    {
+        var rig = new Rig();
+        await rig.Heartbeats.RecordAsync(GuardSettings.ReaperBName, rig.Time.Now.AddMinutes(-20));
+        rig.Groups.With(ActiveLab("rg-pe-lab-a"), ActiveLab("rg-pe-lab-b"));
+        var lifetime = new TestLifetime();
+        rig.Groups.DeleteBehavior = _ =>
+        {
+            lifetime.StopApplication(); // the host starts shutting down during the first delete
+            return null;
+        };
+        var stop = Stop(rig, lifetime);
+
+        var response = await Post(stop, "{\"level\":\"labs\"}");
+
+        Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.AreEqual(1, rig.Groups.Current.Count, "the second lab was not reached");
+        Assert.IsTrue(rig.Notifier.Sent.Any(s => s.Subject.Contains("interrupted", StringComparison.OrdinalIgnoreCase)), "the owner is told");
+        Assert.AreEqual(1, (await rig.Requests.PendingAsync(rig.Time.Now)).Count, "the request stays written down");
+
+        rig.Groups.DeleteBehavior = null;
+        rig.Time.Now = Now.AddMinutes(15);
+        await rig.Heartbeats.RecordAsync(GuardSettings.ReaperBName, rig.Time.Now.AddMinutes(-5));
+        await Timer(rig).Run(new TimerInfo(), CancellationToken.None);
+
+        Assert.IsEmpty(rig.Groups.Current, "the next reaper run finished the stop");
+        Assert.AreEqual(0, (await rig.Requests.PendingAsync(rig.Time.Now)).Count);
     }
 
     [TestMethod]
@@ -171,9 +263,9 @@ public class FunctionsTests
         rig.Groups.With(ActiveLab("rg-pe-lab-a"));
         var alertPayload = "{ \"schemaId\": \"azureMonitorCommonAlertSchema\", \"data\": { \"essentials\": { \"alertRule\": \"budget\" } } }";
 
-        var response = await Stop(rig).Run(FakeRequest.Post(alertPayload, "?code=SECRET&level=core"), CancellationToken.None);
+        var response = await Post(Stop(rig), alertPayload, "?code=SECRET&level=core");
 
-        Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode);
         Assert.AreEqual(1, rig.CoreApps.StopCalls);
     }
 
@@ -183,7 +275,7 @@ public class FunctionsTests
         var rig = new Rig();
         rig.Groups.With(ActiveLab("rg-pe-lab-a"));
 
-        await Stop(rig).Run(FakeRequest.Post("{\"level\":\"labs\"}", "?level=core"), CancellationToken.None);
+        await Post(Stop(rig), "{\"level\":\"labs\"}", "?level=core");
 
         Assert.AreEqual(0, rig.CoreApps.StopCalls);
     }
@@ -201,13 +293,14 @@ public class FunctionsTests
         var rig = new Rig();
         rig.Groups.With(ActiveLab("rg-pe-lab-a"));
 
-        var response = await Stop(rig).Run(FakeRequest.Post(body), CancellationToken.None);
+        var response = await Post(Stop(rig), body);
 
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.AreEqual(1, rig.Groups.Current.Count);
         Assert.AreEqual(0, rig.Groups.DeleteAttempts.Count);
         Assert.AreEqual(0, rig.CoreApps.StopCalls);
         Assert.AreEqual(0, rig.Notifier.Sent.Count);
+        Assert.AreEqual(0, (await rig.Requests.PendingAsync(rig.Time.Now)).Count, "nothing is written down for a request that was refused");
     }
 
     [TestMethod]
@@ -216,7 +309,7 @@ public class FunctionsTests
         var rig = new Rig();
         rig.Groups.With(ActiveLab("rg-pe-lab-a"));
 
-        var response = await Stop(rig).Run(FakeRequest.Post("{\"level\":\"everything\"}", "?level=labs"), CancellationToken.None);
+        var response = await Post(Stop(rig), "{\"level\":\"everything\"}", "?level=labs");
 
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode, "a wrong value is refused, never guessed around");
         Assert.AreEqual(1, rig.Groups.Current.Count);
@@ -227,7 +320,7 @@ public class FunctionsTests
     {
         var rig = new Rig();
 
-        var response = await Stop(rig).Run(FakeRequest.Post("{\"level\":\"labs\",\"junk\":\"" + new string('x', 200_000) + "\"}"), CancellationToken.None);
+        var response = await Post(Stop(rig), "{\"level\":\"labs\",\"junk\":\"" + new string('x', 200_000) + "\"}");
 
         Assert.AreEqual(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -241,32 +334,58 @@ public class FunctionsTests
         rig.Groups.DeleteGate = release.Task;
         var stop = Stop(rig);
 
-        var first = stop.Run(FakeRequest.Post("{\"level\":\"labs\"}"), CancellationToken.None);
+        var first = await stop.Run(FakeRequest.Post("{\"level\":\"labs\"}"), CancellationToken.None);
         var second = await stop.Run(FakeRequest.Post("{\"level\":\"labs\"}"), CancellationToken.None);
         release.SetResult();
-        var firstResponse = await first;
+        await stop.WaitForRunsAsync();
 
-        Assert.AreEqual(HttpStatusCode.OK, second.StatusCode, "no exception, no error for the second caller");
-        StringAssert.Contains(((FakeResponse)second).Text(), "already-running", StringComparison.Ordinal);
-        Assert.AreEqual(HttpStatusCode.OK, firstResponse.StatusCode);
+        Assert.AreEqual(HttpStatusCode.Accepted, first.StatusCode);
+        Assert.AreEqual(HttpStatusCode.Accepted, second.StatusCode, "no exception, no error for the second caller");
         Assert.AreEqual(2, rig.Groups.DeleteAttempts.Count, "each lab was deleted by exactly one run");
         Assert.AreEqual(1, rig.Notifier.Sent.Count, "one email");
     }
 
     [TestMethod]
-    public async Task EmergencyStop_DeleteFailure_Is500_WithNamesOnly_NoReasonText()
+    public async Task EmergencyStop_DeleteFailure_IsEmailed_AndTheRequestStaysSoTheReaperRetries()
     {
         var rig = new Rig();
         rig.Groups.With(ActiveLab("rg-pe-lab-locked"));
-        rig.Groups.DeleteBehavior = _ => DeleteResult.Failed("scope locked " + Sensitive.Email);
+        rig.Groups.DeleteBehavior = _ => DeleteResult.Failed("scope locked " + Sensitive.Email, DeleteFailureKind.Conflict);
 
-        var response = await Stop(rig).Run(FakeRequest.Post("{\"level\":\"labs\"}"), CancellationToken.None);
+        var response = await Post(Stop(rig), "{\"level\":\"labs\"}");
 
-        Assert.AreEqual(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode);
         var text = ((FakeResponse)response).Text();
-        StringAssert.Contains(text, "rg-pe-lab-locked", StringComparison.Ordinal);
         Assert.DoesNotContain("scope locked", text, StringComparison.Ordinal);
         Sensitive.AssertClean(text);
+        Assert.IsTrue(rig.Notifier.Sent.Any(s => s.Subject.Contains("rg-pe-lab-locked", StringComparison.Ordinal)));
+        Assert.AreEqual(1, (await rig.Requests.PendingAsync(rig.Time.Now)).Count);
+    }
+
+    [TestMethod]
+    public async Task EmergencyStop_RequestCannotBeWrittenDown_StillRunsTheStop()
+    {
+        var rig = new Rig();
+        rig.Groups.With(ActiveLab("rg-pe-lab-a"));
+        var emergency = new EmergencyStopper(rig.Groups, rig.CoreApps, rig.Leases, new FailingRequestsOnWrite(), rig.Alerts, rig.Time, rig.Log);
+        var stop = new EmergencyStop(emergency, new TestLifetime(), NullLogger<EmergencyStop>.Instance);
+
+        var response = await Post(stop, "{\"level\":\"labs\"}");
+
+        Assert.AreEqual(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.IsEmpty(rig.Groups.Current, "the stop does not depend on the note");
+    }
+
+    private sealed class FailingRequestsOnWrite : IEmergencyRequests
+    {
+        public Task RequestAsync(EmergencyLevel level, DateTimeOffset requestedUtc, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("table down");
+
+        public Task<IReadOnlyList<PendingEmergency>> PendingAsync(DateTimeOffset nowUtc, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<PendingEmergency>>(Array.Empty<PendingEmergency>());
+
+        public Task CompleteAsync(EmergencyLevel level, DateTimeOffset coveredUpToUtc, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 
     [TestMethod]

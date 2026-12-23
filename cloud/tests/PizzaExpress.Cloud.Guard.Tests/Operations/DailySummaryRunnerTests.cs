@@ -214,7 +214,7 @@ public class DailySummaryRunnerTests
     }
 
     [TestMethod]
-    public async Task Summary_TopCostItemsUnavailable_AddsNoSection_ButTheSummaryIsStillSent()
+    public async Task Summary_TopCostItemsUnavailable_SaysUnavailable_ButTheSummaryIsStillSent()
     {
         var rig = RigAt(NzLocal(2026, 12, 22, 20, 0));
         rig.Costs.Top = Reading<IReadOnlyList<CostItem>>.Unavailable("no meter data yet");
@@ -222,7 +222,67 @@ public class DailySummaryRunnerTests
         var result = await rig.Summary().RunAsync();
 
         Assert.AreEqual(SummaryOutcome.Sent, result.Outcome);
-        Assert.DoesNotContain("Biggest costs", result.Text!, StringComparison.Ordinal);
+        StringAssert.Contains(result.Text!, "Biggest costs this month: UNAVAILABLE - no meter data yet", StringComparison.Ordinal);
+        StringAssert.Contains(result.Text!, "ATTENTION", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public async Task Summary_ForeignGroupCostsUnavailable_SaysNotChecked()
+    {
+        var rig = RigAt(NzLocal(2026, 12, 22, 20, 0));
+        rig.Costs.Foreign = Reading<IReadOnlyList<ForeignGroup>>.Unavailable("no rows yet");
+
+        var result = await rig.Summary().RunAsync();
+
+        StringAssert.Contains(result.Text!, "Other resource groups: NOT CHECKED - no rows yet", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public async Task Summary_ResourceGroupListUnreadable_SaysRunningLabsUnknown_NotNoLabs()
+    {
+        var rig = RigAt(NzLocal(2026, 12, 22, 20, 0));
+        rig.Groups.ListFailure = new RequestFailedException(403, Sensitive.AuthorizationFailedMessage());
+
+        var result = await rig.Summary().RunAsync();
+
+        StringAssert.Contains(result.Text!, "Running labs: UNKNOWN", StringComparison.Ordinal);
+        Assert.DoesNotContain("No labs are running", result.Text!, StringComparison.Ordinal);
+        Sensitive.AssertClean(result.Text);
+    }
+
+    [TestMethod]
+    public async Task Summary_HeartbeatsUnreadable_SaysNotChecked_NotNeverRun()
+    {
+        var now = NzLocal(2026, 12, 22, 20, 0);
+        var rig = new Rig(now);
+        var runner = new DailySummaryRunner(
+            rig.Groups, rig.Costs, new FakeDefender(), new FakeAlertRules(), new ThrowingHeartbeats(new RequestFailedException(503, "table down")),
+            new SummaryLog(rig.Table), rig.Notifier, rig.Time, rig.Log);
+
+        var result = await runner.RunAsync();
+
+        StringAssert.Contains(result.Text!, "Reaper heartbeats: NOT CHECKED", StringComparison.Ordinal);
+        Assert.DoesNotContain("NO HEARTBEAT RECORD", result.Text!, StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public async Task Summary_LabsStartedWithManual_AreMarkedUnestimated()
+    {
+        var now = NzLocal(2026, 12, 22, 20, 0);
+        var rig = RigAt(now);
+        rig.Groups.With(Lab("rg-pe-lab-manual", Utc(now.AddMinutes(40))), Lab("rg-pe-lab-priced", Utc(now.AddMinutes(40))));
+        var notes = new LabNotes(rig.Table);
+        await notes.RecordUnestimatedAsync("rg-pe-lab-manual", now.AddMinutes(-80), TimeSpan.FromHours(2));
+        var runner = new DailySummaryRunner(
+            rig.Groups, rig.Costs, new FakeDefender(), new FakeAlertRules(), rig.Heartbeats, new SummaryLog(rig.Table),
+            rig.Notifier, rig.Time, rig.Log, notes);
+
+        var result = await runner.RunAsync();
+
+        var manualLine = result.Text!.Split('\n').Single(l => l.Contains("rg-pe-lab-manual", StringComparison.Ordinal));
+        var pricedLine = result.Text.Split('\n').Single(l => l.Contains("rg-pe-lab-priced", StringComparison.Ordinal));
+        StringAssert.Contains(manualLine, "UNESTIMATED", StringComparison.Ordinal);
+        Assert.DoesNotContain("UNESTIMATED", pricedLine, StringComparison.Ordinal);
     }
 
     [TestMethod]

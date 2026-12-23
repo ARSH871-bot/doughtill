@@ -23,6 +23,9 @@ public sealed class LabServices
 
     public required IAccountProbe Probe { get; init; }
 
+    /// <summary>Notes about labs (started with <c>--manual</c>, so unestimated). Optional: without the guard's table settings there is none, and the ledger line is printed anyway.</summary>
+    public ILabNotes? Notes { get; init; }
+
     /// <summary>Builds Reaper B (needs the guard's table and mail settings, so it is only built when <c>reap</c> runs).</summary>
     public required Func<ReaperRunner> NewReaper { get; init; }
 
@@ -93,8 +96,11 @@ public sealed class LabCli
     public const string UsageText =
         "pe-lab - start, stop and watch Pizza Express cloud labs (every lab expires; a reaper deletes it)\n"
         + "\n"
-        + "  pe-lab up <name> [--hours N] [--estimate lab-costs.json] [--ledger-spend NZD]\n"
+        + "  pe-lab up <name> (--estimate lab-costs.json | --manual) [--hours N] [--ledger-spend NZD]\n"
         + "      Check the cost gate, then create rg-pe-lab-<name> tagged to expire in N hours (default 2, at most 8).\n"
+        + "      --estimate prices the lab from its lab-costs.json. --manual is for a lab built by hand in the portal: no estimate,\n"
+        + "      at most 2 hours, recorded as UNESTIMATED in the ledger and the daily summary. One of the two is required.\n"
+        + "      No lab is started once this month's spend is at 60% of the budget (the hourly check would delete it).\n"
         + "  pe-lab down <name>\n"
         + "      Delete the lab now and check that it is gone.\n"
         + "  pe-lab status\n"
@@ -110,7 +116,7 @@ public sealed class LabCli
 
     private async Task<int> UpAsync(string[] args, CancellationToken cancellationToken)
     {
-        if (!TryParse(args, new[] { "--hours", "--estimate", "--ledger-spend" }, Array.Empty<string>(), 1, out var parsed, out var error))
+        if (!TryParse(args, new[] { "--hours", "--estimate", "--ledger-spend" }, new[] { "--manual" }, 1, out var parsed, out var error))
         {
             return Fail(Usage, error + Environment.NewLine + UsageText);
         }
@@ -118,6 +124,20 @@ public sealed class LabCli
         if (!TryResolveName(parsed.Positionals[0], out var group, out error))
         {
             return Fail(Usage, error);
+        }
+
+        // Ruling R-C16: a lab is either priced (--estimate) or explicitly started by hand (--manual); never silently unpriced.
+        var manual = parsed.Flags.Contains("--manual");
+        var hasEstimate = parsed.Options.ContainsKey("--estimate");
+        if (manual == hasEstimate)
+        {
+            return Fail(
+                Usage,
+                (manual
+                    ? "Use either --estimate or --manual, not both."
+                    : "A lab needs a cost estimate or an explicit --manual: pass --estimate <lab-costs.json> so its cost is checked before it starts, "
+                    + "or --manual for a lab you will build by hand in the portal (at most 2 hours, recorded as UNESTIMATED).")
+                + Environment.NewLine + UsageText);
         }
 
         var length = GuardSettings.DefaultLabLength;
@@ -130,6 +150,14 @@ public sealed class LabCli
             }
 
             length = TimeSpan.FromHours(hours);
+        }
+
+        if (manual && length > GuardSettings.ManualLabMaxLength)
+        {
+            return Fail(
+                Usage,
+                $"A --manual lab lasts at most {GuardSettings.ManualLabMaxLength.TotalHours.ToString("0", CultureInfo.InvariantCulture)} hours because its cost is not estimated. "
+                + "Use --estimate <lab-costs.json> for a longer lab.");
         }
 
         decimal? ledger = null;
@@ -193,7 +221,7 @@ public sealed class LabCli
         else
         {
             estimate = new LabCostEstimate(0m, Array.Empty<string>());
-            Say(_out, "No --estimate given: the lab's cost is not estimated. Only what is already spent this month is checked against the limits.");
+            Say(_out, "No --estimate (--manual): this lab's cost is NOT estimated. Only what is already spent this month is checked against the limits.");
         }
 
         // 3. What has already been spent? Unknown spend is never counted as zero.
@@ -221,7 +249,7 @@ public sealed class LabCli
                 + "If you are sure, look up the month's spend in docs/cloud/cost-ledger.md and pass it with --ledger-spend <NZD>.");
         }
 
-        var decision = CostGate.Check(estimate, monthSpent, labSpent);
+        var decision = CostGate.CheckNewLab(estimate, monthSpent, labSpent);
         if (!decision.IsAllowed)
         {
             return Fail(Refused, decision.Message);
@@ -246,6 +274,22 @@ public sealed class LabCli
 
         Say(_out, $"Created {group}. It expires {FormatNz(expires)} (in {Summary.Span(expires - local)}) and a reaper deletes it then.");
         Say(_out, $"Delete it sooner with: pe-lab down {group[GuardSettings.LabPrefix.Length..]}");
+
+        if (manual)
+        {
+            // Ruling R-C16: an unestimated lab is written down where the daily summary and `status` can show it, and as a ledger line.
+            Say(
+                _out,
+                $"LEDGER | {FormatNzDate(local)} | {group} | {Summary.Span(length)} | UNESTIMATED (--manual) | expires {FormatNz(expires)}");
+            await NoteAsync(
+                () => _services.Notes!.RecordUnestimatedAsync(group, local, length, cancellationToken),
+                "The note that this lab was started without an estimate could not be saved; add it to the cost ledger by hand.");
+        }
+        else
+        {
+            await ForgetNoteAsync(group, cancellationToken); // the name may have been used for a manual lab before
+        }
+
         return Ok;
     }
 
@@ -267,6 +311,7 @@ public sealed class LabCli
         if (result.Deleted)
         {
             Say(_out, $"{group} is gone: Azure no longer has it.");
+            await ForgetNoteAsync(group, cancellationToken);
             return Ok;
         }
 
@@ -319,7 +364,8 @@ public sealed class LabCli
             var when = left > TimeSpan.Zero ? "in " + Summary.Span(left) : "overdue by " + Summary.Span(-left) + " - a reaper should delete it";
             var cost = costByGroup is null ? "cost so far unavailable"
                 : costByGroup.TryGetValue(name, out var c) ? "cost so far NZ$" + c.ToString("0.00", CultureInfo.InvariantCulture) : "no cost recorded yet (data lags by hours)";
-            Say(_out, $"  - {name}: expires {FormatNz(expires)} ({when}), {cost}");
+            var unestimated = await IsUnestimatedAsync(name, cancellationToken) ? ", UNESTIMATED (started with --manual)" : string.Empty;
+            Say(_out, $"  - {name}: expires {FormatNz(expires)} ({when}), {cost}{unestimated}");
         }
 
         var plan = LabRules.Plan(groups, now);
@@ -416,6 +462,59 @@ public sealed class LabCli
 
     // ---- helpers --------------------------------------------------------------------------------------------
 
+    /// <summary>Records a note when there is a note store; a store that is missing or fails only produces a warning (the lab itself is already created).</summary>
+    private async Task NoteAsync(Func<Task> record, string warning)
+    {
+        if (_services.Notes is null)
+        {
+            Say(_out, warning + " (No guard table is configured for this command.)");
+            return;
+        }
+
+        try
+        {
+            await record();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Say(_out, warning + " " + LogRedaction.Describe(ex));
+        }
+    }
+
+    private async Task ForgetNoteAsync(string group, CancellationToken cancellationToken)
+    {
+        if (_services.Notes is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _services.Notes.ClearAsync(group, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Say(_out, "Could not clear the note about " + group + ": " + LogRedaction.Describe(ex));
+        }
+    }
+
+    private async Task<bool> IsUnestimatedAsync(string group, CancellationToken cancellationToken)
+    {
+        if (_services.Notes is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return await _services.Notes.IsUnestimatedAsync(group, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
     private int Help()
     {
         Say(_out, UsageText);
@@ -465,6 +564,9 @@ public sealed class LabCli
         var local = TimeZoneInfo.ConvertTime(instant, zone);
         return local.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + (zone.IsDaylightSavingTime(local) ? " NZDT" : " NZST");
     }
+
+    private static string FormatNzDate(DateTimeOffset instant) =>
+        TimeZoneInfo.ConvertTime(instant, TimeZoneInfo.FindSystemTimeZoneById(GuardSettings.SummaryTimeZoneId)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private static string FormatLength(TimeSpan length) => Summary.Span(length);
 

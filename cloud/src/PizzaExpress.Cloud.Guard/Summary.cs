@@ -4,7 +4,11 @@ using System.Text;
 namespace PizzaExpress.Cloud.Guard;
 
 /// <summary>A lab that is running right now.</summary>
-public sealed record RunningLab(string Name, DateTimeOffset ExpiresUtc, decimal? CostSoFarNzd);
+public sealed record RunningLab(string Name, DateTimeOffset ExpiresUtc, decimal? CostSoFarNzd)
+{
+    /// <summary>True for a lab started with <c>pe-lab up --manual</c>: its cost was never estimated (ruling R-C16), so the summary says so.</summary>
+    public bool Unestimated { get; init; }
+}
 
 /// <summary>When a reaper last ran; <c>null</c> means it has never reported in.</summary>
 public sealed record ReaperHeartbeat(string Name, DateTimeOffset? LastRunUtc);
@@ -39,6 +43,18 @@ public sealed record SummaryInput(
 
     /// <summary>The month's biggest cost items, largest first, so an unexpected meter shows within a day (ruling R-C10). <c>null</c> = not read, no section.</summary>
     public IReadOnlyList<CostItem>? TopCostItems { get; init; }
+
+    /// <summary>Why the biggest-cost list could not be read (never shown as an empty list).</summary>
+    public string? TopCostItemsUnavailableReason { get; init; }
+
+    /// <summary>Why the cost of other resource groups could not be read (never shown as "no other groups").</summary>
+    public string? ForeignGroupsUnavailableReason { get; init; }
+
+    /// <summary>Why the running labs are not known (the resource group list could not be read); never shown as "No labs are running".</summary>
+    public string? RunningLabsUnknownReason { get; init; }
+
+    /// <summary>Why the reaper heartbeats could not be read (never shown as "no heartbeat record").</summary>
+    public string? HeartbeatsUnavailableReason { get; init; }
 
     /// <summary>Other data gaps the owner should know about (a list that could not be read); each becomes an ATTENTION line.</summary>
     public IReadOnlyList<string>? Notes { get; init; }
@@ -99,10 +115,21 @@ public static class Summary
         sb.AppendLine();
 
         // ---- running labs
-        sb.AppendLine(Inv($"Running labs: {input.RunningLabs.Count}"));
-        if (input.RunningLabs.Count == 0)
+        var labsUnknown = !string.IsNullOrWhiteSpace(input.RunningLabsUnknownReason);
+        if (labsUnknown)
         {
-            sb.AppendLine("  No labs are running.");
+            // Never "No labs are running" for a list that could not be read.
+            var reason = Adapters.LogRedaction.Redact(input.RunningLabsUnknownReason);
+            sb.AppendLine("Running labs: UNKNOWN - " + reason);
+            attention.Add("Which labs are running is not known (" + reason + "); a lab could be costing money.");
+        }
+        else
+        {
+            sb.AppendLine(Inv($"Running labs: {input.RunningLabs.Count}"));
+            if (input.RunningLabs.Count == 0)
+            {
+                sb.AppendLine("  No labs are running.");
+            }
         }
 
         foreach (var lab in input.RunningLabs)
@@ -111,7 +138,8 @@ public static class Summary
             var when = remaining > TimeSpan.Zero
                 ? "in " + Span(remaining)
                 : "overdue by " + Span(-remaining) + " - a reaper should delete it";
-            var cost = lab.CostSoFarNzd is { } c ? ", cost so far " + CostGate.Nzd(c) : string.Empty;
+            var cost = (lab.CostSoFarNzd is { } c ? ", cost so far " + CostGate.Nzd(c) : ", cost so far unknown")
+                + (lab.Unestimated ? ", UNESTIMATED (started with --manual)" : string.Empty);
             sb.AppendLine(Inv($"  - {lab.Name} expires {FormatNz(lab.ExpiresUtc, zone, "yyyy-MM-dd HH:mm")} {ZoneName(lab.ExpiresUtc, zone)} ({when}){cost}"));
             if (remaining <= TimeSpan.Zero)
             {
@@ -144,7 +172,14 @@ public static class Summary
             }
         }
 
-        if (input.TopCostItems is { } top)
+        if (!string.IsNullOrWhiteSpace(input.TopCostItemsUnavailableReason))
+        {
+            var reason = Adapters.LogRedaction.Redact(input.TopCostItemsUnavailableReason);
+            sb.AppendLine();
+            sb.AppendLine("Biggest costs this month: UNAVAILABLE - " + reason);
+            attention.Add("The biggest costs this month could not be listed (" + reason + "); an unexpected meter would not be seen today.");
+        }
+        else if (input.TopCostItems is { } top)
         {
             sb.AppendLine();
             sb.AppendLine("Biggest costs this month");
@@ -178,6 +213,14 @@ public static class Summary
             {
                 beats.Add((beat.Name, LatestBeat(input.Heartbeats, beat.Name)));
             }
+        }
+
+        if (!string.IsNullOrWhiteSpace(input.HeartbeatsUnavailableReason))
+        {
+            var reason = Adapters.LogRedaction.Redact(input.HeartbeatsUnavailableReason);
+            sb.AppendLine("  Reaper heartbeats: NOT CHECKED - " + reason);
+            attention.Add("The reaper heartbeats could not be read (" + reason + "); a stopped reaper would not be seen today.");
+            beats.Clear();
         }
 
         foreach (var (name, beat) in beats)
@@ -254,7 +297,13 @@ public static class Summary
             attention.Add(Inv($"{input.MalformedGroups.Count} resource group(s) look like labs but fail a check; look at them by hand."));
         }
 
-        if (input.ForeignGroups.Count > 0)
+        if (!string.IsNullOrWhiteSpace(input.ForeignGroupsUnavailableReason))
+        {
+            var reason = Adapters.LogRedaction.Redact(input.ForeignGroupsUnavailableReason);
+            sb.AppendLine("Other resource groups: NOT CHECKED - " + reason);
+            attention.Add("Other resource groups in the subscription could not be checked (" + reason + "); a cost outside this project would not be seen today.");
+        }
+        else if (input.ForeignGroups.Count > 0)
         {
             sb.AppendLine("Other resource groups in this subscription (not this project, only reported)");
             foreach (var group in input.ForeignGroups)

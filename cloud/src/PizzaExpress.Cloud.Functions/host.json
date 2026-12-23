@@ -8,11 +8,7 @@
       }
     },
     "logLevel": {
-      "default": "Information",
-      "Host.Results": "Information",
-      "Function": "Information",
-      "Guard": "Information",
-      "Guard.Alert": "Error"
+      "default": "Information"
     }
   }
 }

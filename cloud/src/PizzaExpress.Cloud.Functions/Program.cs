@@ -9,5 +9,15 @@ using PizzaExpress.Cloud.Guard.Operations;
 GuardStartup.VerifyTimeZone();
 
 var builder = FunctionsApplication.CreateBuilder(args);
+
+// The GUARD-ALERT line (the second notification channel) only reaches Log Analytics when Application Insights is connected.
+if (string.IsNullOrWhiteSpace(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
+{
+    Console.Error.WriteLine(
+        "WARNING: APPLICATIONINSIGHTS_CONNECTION_STRING is not set, so the GUARD-ALERT log lines will not reach Log Analytics "
+        + "(email is then the only alert channel).");
+}
+
+builder.Services.AddGuardTelemetry();
 builder.Services.AddGuard(GuardEnvironment.Read(name => builder.Configuration[name]));
 builder.Build().Run();

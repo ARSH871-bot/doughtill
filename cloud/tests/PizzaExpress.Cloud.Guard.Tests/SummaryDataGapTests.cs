@@ -17,10 +17,16 @@ public class SummaryDataGapTests
         string? defenderUnavailable = null,
         string? alertRulesUnavailable = null,
         IReadOnlyList<CostItem>? top = null,
-        IReadOnlyList<string>? notes = null) =>
+        IReadOnlyList<string>? notes = null,
+        string? topUnavailable = null,
+        string? foreignUnavailable = null,
+        string? labsUnknown = null,
+        string? heartbeatsUnavailable = null,
+        IReadOnlyList<RunningLab>? labs = null,
+        IReadOnlyList<ForeignGroup>? foreign = null) =>
         new(
             NowUtc: NzLocal(2026, 12, 22, 20, 0),
-            RunningLabs: Array.Empty<RunningLab>(),
+            RunningLabs: labs ?? Array.Empty<RunningLab>(),
             MonthToDateNzd: monthToDate,
             ForecastNzd: forecast,
             Heartbeats: new[]
@@ -31,8 +37,12 @@ public class SummaryDataGapTests
             PaidDefenderPlans: Array.Empty<string>(),
             AlertRuleCount: 7,
             MalformedGroups: Array.Empty<(string Name, string Reason)>(),
-            ForeignGroups: Array.Empty<ForeignGroup>())
+            ForeignGroups: foreign ?? Array.Empty<ForeignGroup>())
         {
+            TopCostItemsUnavailableReason = topUnavailable,
+            ForeignGroupsUnavailableReason = foreignUnavailable,
+            RunningLabsUnknownReason = labsUnknown,
+            HeartbeatsUnavailableReason = heartbeatsUnavailable,
             CostUnavailableReason = costUnavailable,
             DefenderUnavailableReason = defenderUnavailable,
             AlertRulesUnavailableReason = alertRulesUnavailable,
@@ -121,6 +131,86 @@ public class SummaryDataGapTests
 
         StringAssert.Contains(text, "ATTENTION", StringComparison.Ordinal);
         StringAssert.Contains(text, "could not be read", StringComparison.Ordinal);
+        Assert.DoesNotContain("someone@example.com", text, StringComparison.Ordinal);
+    }
+
+    // ---- fix round 1 (I3): every source that could not be read says so; "none" is only for a source that was read and is empty ----
+
+    [TestMethod]
+    public void Summary_TopCostItemsUnavailable_SaysUnavailable_WithTheReason_AndAnAttentionLine()
+    {
+        var text = Summary.Build(Input(topUnavailable: "The cost data has no meter column."));
+
+        StringAssert.Contains(text, "Biggest costs this month: UNAVAILABLE - The cost data has no meter column.", StringComparison.Ordinal);
+        StringAssert.Contains(text, "ATTENTION", StringComparison.Ordinal);
+        Assert.DoesNotContain("nothing billed yet", text, StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public void Summary_ForeignGroupsUnavailable_SaysNotChecked_NotSilence()
+    {
+        var text = Summary.Build(Input(foreignUnavailable: "No permission to list the groups"));
+
+        StringAssert.Contains(text, "Other resource groups: NOT CHECKED - No permission to list the groups", StringComparison.Ordinal);
+        StringAssert.Contains(text, "ATTENTION", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public void Summary_ForeignGroupsRead_AndNone_StaysQuiet()
+    {
+        var text = Summary.Build(Input());
+
+        Assert.DoesNotContain("Other resource groups", text, StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public void Summary_RunningLabsUnknown_IsNotSaidToBeNoLabs()
+    {
+        var text = Summary.Build(Input(labsUnknown: "The resource group list could not be read: HTTP 403"));
+
+        StringAssert.Contains(text, "Running labs: UNKNOWN - The resource group list could not be read: HTTP 403", StringComparison.Ordinal);
+        Assert.DoesNotContain("No labs are running", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Running labs: 0", text, StringComparison.Ordinal);
+        StringAssert.Contains(text, "ATTENTION", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public void Summary_HeartbeatsUnavailable_IsNotReportedAsNeverRun()
+    {
+        var text = Summary.Build(Input(heartbeatsUnavailable: "The table could not be read"));
+
+        StringAssert.Contains(text, "Reaper heartbeats: NOT CHECKED - The table could not be read", StringComparison.Ordinal);
+        Assert.DoesNotContain("NO HEARTBEAT RECORD", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("NEVER RUN", text, StringComparison.Ordinal);
+        StringAssert.Contains(text, "ATTENTION", StringComparison.Ordinal);
+    }
+
+    [TestMethod]
+    public void Summary_RunningLab_WithUnknownCost_SaysUnknown_AndAnUnestimatedLabIsMarked()
+    {
+        var labs = new[]
+        {
+            new RunningLab("rg-pe-lab-a", NzLocal(2026, 12, 22, 21, 0), null),
+            new RunningLab("rg-pe-lab-b", NzLocal(2026, 12, 22, 21, 0), 0.10m) { Unestimated = true },
+        };
+
+        var text = Summary.Build(Input(labs: labs));
+
+        StringAssert.Contains(text, "rg-pe-lab-a expires", StringComparison.Ordinal);
+        StringAssert.Contains(text, "cost so far unknown", StringComparison.Ordinal);
+        StringAssert.Contains(text, "UNESTIMATED", StringComparison.Ordinal);
+        Assert.AreEqual(1, text.Split("UNESTIMATED").Length - 1, "only the lab started with --manual is marked");
+    }
+
+    [TestMethod]
+    public void Summary_UnavailableReasons_AreRedacted()
+    {
+        var text = Summary.Build(Input(
+            topUnavailable: "denied for someone@example.com",
+            foreignUnavailable: "denied for someone@example.com",
+            labsUnknown: "denied for someone@example.com",
+            heartbeatsUnavailable: "denied for someone@example.com"));
+
         Assert.DoesNotContain("someone@example.com", text, StringComparison.Ordinal);
     }
 }

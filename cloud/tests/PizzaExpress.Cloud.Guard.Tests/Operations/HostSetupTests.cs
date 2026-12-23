@@ -143,6 +143,19 @@ public class HostSetupTests
 
     // ---- composition ----
 
+    private sealed class FakeLifetime : Microsoft.Extensions.Hosting.IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication()
+        {
+        }
+    }
+
     private sealed class NoTokenCredential : TokenCredential
     {
         public int Requests { get; private set; }
@@ -175,7 +188,34 @@ public class HostSetupTests
         Assert.IsNotNull(runtime.NewReaper(GuardSettings.ReaperBName));
         Assert.IsNotNull(runtime.NewSummary());
         Assert.IsNotNull(runtime.Emergency);
+        Assert.IsNotNull(runtime.LabNotes, "the summary needs the notes to mark labs started with --manual as UNESTIMATED");
         Assert.AreEqual(0, credential.Requests);
+    }
+
+    [TestMethod]
+    [DataRow(NotifyMode.Functions, typeof(FallbackNotifier))]
+    [DataRow(NotifyMode.GitHub, typeof(BroadcastNotifier))]
+    public void Runtime_WithMail_WiresTheRightNotifierChainForTheMode(NotifyMode mode, Type expected)
+    {
+        var options = GuardEnvironment.Read(Env(Core().Concat(Mail()).ToArray()));
+        using var http = new HttpClient();
+
+        var runtime = GuardRuntime.Create(options, new NoTokenCredential(), http, new ListLog(), _ => { }, mode);
+
+        Assert.AreEqual(expected, runtime.Notifier.GetType(), "Functions: email first, the log line only if it fails. GitHub: both, every time.");
+    }
+
+    [TestMethod]
+    [DataRow(NotifyMode.Functions)]
+    [DataRow(NotifyMode.GitHub)]
+    public void Runtime_WithoutMail_UsesTheLogLineAlone(NotifyMode mode)
+    {
+        var options = GuardEnvironment.Read(Env(Core()));
+        using var http = new HttpClient();
+
+        var runtime = GuardRuntime.Create(options, new NoTokenCredential(), http, new ListLog(), _ => { }, mode);
+
+        Assert.IsInstanceOfType<LogAlertNotifier>(runtime.Notifier);
     }
 
     [TestMethod]
@@ -199,6 +239,7 @@ public class HostSetupTests
         var options = GuardEnvironment.Read(Env(Core().Concat(Mail()).ToArray()));
         var services = new ServiceCollection();
         services.AddLogging();
+        services.AddSingleton<Microsoft.Extensions.Hosting.IHostApplicationLifetime, FakeLifetime>(); // the real host provides it
         PizzaExpress.Cloud.Functions.GuardServiceRegistration.AddGuard(services, options, credential);
         using var provider = services.BuildServiceProvider();
 

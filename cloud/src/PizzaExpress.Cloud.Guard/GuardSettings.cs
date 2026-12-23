@@ -23,6 +23,9 @@ public static class GuardSettings
     public static readonly TimeSpan DefaultLabLength = TimeSpan.FromHours(2);
     public static readonly TimeSpan MaxLabLength = TimeSpan.FromHours(8);
 
+    /// <summary>A lab started with <c>pe-lab up --manual</c> (no cost estimate, ruling R-C16) may last at most this long.</summary>
+    public static readonly TimeSpan ManualLabMaxLength = TimeSpan.FromHours(2);
+
     /// <summary>
     /// An <c>expires</c> tag more than <see cref="MaxLabLength"/> plus this much ahead of now cannot have come from
     /// <c>lab up</c>; the group is reported as malformed (it is never deleted, but it is never silently ignored either).
@@ -48,11 +51,13 @@ public static class GuardSettings
     public const string ReaperBName = "Reaper B";
 
     /// <summary>
-    /// How long an emergency stop holds its lease: longer than one run (list, delete every lab, wait for each to be gone), short
-    /// enough that a crashed run does not block the next emergency for long. A throw when taking the lease never blocks the stop.
+    /// How long an emergency stop holds its lease at a time: longer than one resource group delete (retries plus up to 10 minutes of
+    /// waiting). The stop RENEWS the lease before each delete, so a long stop keeps it, and a crashed run blocks the next emergency
+    /// for no more than this. A throw when taking the lease never blocks the stop.
     /// </summary>
     public static readonly TimeSpan EmergencyLeaseDuration = TimeSpan.FromMinutes(15);
 
+    /// <summary>The start of each emergency lease name; the level is added (<c>emergency-stop-labs-off</c>, <c>emergency-stop-core-off</c>) so one level never blocks the other.</summary>
     public const string EmergencyLeaseName = "emergency-stop";
 
     /// <summary>A reaper reads month-to-date cost itself at most this often (ruling R-C6); cost data lags, so more often only risks throttling.</summary>

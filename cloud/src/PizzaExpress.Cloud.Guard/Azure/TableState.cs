@@ -125,18 +125,22 @@ public sealed class Leases : ILeases
             eTag = await _table.TryReplaceAsync(row, current, cancellationToken);
         }
 
-        return eTag is null ? null : new Handle(_table, name, eTag, expires);
+        return eTag is null ? null : new Handle(_table, _time, name, row.Values[HolderKey], eTag, expires);
     }
 
     private sealed class Handle : ILease
     {
         private readonly IStateTable _table;
-        private readonly string _eTag;
+        private readonly TimeProvider _time;
+        private readonly string _holder;
+        private string _eTag;
         private int _released;
 
-        public Handle(IStateTable table, string name, string eTag, DateTimeOffset expiresUtc)
+        public Handle(IStateTable table, TimeProvider time, string name, string holder, string eTag, DateTimeOffset expiresUtc)
         {
             _table = table;
+            _time = time;
+            _holder = holder;
             Name = name;
             _eTag = eTag;
             ExpiresUtc = expiresUtc;
@@ -144,7 +148,35 @@ public sealed class Leases : ILeases
 
         public string Name { get; }
 
-        public DateTimeOffset ExpiresUtc { get; }
+        public DateTimeOffset ExpiresUtc { get; private set; }
+
+        public async Task<bool> RenewAsync(TimeSpan duration, CancellationToken cancellationToken = default)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(duration, TimeSpan.Zero);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(duration, LongestLease);
+
+            if (Volatile.Read(ref _released) != 0)
+            {
+                return false;
+            }
+
+            var expires = _time.GetUtcNow() + duration;
+            var row = new StateRow(
+                Partition,
+                Name,
+                new Dictionary<string, string>(StringComparer.Ordinal) { [HolderKey] = _holder, [ExpiresKey] = StateText.FromInstant(expires) });
+
+            // Conditional on OUR ETag: if the lease expired and somebody else took it, this changes nothing and says so.
+            var next = await _table.TryReplaceAsync(row, _eTag, cancellationToken);
+            if (next is null)
+            {
+                return false;
+            }
+
+            _eTag = next;
+            ExpiresUtc = expires;
+            return true;
+        }
 
         public async ValueTask DisposeAsync()
         {
@@ -155,10 +187,10 @@ public sealed class Leases : ILeases
 
             try
             {
-                // Conditional on OUR ETag: if the lease expired and somebody else took it, this deletes nothing.
+                // Conditional on OUR (latest) ETag: if the lease expired and somebody else took it, this deletes nothing.
                 await _table.TryDeleteAsync(Partition, Name, _eTag, CancellationToken.None);
             }
-            catch (RequestFailedException)
+            catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 // Best effort: an unreleased lease expires by itself, and a release problem must not hide the real result.
             }

@@ -10,6 +10,9 @@ public interface IAlertGate
 {
     /// <summary>True for the first caller today (New Zealand date) with this key, false for everyone after. When it cannot tell, it says true.</summary>
     Task<bool> ClaimAsync(string key, CancellationToken cancellationToken = default);
+
+    /// <summary>Gives today's claim for the key back (nothing was delivered, so the next run must try again). Never throws for a storage problem.</summary>
+    Task ReleaseAsync(string key, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -37,11 +40,9 @@ public sealed class AlertGate : IAlertGate
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
 
         var now = _time.GetUtcNow();
-        var day = Summary.NzDateOf(now).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..40].ToLowerInvariant();
         var row = new StateRow(
             Partition,
-            day + "-" + hash,
+            RowKey(key, now),
             new Dictionary<string, string>(StringComparer.Ordinal) { ["claimedUtc"] = StateText.FromInstant(now) });
 
         try
@@ -52,5 +53,32 @@ public sealed class AlertGate : IAlertGate
         {
             return true;
         }
+    }
+
+    public async Task ReleaseAsync(string key, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+
+        try
+        {
+            var rowKey = RowKey(key, _time.GetUtcNow());
+            var row = await _table.GetAsync(Partition, rowKey, cancellationToken);
+            if (row?.ETag is { } eTag)
+            {
+                await _table.TryDeleteAsync(Partition, rowKey, eTag, cancellationToken);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Best effort: a claim that cannot be released only means the problem is reported again tomorrow instead of next run.
+        }
+    }
+
+    /// <summary>The New Zealand date plus a hash of the key (a group name or a message may hold characters a table key forbids).</summary>
+    private static string RowKey(string key, DateTimeOffset now)
+    {
+        var day = Summary.NzDateOf(now).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..40].ToLowerInvariant();
+        return day + "-" + hash;
     }
 }

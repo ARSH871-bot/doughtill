@@ -65,7 +65,7 @@ public sealed class ResourceGroupService : IResourceGroups
     {
         if (!LabRules.IsValidLabName(name))
         {
-            return DeleteResult.Failed($"Delete refused: '{name}' is not a valid lab group name, so it is never deleted.");
+            return DeleteResult.Failed($"Delete refused: '{name}' is not a valid lab group name, so it is never deleted.", DeleteFailureKind.Refused);
         }
 
         ResourceGroupInfo? group;
@@ -75,7 +75,8 @@ public sealed class ResourceGroupService : IResourceGroups
         }
         catch (RequestFailedException ex)
         {
-            return DeleteResult.Failed($"Could not read '{name}' before deleting it, so nothing was deleted: {Describe(ex)}");
+            return DeleteResult.Failed(
+                $"Could not read '{name}' before deleting it, so nothing was deleted: {Describe(ex)}", FailureClassifier.KindOf(ex));
         }
 
         if (group is null)
@@ -86,7 +87,8 @@ public sealed class ResourceGroupService : IResourceGroups
         if (!LabRules.HasLabIdentity(group))
         {
             return DeleteResult.Failed(
-                $"Delete refused: '{name}' fails a lab identity check (name, tag project=pizza-express, tag tier=lab), so it is never deleted.");
+                $"Delete refused: '{name}' fails a lab identity check (name, tag project=pizza-express, tag tier=lab), so it is never deleted.",
+                DeleteFailureKind.Refused);
         }
 
         if (!string.Equals(group.ProvisioningState, Deleting, StringComparison.OrdinalIgnoreCase))
@@ -107,7 +109,7 @@ public sealed class ResourceGroupService : IResourceGroups
             }
             catch (RequestFailedException ex)
             {
-                return DeleteResult.Failed($"Azure would not delete '{name}': {Describe(ex)}");
+                return DeleteResult.Failed($"Azure would not delete '{name}': {Describe(ex)}", FailureClassifier.KindOf(ex));
             }
         }
 
@@ -169,7 +171,7 @@ public sealed class ResourceGroupService : IResourceGroups
             }
             catch (RequestFailedException ex)
             {
-                return DeleteResult.Failed($"Could not confirm whether '{name}' is gone: {Describe(ex)}");
+                return DeleteResult.Failed($"Could not confirm whether '{name}' is gone: {Describe(ex)}", FailureClassifier.KindOf(ex));
             }
 
             if (group is null)
@@ -180,7 +182,8 @@ public sealed class ResourceGroupService : IResourceGroups
             lastState = group.ProvisioningState;
             if (string.Equals(lastState, FailedState, StringComparison.OrdinalIgnoreCase))
             {
-                return DeleteResult.Failed($"Azure reports '{name}' in state '{lastState}' after the delete; it is still there.");
+                return DeleteResult.Failed(
+                    $"Azure reports '{name}' in state '{lastState}' after the delete; it is still there.", DeleteFailureKind.StillThere);
             }
 
             if (check < checks)
@@ -191,7 +194,8 @@ public sealed class ResourceGroupService : IResourceGroups
 
         return DeleteResult.Failed(
             $"'{name}' is still there after {_options.PollTimeout.TotalMinutes.ToString("0.#", CultureInfo.InvariantCulture)} minutes "
-            + $"(Azure state '{lastState ?? "unknown"}'); it will be checked again on the next pass.");
+            + $"(Azure state '{lastState ?? "unknown"}'); it will be checked again on the next pass.",
+            DeleteFailureKind.StillThere);
     }
 
     /// <summary>Runs an Azure call; throttling and transient server errors are retried with doubling backoff, anything else is rethrown.</summary>

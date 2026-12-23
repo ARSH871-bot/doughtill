@@ -19,6 +19,9 @@ public enum CostOutcome
 
     /// <summary>The estimate itself is not usable (no missing-price list, or a negative total): refused, never guessed.</summary>
     RefusedInvalidEstimate,
+
+    /// <summary>The month is already at or above the labs-off threshold (60% of the budget): a new lab would be deleted by the next hourly check.</summary>
+    RefusedEmergencyThreshold,
 }
 
 public sealed record CostDecision(CostOutcome Outcome, string Message)
@@ -86,6 +89,35 @@ public static class CostGate
             CostOutcome.Allowed,
             $"Lab allowed: estimated {Nzd(estimate.TotalNzd)}; labs would total {Nzd(labTotal)} of {Nzd(GuardSettings.LabAllowanceNzd)} "
             + $"and the month {Nzd(monthTotal)} of {Nzd(GuardSettings.MonthlyBudgetNzd)}.");
+    }
+
+    /// <summary>
+    /// The gate for STARTING a lab: everything <see cref="Check"/> decides, and then a refusal when the month is already at or above
+    /// the labs-off threshold (60% of the budget), because the reapers' hourly cost check would delete the new lab within the hour
+    /// and email an emergency. The month's figure is never taken as less than what labs alone have spent.
+    /// </summary>
+    public static CostDecision CheckNewLab(LabCostEstimate estimate, decimal monthToDateNzd, decimal labSpentThisMonthNzd)
+    {
+        var decision = Check(estimate, monthToDateNzd, labSpentThisMonthNzd);
+        if (!decision.IsAllowed)
+        {
+            return decision;
+        }
+
+        var monthSoFar = Math.Max(monthToDateNzd, labSpentThisMonthNzd);
+        if (monthSoFar * 100m >= GuardSettings.MonthlyBudgetNzd * GuardSettings.EmergencyLabsOffPercent)
+        {
+            var percent = monthSoFar / GuardSettings.MonthlyBudgetNzd * 100m;
+            return new CostDecision(
+                CostOutcome.RefusedEmergencyThreshold,
+                FormattableString.Invariant(
+                    $"Lab refused: this month's spend {Nzd(monthSoFar)} is already {percent:0.#}% of the {Nzd(GuardSettings.MonthlyBudgetNzd)} budget, ")
+                + FormattableString.Invariant(
+                    $"at or above the {GuardSettings.EmergencyLabsOffPercent}% where the emergency stop deletes every lab. ")
+                + "A new lab would be deleted within the hour. Wait for next month, or raise the budget on purpose first.");
+        }
+
+        return decision;
     }
 
     internal static string Nzd(decimal value) => "NZ$" + value.ToString("0.00", CultureInfo.InvariantCulture);

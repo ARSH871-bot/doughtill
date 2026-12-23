@@ -265,7 +265,8 @@ internal sealed class Rig
         Heartbeats = new Heartbeats(Table);
         Leases = new Leases(Table, Time);
         Alerts = new AlertCenter(Notifier, Gate, Log);
-        Emergency = new EmergencyStopper(Groups, CoreApps, Leases, Alerts, Time, Log);
+        Requests = new EmergencyRequests(Table);
+        Emergency = new EmergencyStopper(Groups, CoreApps, Leases, Requests, Alerts, Time, Log);
         Schedule = new CostCheckSchedule(Table);
     }
 
@@ -290,6 +291,8 @@ internal sealed class Rig
     public FakeCoreApps CoreApps { get; } = new();
 
     public AlertCenter Alerts { get; }
+
+    public EmergencyRequests Requests { get; }
 
     public EmergencyStopper Emergency { get; }
 

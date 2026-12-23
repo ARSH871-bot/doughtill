@@ -150,15 +150,15 @@ public class ReaperRunnerTests
         StringAssert.Contains(rig.Notifier.Sent[0].Text, "still there", StringComparison.Ordinal);
     }
 
+    // ---- fix round 1 (M1): "this reaper may not delete" is a TYPE, not a word in a message ----
+
     [TestMethod]
-    [DataRow("Azure would not delete 'rg-pe-lab-old': HTTP 403 AuthorizationFailed: no permission")]
-    [DataRow("Azure would not delete 'rg-pe-lab-old': HTTP 401: token rejected")]
-    public async Task Reap_DeleteForbidden_IsNotHealthy_SoTheHeartbeatDoesNotClaimItIsProtecting(string reason)
+    public async Task Reap_DeleteForbidden_IsNotHealthy_WhateverTheWording()
     {
         var rig = new Rig();
         await BeatAsync(rig, GuardSettings.ReaperBName, Now.AddMinutes(-20));
         rig.Groups.With(Expired("rg-pe-lab-old"));
-        rig.Groups.DeleteBehavior = _ => DeleteResult.Failed(reason);
+        rig.Groups.DeleteBehavior = _ => DeleteResult.Failed("the caller is not allowed to do that (reworded, no status in the text)", DeleteFailureKind.Permission);
 
         var result = await rig.Reaper().RunOnceAsync();
 
@@ -168,17 +168,198 @@ public class ReaperRunnerTests
     }
 
     [TestMethod]
-    public async Task Reap_DeleteLocked_StaysHealthy_BecauseTheReaperWorks()
+    [DataRow(DeleteFailureKind.Conflict)]
+    [DataRow(DeleteFailureKind.Throttled)]
+    [DataRow(DeleteFailureKind.StillThere)]
+    [DataRow(DeleteFailureKind.Other)]
+    [DataRow(DeleteFailureKind.Refused)]
+    public async Task Reap_OtherDeleteFailures_StayHealthy_BecauseTheReaperWorks(DeleteFailureKind kind)
     {
         var rig = new Rig();
         await BeatAsync(rig, GuardSettings.ReaperBName, Now.AddMinutes(-20));
         rig.Groups.With(Expired("rg-pe-lab-old"));
-        rig.Groups.DeleteBehavior = _ => DeleteResult.Failed("Azure would not delete 'rg-pe-lab-old': HTTP 409 ScopeLocked: locked");
+        rig.Groups.DeleteBehavior = _ => DeleteResult.Failed("HTTP 403 AuthorizationFailed is only text here", kind);
 
         var result = await rig.Reaper().RunOnceAsync();
 
         Assert.IsTrue(result.Healthy);
         Assert.IsNotNull((await rig.Heartbeats.ReadAllAsync()).Single(b => b.Name == GuardSettings.ReaperAName).LastRunUtc);
+    }
+
+    private static ReaperRunner OverTheRealService(Rig rig, FakeResourceGroupApi api)
+    {
+        var service = new ResourceGroupService(
+            api,
+            new ResourceGroupOptions { ThrottleRetries = 0, RetryBackoff = TimeSpan.Zero, PollInterval = TimeSpan.FromSeconds(1), PollTimeout = TimeSpan.FromSeconds(2) },
+            rig.Time,
+            (_, _) => Task.CompletedTask);
+        return new ReaperRunner(
+            GuardSettings.ReaperAName, service, rig.Heartbeats, rig.Alerts, rig.Emergency, null, rig.Time, rig.Log);
+    }
+
+    [TestMethod]
+    [DataRow(401)]
+    [DataRow(403)]
+    public async Task Reap_RealService_DeleteUnauthorized_IsNotHealthy(int status)
+    {
+        var rig = new Rig();
+        await BeatAsync(rig, GuardSettings.ReaperBName, Now.AddMinutes(-20));
+        var api = new FakeResourceGroupApi();
+        api.Groups["rg-pe-lab-old"] = Expired("rg-pe-lab-old");
+        api.BeginDeleteFailure = _ => new RequestFailedException(status, "denied");
+
+        var result = await OverTheRealService(rig, api).RunOnceAsync();
+
+        Assert.IsFalse(result.Healthy);
+        Assert.IsNull((await rig.Heartbeats.ReadAllAsync()).Single(b => b.Name == GuardSettings.ReaperAName).LastRunUtc);
+    }
+
+    [TestMethod]
+    public async Task Reap_RealService_DeleteLocked_StaysHealthy()
+    {
+        var rig = new Rig();
+        await BeatAsync(rig, GuardSettings.ReaperBName, Now.AddMinutes(-20));
+        var api = new FakeResourceGroupApi();
+        api.Groups["rg-pe-lab-old"] = Expired("rg-pe-lab-old");
+        api.BeginDeleteFailure = _ => FakeResourceGroupApi.Locked();
+
+        var result = await OverTheRealService(rig, api).RunOnceAsync();
+
+        Assert.IsTrue(result.Healthy);
+        Assert.IsNotNull((await rig.Heartbeats.ReadAllAsync()).Single(b => b.Name == GuardSettings.ReaperAName).LastRunUtc);
+    }
+
+    [TestMethod]
+    public async Task Reap_CredentialExceptionFromTheDelete_IsNotHealthy()
+    {
+        foreach (Exception credential in new Exception[] { new Azure.Identity.AuthenticationFailedException("no token"), new Azure.Identity.CredentialUnavailableException("no credential") })
+        {
+            var rig = new Rig();
+            await BeatAsync(rig, GuardSettings.ReaperBName, Now.AddMinutes(-20));
+            rig.Groups.With(Expired("rg-pe-lab-old"));
+            rig.Groups.DeleteBehavior = _ => throw credential;
+
+            var result = await rig.Reaper().RunOnceAsync();
+
+            Assert.IsFalse(result.Healthy, credential.GetType().Name);
+            Assert.AreEqual(1, result.DeleteFailures.Count);
+        }
+    }
+
+    [TestMethod]
+    public async Task Reap_ABugFromTheDelete_StaysHealthy_ButIsReported()
+    {
+        var rig = new Rig();
+        await BeatAsync(rig, GuardSettings.ReaperBName, Now.AddMinutes(-20));
+        rig.Groups.With(Expired("rg-pe-lab-old"));
+        rig.Groups.DeleteBehavior = _ => throw new InvalidOperationException("bug");
+
+        var result = await rig.Reaper().RunOnceAsync();
+
+        Assert.IsTrue(result.Healthy);
+        Assert.AreEqual(1, result.DeleteFailures.Count);
+    }
+
+    // ---- fix round 1 (M2): the hourly cost check can never stop the time-based reaping or the heartbeat ----
+
+    private sealed class ThrowingSchedule : ICostCheckSchedule
+    {
+        public Task<bool> TryStartAsync(string reaperName, DateTimeOffset now, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("schedule exploded " + Sensitive.Email);
+    }
+
+    [TestMethod]
+    public async Task Reap_CostCheckThrows_TimeBasedReapingAndTheHeartbeatStillHappen_AndItIsReported()
+    {
+        var rig = new Rig();
+        await BeatAsync(rig, GuardSettings.ReaperBName, Now.AddMinutes(-20));
+        rig.Groups.With(Expired("rg-pe-lab-old"), Active("rg-pe-lab-new"));
+        var costWatch = new CostWatch(rig.Costs, new ThrowingSchedule(), rig.Emergency, rig.Alerts, rig.Time, rig.Log, GuardSettings.ReaperAName);
+        var reaper = new ReaperRunner(GuardSettings.ReaperAName, rig.Groups, rig.Heartbeats, rig.Alerts, rig.Emergency, costWatch, rig.Time, rig.Log);
+
+        var result = await reaper.RunOnceAsync();
+
+        CollectionAssert.AreEqual(new[] { "rg-pe-lab-old" }, result.Deleted.ToList());
+        Assert.IsTrue(result.Healthy);
+        Assert.IsNotNull((await rig.Heartbeats.ReadAllAsync()).Single(b => b.Name == GuardSettings.ReaperAName).LastRunUtc);
+        var mail = rig.Notifier.Sent.Single();
+        StringAssert.Contains(mail.Subject, "cost check", StringComparison.OrdinalIgnoreCase);
+        Sensitive.AssertClean(mail.Subject + mail.Text);
+        Assert.IsTrue(result.NeedsAttention);
+    }
+
+    [TestMethod]
+    public async Task Reap_CostQueryThrows_IsAlsoHarmless()
+    {
+        var rig = new Rig();
+        await BeatAsync(rig, GuardSettings.ReaperBName, Now.AddMinutes(-20));
+        rig.Groups.With(Expired("rg-pe-lab-old"));
+        rig.Costs.Failure = new InvalidOperationException("cost api exploded");
+
+        var result = await rig.Reaper().RunOnceAsync();
+
+        CollectionAssert.AreEqual(new[] { "rg-pe-lab-old" }, result.Deleted.ToList());
+        Assert.IsTrue(result.Healthy);
+    }
+
+    // ---- fix round 1 (I2): a pending emergency request is finished by the reaper ----
+
+    [TestMethod]
+    public async Task Reap_FinishesAPendingEmergencyRequest()
+    {
+        var rig = new Rig();
+        await BeatAsync(rig, GuardSettings.ReaperBName, Now.AddMinutes(-20));
+        rig.Groups.With(Active("rg-pe-lab-a"));
+        await rig.Requests.RequestAsync(EmergencyLevel.Labs, Now.AddMinutes(-3));
+
+        var result = await rig.Reaper().RunOnceAsync();
+
+        Assert.IsEmpty(rig.Groups.Current);
+        Assert.AreEqual(1, result.Emergencies.Count);
+        Assert.AreEqual(0, (await rig.Requests.PendingAsync(Now)).Count);
+        Assert.IsTrue(result.NeedsAttention, "an emergency email went out");
+    }
+
+    [TestMethod]
+    public async Task Reap_DryRun_LeavesAPendingEmergencyAlone()
+    {
+        var rig = new Rig();
+        rig.Groups.With(Active("rg-pe-lab-a"));
+        await rig.Requests.RequestAsync(EmergencyLevel.Labs, Now.AddMinutes(-3));
+
+        var result = await rig.Reaper().RunOnceAsync(dryRun: true);
+
+        Assert.AreEqual(1, rig.Groups.Current.Count);
+        Assert.AreEqual(0, result.Emergencies.Count);
+        Assert.AreEqual(1, (await rig.Requests.PendingAsync(Now)).Count);
+    }
+
+    [TestMethod]
+    public async Task Reap_PendingStepFails_ReapingAndHeartbeatStillHappen()
+    {
+        var rig = new Rig();
+        await BeatAsync(rig, GuardSettings.ReaperBName, Now.AddMinutes(-20));
+        rig.Groups.With(Expired("rg-pe-lab-old"));
+        var emergency = new EmergencyStopper(rig.Groups, rig.CoreApps, rig.Leases, new ThrowingRequests(), rig.Alerts, rig.Time, rig.Log);
+        var reaper = new ReaperRunner(GuardSettings.ReaperAName, rig.Groups, rig.Heartbeats, rig.Alerts, emergency, null, rig.Time, rig.Log);
+
+        var result = await reaper.RunOnceAsync();
+
+        CollectionAssert.AreEqual(new[] { "rg-pe-lab-old" }, result.Deleted.ToList());
+        Assert.IsTrue(result.Healthy);
+        Assert.IsTrue(rig.Notifier.Sent.Any(s => s.Subject.Contains("emergency", StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private sealed class ThrowingRequests : IEmergencyRequests
+    {
+        public Task RequestAsync(EmergencyLevel level, DateTimeOffset requestedUtc, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("table down");
+
+        public Task<IReadOnlyList<PendingEmergency>> PendingAsync(DateTimeOffset nowUtc, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("table down");
+
+        public Task CompleteAsync(EmergencyLevel level, DateTimeOffset coveredUpToUtc, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("table down");
     }
 
     [TestMethod]

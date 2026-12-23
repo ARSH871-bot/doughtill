@@ -15,6 +15,9 @@ public sealed record ReaperRunResult(
     IReadOnlyList<string> AlertsRaised,
     CostWatchResult? Cost)
 {
+    /// <summary>Emergency stop requests this run found pending and finished (or tried to).</summary>
+    public IReadOnlyList<EmergencyResult> Emergencies { get; init; } = Array.Empty<EmergencyResult>();
+
     /// <summary>
     /// True when the run could not do its job (it did not record a healthy heartbeat) or raised a NEW alert. The GitHub command
     /// exits non-zero then, so GitHub emails the owner about the failed run; a problem already reported today does not fail again.
@@ -40,6 +43,7 @@ public sealed class ReaperRunner
     private readonly IResourceGroups _groups;
     private readonly IHeartbeats _heartbeats;
     private readonly AlertCenter _alerts;
+    private readonly EmergencyStopper _emergency;
     private readonly CostWatch? _costWatch;
     private readonly TimeProvider _time;
     private readonly IGuardLog _log;
@@ -64,6 +68,7 @@ public sealed class ReaperRunner
         _groups = groups;
         _heartbeats = heartbeats;
         _alerts = alerts;
+        _emergency = emergency;
         _costWatch = costWatch;
         _time = time;
         _log = log;
@@ -80,6 +85,7 @@ public sealed class ReaperRunner
         var failures = new List<string>();
         var raised = new List<string>();
         CostWatchResult? cost = null;
+        var emergencies = new List<EmergencyResult>();
 
         _log.Info($"{_reaperName} started{(dryRun ? " (DRY RUN: nothing will be changed or sent)" : string.Empty)}.");
 
@@ -126,7 +132,7 @@ public sealed class ReaperRunner
                     continue;
                 }
 
-                var (isDeleted, reason) = await DeleteAsync(name, cancellationToken);
+                var (isDeleted, reason, permission) = await DeleteAsync(name, cancellationToken);
                 if (isDeleted)
                 {
                     deleted.Add(name);
@@ -136,7 +142,7 @@ public sealed class ReaperRunner
                 {
                     deleteFailures.Add((name, reason));
                     failures.Add($"{name}: {reason}");
-                    if (IsPermissionFailure(reason))
+                    if (permission)
                     {
                         // A reaper that can list but is not allowed to delete protects nothing, so it must not look alive.
                         healthy = false;
@@ -200,14 +206,45 @@ public sealed class ReaperRunner
             await AlertAsync(AlertKeys.RunFailed(_reaperName, "heartbeat-read"), $"{_reaperName} could not read the heartbeats", why);
         }
 
-        // ---- 3. the hourly cost check (after the time-based pass, so a cost problem can never block it)
-        if (_costWatch is not null && !dryRun && groups is not null)
+        // ---- 3. an emergency stop that was asked for and never finished (the HTTP stop died with its host)
+        if (!dryRun && groups is not null)
         {
-            cost = await _costWatch.RunIfDueAsync(cancellationToken);
-            raised.AddRange(cost.AlertsRaised);
+            try
+            {
+                var finished = await _emergency.RunPendingAsync(cancellationToken);
+                emergencies.AddRange(finished);
+                foreach (var result in finished)
+                {
+                    raised.AddRange(result.AlertsRaised);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                var why = "The pending emergency stop requests could not be checked or finished: " + LogRedaction.Describe(ex);
+                failures.Add(why);
+                _log.Error(why);
+                await AlertAsync(AlertKeys.RunPendingFailed(_reaperName), $"{_reaperName} could not finish a pending emergency stop", why);
+            }
         }
 
-        // ---- 4. the heartbeat: only a run that really did its job counts as healthy
+        // ---- 4. the hourly cost check (after the time-based pass, and isolated: a cost problem can never block reaping or the heartbeat)
+        if (_costWatch is not null && !dryRun && groups is not null)
+        {
+            try
+            {
+                cost = await _costWatch.RunIfDueAsync(cancellationToken);
+                raised.AddRange(cost.AlertsRaised);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                var why = "The hourly cost check failed: " + LogRedaction.Describe(ex);
+                failures.Add(why);
+                _log.Error(why);
+                await AlertAsync(AlertKeys.RunFailed(_reaperName, "cost-check"), $"{_reaperName}: the hourly cost check failed", why);
+            }
+        }
+
+        // ---- 5. the heartbeat: only a run that really did its job counts as healthy
         if (healthy && !dryRun)
         {
             try
@@ -228,25 +265,26 @@ public sealed class ReaperRunner
         _log.Info(
             $"{_reaperName} finished: {deleted.Count} deleted, {deleteFailures.Count} delete failure(s), {reported.Count} reported, "
             + $"{(healthy ? "healthy" : "NOT healthy")}.");
-        return new ReaperRunResult(_reaperName, dryRun, healthy, deleted, wouldDelete, deleteFailures, reported, failures, raised, cost);
+        return new ReaperRunResult(_reaperName, dryRun, healthy, deleted, wouldDelete, deleteFailures, reported, failures, raised, cost)
+        {
+            Emergencies = emergencies,
+        };
     }
 
-    /// <summary>True when a delete failed because the reaper's identity may not do it (HTTP 401 or 403), as opposed to a lock or throttling.</summary>
-    private static bool IsPermissionFailure(string reason) =>
-        reason.Contains("HTTP 401", StringComparison.Ordinal)
-        || reason.Contains("HTTP 403", StringComparison.Ordinal)
-        || reason.Contains("AuthorizationFailed", StringComparison.OrdinalIgnoreCase);
-
-    private async Task<(bool Deleted, string Reason)> DeleteAsync(string name, CancellationToken cancellationToken)
+    /// <summary>
+    /// Deletes one group. <c>Permission</c> is true when the identity may not delete (the adapter's typed failure kind, or a credential /
+    /// authorization exception that did not come through an adapter result): such a reaper protects nothing.
+    /// </summary>
+    private async Task<(bool Deleted, string Reason, bool Permission)> DeleteAsync(string name, CancellationToken cancellationToken)
     {
         try
         {
             var result = await _groups.DeleteAsync(name, cancellationToken);
-            return (result.Deleted, result.FailureReason ?? "the delete did not finish");
+            return (result.Deleted, result.FailureReason ?? "the delete did not finish", result.FailureKind == DeleteFailureKind.Permission);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return (false, LogRedaction.Describe(ex));
+            return (false, LogRedaction.Describe(ex), FailureClassifier.IsPermission(ex));
         }
     }
 }
