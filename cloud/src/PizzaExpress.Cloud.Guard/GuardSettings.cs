@@ -78,6 +78,13 @@ public static class GuardSettings
     /// </summary>
     public const string AlertLogPrefix = "GUARD-ALERT";
 
+    /// <summary>
+    /// An alert claim is PENDING from the moment a run takes it until a channel delivered the message. A pending claim older than this is
+    /// treated as free: the run that took it was killed (Flex scale-in, a crash) and the next run sends. Longer than any normal send, short
+    /// enough that an emergency email is not held back for long.
+    /// </summary>
+    public static readonly TimeSpan AlertClaimWindow = TimeSpan.FromMinutes(10);
+
     /// <summary>A reaper that has not run for this long is reported as not running.</summary>
     public static readonly TimeSpan HeartbeatStaleAfter = TimeSpan.FromHours(2);
 

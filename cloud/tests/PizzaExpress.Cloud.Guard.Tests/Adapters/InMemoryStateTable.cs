@@ -21,6 +21,14 @@ internal sealed class InMemoryStateTable : IStateTable
         }
     }
 
+    public IReadOnlyList<(string Partition, string Row)> PeekAll(string partition)
+    {
+        lock (_gate)
+        {
+            return _rows.Keys.Where(k => k.Item1 == partition).Select(k => (k.Item1, k.Item2)).ToList();
+        }
+    }
+
     public void Plant(string partition, string row, params (string Key, string Value)[] values)
     {
         lock (_gate)

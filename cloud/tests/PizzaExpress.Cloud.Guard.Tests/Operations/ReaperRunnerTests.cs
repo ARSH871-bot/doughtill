@@ -363,6 +363,28 @@ public class ReaperRunnerTests
     }
 
     [TestMethod]
+    public async Task Reap_AlertClaimLeftPendingByAKilledRun_IsSentOnceTheWindowHasPassed()
+    {
+        var rig = new Rig();
+        await BeatAsync(rig, GuardSettings.ReaperBName, Now.AddMinutes(-20));
+        rig.Groups.With(Expired("rg-pe-lab-locked"));
+        rig.Groups.DeleteBehavior = _ => DeleteResult.Failed("locked", DeleteFailureKind.Conflict);
+        // A previous run claimed today's "delete failed" alert for this group and was killed before any channel delivered.
+        Assert.IsTrue(await rig.Gate.ClaimAsync("delete-failed:rg-pe-lab-locked"));
+
+        rig.Time.Now = Now.AddMinutes(2);
+        await rig.Reaper().RunOnceAsync();
+        Assert.AreEqual(0, rig.Notifier.Sent.Count, "inside the window: no double send");
+
+        rig.Time.Now = Now + GuardSettings.AlertClaimWindow;
+        await BeatAsync(rig, GuardSettings.ReaperBName, rig.Time.Now.AddMinutes(-20));
+        var result = await rig.Reaper().RunOnceAsync();
+
+        Assert.AreEqual(1, rig.Notifier.Sent.Count, "after the window the stuck claim is free and the owner is told");
+        Assert.IsTrue(result.NeedsAttention);
+    }
+
+    [TestMethod]
     public async Task Reap_OneDeleteThrows_OthersStillDeleted()
     {
         var rig = new Rig();

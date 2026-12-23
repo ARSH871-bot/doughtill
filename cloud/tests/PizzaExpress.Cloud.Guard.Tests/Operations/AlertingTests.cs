@@ -77,6 +77,182 @@ public class AlertingTests
         await gate.ReleaseAsync("k");
     }
 
+    // ---- fix round 3: the claim is two-phase (PENDING until a channel delivered, then DELIVERED) ----
+
+    private static readonly TimeSpan Window = GuardSettings.AlertClaimWindow;
+
+    [TestMethod]
+    public async Task AlertGate_FreshPendingClaim_BlocksADoubleSend_WithinTheWindow()
+    {
+        var time = new FakeTime(TestData.Now);
+        var gate = new AlertGate(new InMemoryStateTable(), time);
+
+        Assert.IsTrue(await gate.ClaimAsync("k"));
+        time.Now = TestData.Now.AddSeconds(30);
+        Assert.IsFalse(await gate.ClaimAsync("k"), "another run starting a moment later must not send the same alert at the same time");
+        time.Now = TestData.Now + Window - TimeSpan.FromSeconds(1);
+        Assert.IsFalse(await gate.ClaimAsync("k"), "still inside the window");
+    }
+
+    [TestMethod]
+    public async Task AlertGate_PendingClaimOlderThanTheWindow_IsFree_AndOnlyOneRunTakesItOver()
+    {
+        var time = new FakeTime(TestData.Now);
+        var table = new InMemoryStateTable();
+        var gate = new AlertGate(table, time);
+        Assert.IsTrue(await gate.ClaimAsync("k")); // the process that did this was killed: no confirm, no release
+
+        time.Now = TestData.Now + Window;
+        Assert.IsTrue(await gate.ClaimAsync("k"), "the window has passed: the next run sends");
+        Assert.IsFalse(await new AlertGate(table, time).ClaimAsync("k"), "and only ONE run takes the stale claim over");
+
+        time.Now = TestData.Now + Window + TimeSpan.FromMinutes(5);
+        Assert.IsFalse(await gate.ClaimAsync("k"), "the takeover refreshed the stamp, so the window starts again");
+    }
+
+    [TestMethod]
+    public async Task AlertGate_DeliveredClaim_BlocksRepeatsForTheRestOfTheNzDay_ButNotTomorrow()
+    {
+        var time = new FakeTime(NzLocal(2026, 12, 22, 8, 0));
+        var gate = new AlertGate(new InMemoryStateTable(), time);
+        Assert.IsTrue(await gate.ClaimAsync("k"));
+        await gate.ConfirmAsync("k");
+
+        time.Now = NzLocal(2026, 12, 22, 8, 0).AddMinutes(11);
+        Assert.IsFalse(await gate.ClaimAsync("k"), "confirmed: not free after the pending window");
+        time.Now = NzLocal(2026, 12, 22, 23, 30);
+        Assert.IsFalse(await gate.ClaimAsync("k"), "still the same New Zealand day");
+        time.Now = NzLocal(2026, 12, 23, 0, 5);
+        Assert.IsTrue(await gate.ClaimAsync("k"), "a new day is a new claim");
+    }
+
+    [TestMethod]
+    public async Task AlertGate_ConfirmWithoutAClaim_IsHarmless_AndConfirmFailureIsSwallowed()
+    {
+        var table = new InMemoryStateTable();
+        var gate = new AlertGate(table, new FakeTime(TestData.Now));
+
+        await gate.ConfirmAsync("never-claimed");
+        Assert.IsTrue(await gate.ClaimAsync("k"));
+        table.Failure = new InvalidOperationException("table down");
+        await gate.ConfirmAsync("k");
+    }
+
+    [TestMethod]
+    public async Task AlertGate_ARowWithoutAState_IsTreatedAsDelivered_SoOldClaimsStillBlock()
+    {
+        var table = new InMemoryStateTable();
+        var time = new FakeTime(TestData.Now);
+        var gate = new AlertGate(table, time);
+        Assert.IsTrue(await gate.ClaimAsync("k"));
+        // a claim written by the earlier, one-phase version: only the time, no state
+        var rowKey = table.PeekAll("alert").Single().Row;
+        table.Plant("alert", rowKey, ("claimedUtc", "2026-12-22T03:00:00.0000000+00:00"));
+
+        time.Now = TestData.Now.AddHours(3);
+        Assert.IsFalse(await gate.ClaimAsync("k"));
+    }
+
+    [TestMethod]
+    public async Task AlertGate_AnUnreadableStamp_OnAPendingClaim_IsTreatedAsStale()
+    {
+        var table = new InMemoryStateTable();
+        var gate = new AlertGate(table, new FakeTime(TestData.Now));
+        Assert.IsTrue(await gate.ClaimAsync("k"));
+        var rowKey = table.PeekAll("alert").Single().Row;
+        table.Plant("alert", rowKey, ("state", "pending"), ("claimedUtc", "garbage"));
+
+        Assert.IsTrue(await gate.ClaimAsync("k"), "a damaged pending claim must never silence an alert");
+    }
+
+    [TestMethod]
+    public async Task AlertCenter_ProcessDiesAfterTheClaim_TheNextRunAfterTheWindowSends_AndWithinItDoesNotDoubleSend()
+    {
+        var rig = new Rig();
+        Assert.IsTrue(await rig.Gate.ClaimAsync("emergency")); // the first process claimed, then was killed before any channel delivered
+
+        rig.Time.Now = Now.AddMinutes(2);
+        var tooSoon = await rig.Alerts.RaiseAsync("emergency", "EMERGENCY labs-off", "2 labs deleted");
+        Assert.IsFalse(tooSoon.Raised);
+        Assert.AreEqual(0, rig.Notifier.Sent.Count, "inside the window the first run may still be sending");
+
+        rig.Time.Now = Now + Window;
+        var later = await rig.Alerts.RaiseAsync("emergency", "EMERGENCY labs-off", "2 labs deleted");
+        Assert.IsTrue(later.Raised);
+        Assert.AreEqual(1, rig.Notifier.Sent.Count, "the owner hears about it");
+
+        rig.Time.Now = Now.AddMinutes(40);
+        var repeat = await rig.Alerts.RaiseAsync("emergency", "EMERGENCY labs-off", "2 labs deleted");
+        Assert.IsFalse(repeat.Raised, "delivered now, so once for the day");
+        Assert.AreEqual(1, rig.Notifier.Sent.Count);
+    }
+
+    [TestMethod]
+    public async Task AlertCenter_Delivered_ConfirmsTheClaim_OnATokenThatCannotBeCancelled_AndNotDelivered_DoesNot()
+    {
+        var spy = new SpyGate();
+        var ok = new AlertCenter(new RecordingNotifier(), spy, new ListLog());
+        await ok.RaiseAsync("k", "s", "t");
+        Assert.AreEqual(1, spy.Confirms);
+        Assert.IsFalse(spy.ConfirmToken.CanBeCanceled, "a shutdown must not stop the claim being marked delivered");
+
+        var failing = new AlertCenter(new RecordingNotifier { Fail = true }, spy, new ListLog());
+        await failing.RaiseAsync("k", "s", "t");
+        Assert.AreEqual(1, spy.Confirms, "nothing delivered: not confirmed (released instead)");
+    }
+
+    [TestMethod]
+    public async Task AlertCenter_ConsumedKey_BlocksAtOnce_BecauseConsumingIsClaimAndConfirm()
+    {
+        var rig = new Rig();
+
+        await rig.Alerts.ConsumeAsync("emergency-today:labs-off");
+        rig.Time.Now = Now + Window + TimeSpan.FromMinutes(1);
+
+        var outcome = await rig.Alerts.RaiseAsync("emergency-today:labs-off", "nothing to delete", "x");
+        Assert.IsFalse(outcome.Raised, "a consumed key is delivered, not pending: it does not go stale");
+    }
+
+    /// <summary>
+    /// ACCEPTED TRADE-OFF, recorded here on purpose: when the email has already left but the cancellation arrives before the send
+    /// reports back, the claim is given back and the next run sends the alert again, so the owner can get ONE extra email. The other
+    /// choice (keeping the claim) would silence a real emergency for a whole day if the send had not actually gone out, which is the
+    /// failure this safety net exists to avoid. A duplicate is cheap; silence is not. The same applies to a send that takes longer than the
+    /// pending window: a second run may take the stale claim over and send as well.
+    /// </summary>
+    [TestMethod]
+    public async Task AlertCenter_CancelledAfterTheEmailLeft_CanDuplicateOneEmail_AcceptedTradeOff()
+    {
+        var rig = new Rig();
+        using var cts = new CancellationTokenSource();
+        var leaves = new LeavesThenCancels(cts);
+        var cancelled = new AlertCenter(leaves, rig.Gate, rig.Log);
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => cancelled.RaiseAsync("k", "s", "t", cts.Token));
+        var next = await rig.Alerts.RaiseAsync("k", "s", "t");
+
+        Assert.IsTrue(next.Raised);
+        Assert.AreEqual(1, leaves.Delivered, "the first email did leave");
+        Assert.AreEqual(1, rig.Notifier.Sent.Count, "and the next run sent it again: two emails in all, never zero");
+    }
+
+    private sealed class LeavesThenCancels : INotifier
+    {
+        private readonly CancellationTokenSource _source;
+
+        public LeavesThenCancels(CancellationTokenSource source) => _source = source;
+
+        public int Delivered { get; private set; }
+
+        public Task<NotifyResult> SendAsync(string subject, string text, CancellationToken cancellationToken = default)
+        {
+            Delivered++; // the message is on its way...
+            _source.Cancel(); // ...and the host cancels before the result comes back
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(new NotifyResult(true, "never", Array.Empty<string>()));
+        }
+    }
+
     // ---- LogAlertNotifier: the second channel (ruling R-C11) ----
 
     [TestMethod]
@@ -230,7 +406,18 @@ public class AlertingTests
 
         public int Releases { get; private set; }
 
+        public int Confirms { get; private set; }
+
+        public CancellationToken ConfirmToken { get; private set; } = new CancellationToken(true);
+
         public Task<bool> ClaimAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult(true);
+
+        public Task ConfirmAsync(string key, CancellationToken cancellationToken = default)
+        {
+            Confirms++;
+            ConfirmToken = cancellationToken;
+            return Task.CompletedTask;
+        }
 
         public Task ReleaseAsync(string key, CancellationToken cancellationToken = default)
         {
@@ -293,6 +480,8 @@ public class AlertingTests
 
         public Task<bool> ClaimAsync(string key, CancellationToken cancellationToken = default) =>
             Task.FromCanceled<bool>(new CancellationToken(true));
+
+        public Task ConfirmAsync(string key, CancellationToken cancellationToken = default) => _inner.ConfirmAsync(key, cancellationToken);
 
         public Task ReleaseAsync(string key, CancellationToken cancellationToken = default) => _inner.ReleaseAsync(key, cancellationToken);
     }

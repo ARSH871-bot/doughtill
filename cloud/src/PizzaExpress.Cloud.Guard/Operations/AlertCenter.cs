@@ -9,6 +9,9 @@ public sealed record AlertOutcome(bool Raised, NotifyResult? Delivery);
 /// The one way the guard tells the owner something is wrong. A problem is keyed (a group name, a reaper, a level) and each key is
 /// reported once per New Zealand day, so a delete that keeps failing does not send an email every 15 minutes. The text is redacted
 /// before it goes out, and a channel that fails or throws is returned in the outcome, never thrown into the work that raised it.
+/// The day's slot is two-phase: PENDING when a run takes it, DELIVERED only after a channel succeeded; a run killed in between leaves a
+/// pending claim that the next run takes over after <see cref="GuardSettings.AlertClaimWindow"/>. Accepted trade-off: a cancellation that
+/// arrives after the email left gives the slot back, so the next run can send ONE extra email (better than silence).
 /// </summary>
 public sealed class AlertCenter
 {
@@ -33,7 +36,10 @@ public sealed class AlertCenter
     public async Task ConsumeAsync(string key, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
-        await _gate.ClaimAsync(key, cancellationToken);
+        if (await _gate.ClaimAsync(key, cancellationToken))
+        {
+            await _gate.ConfirmAsync(key, CancellationToken.None); // nothing is sent for it, so it is delivered at once and never goes stale
+        }
     }
 
     public async Task<AlertOutcome> RaiseAsync(string key, string subject, string text, CancellationToken cancellationToken = default)
@@ -69,7 +75,13 @@ public sealed class AlertCenter
         }
 
         _log.Warning($"ALERT: {safeSubject} ({delivery})");
-        if (!delivery.Sent)
+        if (delivery.Sent)
+        {
+            // At least one channel reached the owner: the claim becomes DELIVERED (once for the day). Until now it was only PENDING, so a
+            // run killed before this line leaves a claim that the next run takes over once the window has passed.
+            await _gate.ConfirmAsync(key, CancellationToken.None);
+        }
+        else
         {
             // Nobody was told, so the day's slot must not be used up: the next run tries again.
             await _gate.ReleaseAsync(key, CancellationToken.None);
