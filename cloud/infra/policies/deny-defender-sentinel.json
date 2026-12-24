@@ -1,0 +1,37 @@
+{
+  "name": "pe-deny-defender-sentinel",
+  "displayName": "PE guard: no paid Defender or Sentinel",
+  "description": "Defender plans stay Free and Sentinel is never onboarded.",
+  "mode": "All",
+  "comments": [],
+  "verifyLive": [
+    "Microsoft.Security/pricings/pricingTier and whether deny works on that type (VERIFY LIVE in Task 7)",
+    "Microsoft.SecurityInsights/onboardingStates is evaluated in mode All (VERIFY LIVE in Task 7)"
+  ],
+  "parameters": {},
+  "policyRule": {
+    "if": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.Security/pricings"
+            },
+            {
+              "field": "Microsoft.Security/pricings/pricingTier",
+              "notEquals": "Free"
+            }
+          ]
+        },
+        {
+          "field": "type",
+          "equals": "Microsoft.SecurityInsights/onboardingStates"
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}

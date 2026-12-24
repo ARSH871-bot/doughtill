@@ -11,6 +11,10 @@ var definitions = [
   loadJsonContent('../policies/deny-premium-disks.json')
   loadJsonContent('../policies/deny-paid-containerapps.json')
   loadJsonContent('../policies/deny-private-link-traps.json')
+  loadJsonContent('../policies/deny-paid-storage.json')
+  loadJsonContent('../policies/deny-paid-functions.json')
+  loadJsonContent('../policies/deny-paid-workspaces.json')
+  loadJsonContent('../policies/deny-defender-sentinel.json')
 ]
 
 resource definition 'Microsoft.Authorization/policyDefinitions@2023-04-01' = [for item in definitions: {

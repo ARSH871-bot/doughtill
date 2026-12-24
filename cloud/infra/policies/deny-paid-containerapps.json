@@ -47,7 +47,7 @@
                 "field": "Microsoft.Network/privateEndpoints/privateLinkServiceConnections[*]",
                 "where": {
                   "field": "Microsoft.Network/privateEndpoints/privateLinkServiceConnections[*].privateLinkServiceId",
-                  "like": "*/providers/Microsoft.App/managedEnvironments/*"
+                  "contains": "/providers/Microsoft.App/managedEnvironments/"
                 }
               },
               "greater": 0
@@ -65,7 +65,7 @@
                 "field": "Microsoft.Network/privateEndpoints/manualPrivateLinkServiceConnections[*]",
                 "where": {
                   "field": "Microsoft.Network/privateEndpoints/manualPrivateLinkServiceConnections[*].privateLinkServiceId",
-                  "like": "*/providers/Microsoft.App/managedEnvironments/*"
+                  "contains": "/providers/Microsoft.App/managedEnvironments/"
                 }
               },
               "greater": 0

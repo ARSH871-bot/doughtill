@@ -1,0 +1,63 @@
+{
+  "name": "pe-deny-paid-functions",
+  "displayName": "PE guard: functions plan limits",
+  "description": "Only the Flex Consumption plan SKU, at most 2 instances of 512 MB, none always ready.",
+  "mode": "All",
+  "comments": [
+    "A lab App Service plan is added by the phase that needs it."
+  ],
+  "verifyLive": [
+    "Microsoft.Web/serverfarms/sku.name (VERIFY LIVE in Task 7)",
+    "Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.maximumInstanceCount (VERIFY LIVE in Task 7)",
+    "Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.instanceMemoryMB (VERIFY LIVE in Task 7)",
+    "Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.alwaysReady[*] (VERIFY LIVE in Task 7)"
+  ],
+  "parameters": {},
+  "policyRule": {
+    "if": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.Web/serverfarms"
+            },
+            {
+              "field": "Microsoft.Web/serverfarms/sku.name",
+              "notEquals": "FC1"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.Web/sites"
+            },
+            {
+              "anyOf": [
+                {
+                  "field": "Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.maximumInstanceCount",
+                  "greater": 2
+                },
+                {
+                  "field": "Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.instanceMemoryMB",
+                  "greater": 512
+                },
+                {
+                  "count": {
+                    "field": "Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.alwaysReady[*]"
+                  },
+                  "greater": 0
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}

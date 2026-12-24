@@ -131,7 +131,7 @@ resource functionApp 'Microsoft.Web/sites@2023-12-01' = {
       }
       scaleAndConcurrency: {
         instanceMemoryMB: 512
-        maximumInstanceCount: 40
+        maximumInstanceCount: 2
       }
       runtime: {
         name: 'dotnet-isolated'

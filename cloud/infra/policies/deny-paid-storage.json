@@ -1,0 +1,43 @@
+{
+  "name": "pe-deny-paid-storage",
+  "displayName": "PE guard: storage tiers",
+  "description": "Only Standard_LRS StorageV2 accounts without SFTP: no premium or provisioned file shares.",
+  "mode": "All",
+  "comments": [
+    "SFTP on a storage account is billed by the hour."
+  ],
+  "verifyLive": [
+    "Microsoft.Storage/storageAccounts/sku.name (VERIFY LIVE in Task 7)",
+    "Microsoft.Storage/storageAccounts/isSftpEnabled (VERIFY LIVE in Task 7)"
+  ],
+  "parameters": {},
+  "policyRule": {
+    "if": {
+      "allOf": [
+        {
+          "field": "type",
+          "equals": "Microsoft.Storage/storageAccounts"
+        },
+        {
+          "anyOf": [
+            {
+              "field": "Microsoft.Storage/storageAccounts/sku.name",
+              "notEquals": "Standard_LRS"
+            },
+            {
+              "field": "kind",
+              "notEquals": "StorageV2"
+            },
+            {
+              "field": "Microsoft.Storage/storageAccounts/isSftpEnabled",
+              "equals": "true"
+            }
+          ]
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}

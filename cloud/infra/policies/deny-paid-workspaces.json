@@ -1,0 +1,47 @@
+{
+  "name": "pe-deny-paid-workspaces",
+  "displayName": "PE guard: Log Analytics limits",
+  "description": "PerGB2018 only, with a daily cap above 0 and at most 0.1 GB. No commitment tiers.",
+  "mode": "All",
+  "comments": [
+    "-1 means no cap."
+  ],
+  "verifyLive": [
+    "Microsoft.OperationalInsights/workspaces/sku.name (VERIFY LIVE in Task 7)",
+    "Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb and numeric comparison with 0.1 (VERIFY LIVE in Task 7)"
+  ],
+  "parameters": {},
+  "policyRule": {
+    "if": {
+      "allOf": [
+        {
+          "field": "type",
+          "equals": "Microsoft.OperationalInsights/workspaces"
+        },
+        {
+          "anyOf": [
+            {
+              "field": "Microsoft.OperationalInsights/workspaces/sku.name",
+              "notEquals": "PerGB2018"
+            },
+            {
+              "field": "Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb",
+              "exists": "false"
+            },
+            {
+              "field": "Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb",
+              "lessOrEquals": 0
+            },
+            {
+              "field": "Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb",
+              "greater": 0.1
+            }
+          ]
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}
