@@ -1,11 +1,11 @@
 {
   "name": "pe-deny-paid-receivers",
   "displayName": "PE guard: action group receivers",
-  "description": "Action groups may hold only email receivers and the EmergencyStop webhook or function receiver.",
+  "description": "Action groups may not hold paid or unneeded receivers: email, ARM role email and the EmergencyStop webhook or function are what is left.",
   "mode": "All",
   "comments": [
     "An SMS or a voice call is billed each time; one noisy alert can use the month in half a day.",
-    "armRoleReceivers is refused too, so the Smart Detection action group the platform may create is refused; it is not needed."
+    "armRoleReceivers only send email, so they are allowed; the platform Smart Detection action group uses them."
   ],
   "verifyLive": [
     "Microsoft.Insights/actionGroups/smsReceivers[*] (VERIFY LIVE in Task 7)",
@@ -15,7 +15,6 @@
     "Microsoft.Insights/actionGroups/automationRunbookReceivers[*] (VERIFY LIVE in Task 7)",
     "Microsoft.Insights/actionGroups/logicAppReceivers[*] (VERIFY LIVE in Task 7)",
     "Microsoft.Insights/actionGroups/eventHubReceivers[*] (VERIFY LIVE in Task 7)",
-    "Microsoft.Insights/actionGroups/armRoleReceivers[*] (VERIFY LIVE in Task 7)",
     "Microsoft.Insights/actionGroups/webhookReceivers[*].serviceUri (VERIFY LIVE in Task 7)",
     "Microsoft.Insights/actionGroups/azureFunctionReceivers[*].functionName (VERIFY LIVE in Task 7)"
   ],
@@ -68,12 +67,6 @@
             {
               "count": {
                 "field": "Microsoft.Insights/actionGroups/eventHubReceivers[*]"
-              },
-              "greater": 0
-            },
-            {
-              "count": {
-                "field": "Microsoft.Insights/actionGroups/armRoleReceivers[*]"
               },
               "greater": 0
             },

@@ -122,11 +122,10 @@ deny-paid-receivers allOf.1/anyOf.3/ count Microsoft.Insights/actionGroups/itsmR
 deny-paid-receivers allOf.1/anyOf.4/ count Microsoft.Insights/actionGroups/automationRunbookReceivers[*] greater 0
 deny-paid-receivers allOf.1/anyOf.5/ count Microsoft.Insights/actionGroups/logicAppReceivers[*] greater 0
 deny-paid-receivers allOf.1/anyOf.6/ count Microsoft.Insights/actionGroups/eventHubReceivers[*] greater 0
-deny-paid-receivers allOf.1/anyOf.7/ count Microsoft.Insights/actionGroups/armRoleReceivers[*] greater 0
-deny-paid-receivers allOf.1/anyOf.8/ count Microsoft.Insights/actionGroups/webhookReceivers[*] greater 0
-deny-paid-receivers allOf.1/anyOf.8/where/ field Microsoft.Insights/actionGroups/webhookReceivers[*].serviceUri notContains /api/EmergencyStop?
-deny-paid-receivers allOf.1/anyOf.9/ count Microsoft.Insights/actionGroups/azureFunctionReceivers[*] greater 0
-deny-paid-receivers allOf.1/anyOf.9/where/ field Microsoft.Insights/actionGroups/azureFunctionReceivers[*].functionName notEquals EmergencyStop
+deny-paid-receivers allOf.1/anyOf.7/ count Microsoft.Insights/actionGroups/webhookReceivers[*] greater 0
+deny-paid-receivers allOf.1/anyOf.7/where/ field Microsoft.Insights/actionGroups/webhookReceivers[*].serviceUri notContains /api/EmergencyStop?
+deny-paid-receivers allOf.1/anyOf.8/ count Microsoft.Insights/actionGroups/azureFunctionReceivers[*] greater 0
+deny-paid-receivers allOf.1/anyOf.8/where/ field Microsoft.Insights/actionGroups/azureFunctionReceivers[*].functionName notEquals EmergencyStop
 deny-paid-storage mode All effect deny
 deny-paid-storage allOf.0/ field type equals Microsoft.Storage/storageAccounts
 deny-paid-storage allOf.1/anyOf.0/ field Microsoft.Storage/storageAccounts/sku.name notEquals Standard_LRS
@@ -159,15 +158,12 @@ deny-premium-disks anyOf.2/allOf.1/where/ field Microsoft.Compute/virtualMachine
 deny-premium-disks anyOf.3/allOf.0/ field type equals Microsoft.Compute/virtualMachineScaleSets
 deny-premium-disks anyOf.3/allOf.1/ field Microsoft.Compute/virtualMachineScaleSets/virtualMachineProfile.storageProfile.osDisk.managedDisk.storageAccountType in [Premium_LRS,Premium_ZRS,PremiumV2_LRS,UltraSSD_LRS]
 deny-private-link-traps mode All effect deny
-deny-private-link-traps anyOf.0/allOf.0/ field type equals Microsoft.Network/privateEndpoints
-deny-private-link-traps anyOf.0/allOf.1/ field Microsoft.Network/privateEndpoints/billingSku exists true
-deny-private-link-traps anyOf.0/allOf.2/ field Microsoft.Network/privateEndpoints/billingSku notEquals PayAsYouGo
-deny-private-link-traps anyOf.1/allOf.0/ field type equals Microsoft.Network/virtualNetworks/subnets
-deny-private-link-traps anyOf.1/allOf.1/ count Microsoft.Network/virtualNetworks/subnets/serviceEndpoints[*] greater 0
-deny-private-link-traps anyOf.1/allOf.1/where/ field Microsoft.Network/virtualNetworks/subnets/serviceEndpoints[*].networkIdentifier.id exists true
-deny-private-link-traps anyOf.2/allOf.0/ field type equals Microsoft.Network/virtualNetworks
-deny-private-link-traps anyOf.2/allOf.1/ count Microsoft.Network/virtualNetworks/subnets[*].serviceEndpoints[*] greater 0
-deny-private-link-traps anyOf.2/allOf.1/where/ field Microsoft.Network/virtualNetworks/subnets[*].serviceEndpoints[*].networkIdentifier.id exists true
+deny-private-link-traps anyOf.0/allOf.0/ field type equals Microsoft.Network/virtualNetworks/subnets
+deny-private-link-traps anyOf.0/allOf.1/ count Microsoft.Network/virtualNetworks/subnets/serviceEndpoints[*] greater 0
+deny-private-link-traps anyOf.0/allOf.1/where/ field Microsoft.Network/virtualNetworks/subnets/serviceEndpoints[*].networkIdentifier.id exists true
+deny-private-link-traps anyOf.1/allOf.0/ field type equals Microsoft.Network/virtualNetworks
+deny-private-link-traps anyOf.1/allOf.1/ count Microsoft.Network/virtualNetworks/subnets[*].serviceEndpoints[*] greater 0
+deny-private-link-traps anyOf.1/allOf.1/where/ field Microsoft.Network/virtualNetworks/subnets[*].serviceEndpoints[*].networkIdentifier exists true
 lab-expiry-tag mode All effect deny
 lab-expiry-tag allOf.0/ field type equals Microsoft.Resources/subscriptions/resourceGroups
 lab-expiry-tag allOf.1/ field name like rg-pe-lab-*
