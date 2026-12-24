@@ -1,6 +1,6 @@
 # Shop-ready till (v2.83 - v2.85) - design
 
-Date: 2026-12-25. Owner: Arsh. Status: draft for owner approval.
+Date: 2026-12-25. Owner: Arsh. Status: approved by the owner 2026-12-25 ("continue according to you").
 Why now: the owner will put the product on a public portfolio only when it is 100% ready (2026-12-25). The till's own
 remaining gaps are listed in `PROJECT_HANDOFF.md` "Next Best Work" and in `docs/LIFETIME_PRODUCT_STRATEGY.md`
 (sections 2.4 early-MVP gates, 5.17 accessibility, distribution): this design closes all of them.
