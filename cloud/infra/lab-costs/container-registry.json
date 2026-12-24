@@ -1,0 +1,10 @@
+{
+  "region": "australiaeast",
+  "items": [
+    {
+      "name": "Container Registry Basic (one day)",
+      "meterId": "5c9e7a65-5784-494c-9718-7749d4075dd9",
+      "once": 1
+    }
+  ]
+}

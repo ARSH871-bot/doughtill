@@ -1,0 +1,36 @@
+{
+  "name": "pe-allowed-locations",
+  "displayName": "PE guard: allowed locations",
+  "description": "Resources may only be in australiaeast, or be global.",
+  "mode": "All",
+  "comments": [],
+  "verifyLive": [
+    "mode All with a location exists check: resource groups are checked, location-less types are skipped"
+  ],
+  "parameters": {
+    "listOfAllowedLocations": {
+      "type": "Array",
+      "defaultValue": [
+        "australiaeast",
+        "global"
+      ]
+    }
+  },
+  "policyRule": {
+    "if": {
+      "allOf": [
+        {
+          "field": "location",
+          "exists": "true"
+        },
+        {
+          "field": "location",
+          "notIn": "[parameters('listOfAllowedLocations')]"
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}

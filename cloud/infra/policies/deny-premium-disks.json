@@ -1,0 +1,87 @@
+{
+  "name": "pe-deny-premium-disks",
+  "displayName": "PE guard: deny premium and ultra disks",
+  "description": "No premium or ultra disks, standalone or created with a VM.",
+  "mode": "All",
+  "comments": [],
+  "verifyLive": [
+    "Microsoft.Compute/disks/sku.name",
+    "Microsoft.Compute/virtualMachines/storageProfile.osDisk.managedDisk.storageAccountType",
+    "Microsoft.Compute/virtualMachines/storageProfile.dataDisks[*].managedDisk.storageAccountType",
+    "Microsoft.Compute/virtualMachineScaleSets/virtualMachineProfile.storageProfile.osDisk.managedDisk.storageAccountType"
+  ],
+  "parameters": {
+    "listOfDeniedDiskSkus": {
+      "type": "Array",
+      "defaultValue": [
+        "Premium_LRS",
+        "Premium_ZRS",
+        "PremiumV2_LRS",
+        "UltraSSD_LRS"
+      ]
+    }
+  },
+  "policyRule": {
+    "if": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.Compute/disks"
+            },
+            {
+              "field": "Microsoft.Compute/disks/sku.name",
+              "in": "[parameters('listOfDeniedDiskSkus')]"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.Compute/virtualMachines"
+            },
+            {
+              "field": "Microsoft.Compute/virtualMachines/storageProfile.osDisk.managedDisk.storageAccountType",
+              "in": "[parameters('listOfDeniedDiskSkus')]"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.Compute/virtualMachines"
+            },
+            {
+              "count": {
+                "field": "Microsoft.Compute/virtualMachines/storageProfile.dataDisks[*]",
+                "where": {
+                  "field": "Microsoft.Compute/virtualMachines/storageProfile.dataDisks[*].managedDisk.storageAccountType",
+                  "in": "[parameters('listOfDeniedDiskSkus')]"
+                }
+              },
+              "greater": 0
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.Compute/virtualMachineScaleSets"
+            },
+            {
+              "field": "Microsoft.Compute/virtualMachineScaleSets/virtualMachineProfile.storageProfile.osDisk.managedDisk.storageAccountType",
+              "in": "[parameters('listOfDeniedDiskSkus')]"
+            }
+          ]
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}

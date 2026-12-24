@@ -1,0 +1,77 @@
+{
+  "name": "pe-deny-private-link-traps",
+  "displayName": "PE guard: deny Private Link cost traps",
+  "description": "Fixed-billing private endpoints (NZ$25.55 an hour) and standard service endpoints (NZ$0.18 an hour per network).",
+  "mode": "All",
+  "comments": [
+    "Fixed Private Endpoint T1: privateEndpoints properties.billingSku = Fixed.",
+    "Standard service endpoint: a subnet serviceEndpoints entry with a networkIdentifier (learn.microsoft.com/azure/private-link/service-endpoint-standard-overview)."
+  ],
+  "verifyLive": [
+    "Microsoft.Network/privateEndpoints/billingSku",
+    "Microsoft.Network/virtualNetworks/subnets/serviceEndpoints[*].networkIdentifier.id",
+    "Microsoft.Network/virtualNetworks/subnets[*].serviceEndpoints[*].networkIdentifier.id"
+  ],
+  "parameters": {},
+  "policyRule": {
+    "if": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.Network/privateEndpoints"
+            },
+            {
+              "field": "Microsoft.Network/privateEndpoints/billingSku",
+              "exists": "true"
+            },
+            {
+              "field": "Microsoft.Network/privateEndpoints/billingSku",
+              "notEquals": "PayAsYouGo"
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.Network/virtualNetworks/subnets"
+            },
+            {
+              "count": {
+                "field": "Microsoft.Network/virtualNetworks/subnets/serviceEndpoints[*]",
+                "where": {
+                  "field": "Microsoft.Network/virtualNetworks/subnets/serviceEndpoints[*].networkIdentifier.id",
+                  "exists": "true"
+                }
+              },
+              "greater": 0
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.Network/virtualNetworks"
+            },
+            {
+              "count": {
+                "field": "Microsoft.Network/virtualNetworks/subnets[*].serviceEndpoints[*]",
+                "where": {
+                  "field": "Microsoft.Network/virtualNetworks/subnets[*].serviceEndpoints[*].networkIdentifier.id",
+                  "exists": "true"
+                }
+              },
+              "greater": 0
+            }
+          ]
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}

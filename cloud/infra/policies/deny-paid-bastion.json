@@ -1,0 +1,29 @@
+{
+  "name": "pe-deny-paid-bastion",
+  "displayName": "PE guard: deny paid Bastion",
+  "description": "Only the free Bastion Developer SKU.",
+  "mode": "All",
+  "comments": [],
+  "verifyLive": [
+    "Microsoft.Network/bastionHosts/sku.name",
+    "Bastion Developer is offered in australiaeast"
+  ],
+  "parameters": {},
+  "policyRule": {
+    "if": {
+      "allOf": [
+        {
+          "field": "type",
+          "equals": "Microsoft.Network/bastionHosts"
+        },
+        {
+          "field": "Microsoft.Network/bastionHosts/sku.name",
+          "notEquals": "Developer"
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}

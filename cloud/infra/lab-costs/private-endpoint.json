@@ -1,0 +1,20 @@
+{
+  "region": "australiaeast",
+  "items": [
+    {
+      "name": "Private endpoint",
+      "meterId": "e6ab7238-e433-4fe0-a2b2-2b2564df2cdb",
+      "perHour": 1
+    },
+    {
+      "name": "Private endpoint data in (1 GB)",
+      "meterId": "10caa28b-6479-4852-9eb7-610870cb6417",
+      "once": 1
+    },
+    {
+      "name": "Private endpoint data out (1 GB)",
+      "meterId": "e7f162f6-7cb8-4cea-ad4f-12cdb5dda25b",
+      "once": 1
+    }
+  ]
+}

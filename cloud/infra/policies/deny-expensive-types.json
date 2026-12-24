@@ -1,0 +1,46 @@
+{
+  "name": "pe-deny-expensive-types",
+  "displayName": "PE guard: deny expensive network resources",
+  "description": "Firewall, Application Gateway, VPN and ExpressRoute gateways, Front Door and other costly networking.",
+  "mode": "All",
+  "comments": [
+    "Also outside the allow-list; kept explicit as a second lock.",
+    "Microsoft.Cdn/profiles covers Front Door Standard and Premium."
+  ],
+  "verifyLive": [],
+  "parameters": {
+    "listOfDeniedTypes": {
+      "type": "Array",
+      "defaultValue": [
+        "Microsoft.Network/azureFirewalls",
+        "Microsoft.Network/applicationGateways",
+        "Microsoft.Network/virtualNetworkGateways",
+        "Microsoft.Network/vpnGateways",
+        "Microsoft.Network/expressRouteGateways",
+        "Microsoft.Network/expressRouteCircuits",
+        "Microsoft.Network/expressRoutePorts",
+        "Microsoft.Network/virtualWans",
+        "Microsoft.Network/virtualHubs",
+        "Microsoft.Network/frontDoors",
+        "Microsoft.Cdn/profiles",
+        "Microsoft.Network/ddosProtectionPlans",
+        "Microsoft.Network/natGateways",
+        "Microsoft.Network/dnsResolvers",
+        "Microsoft.Network/networkSecurityPerimeters"
+      ]
+    }
+  },
+  "policyRule": {
+    "if": {
+      "allOf": [
+        {
+          "field": "type",
+          "in": "[parameters('listOfDeniedTypes')]"
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}

@@ -1,0 +1,58 @@
+{
+  "name": "pe-lab-expiry-tag",
+  "displayName": "PE guard: lab groups need expires",
+  "description": "A rg-pe-lab-* resource group needs an expires tag: ISO-8601 UTC ending in Z.",
+  "mode": "All",
+  "comments": [
+    "Formats match what the reaper (LabRules) accepts; other fraction lengths are refused here."
+  ],
+  "verifyLive": [
+    "notMatch behaviour on a tag value"
+  ],
+  "parameters": {},
+  "policyRule": {
+    "if": {
+      "allOf": [
+        {
+          "field": "type",
+          "equals": "Microsoft.Resources/subscriptions/resourceGroups"
+        },
+        {
+          "field": "name",
+          "like": "rg-pe-lab-*"
+        },
+        {
+          "anyOf": [
+            {
+              "field": "tags['expires']",
+              "exists": "false"
+            },
+            {
+              "allOf": [
+                {
+                  "field": "tags['expires']",
+                  "notMatch": "####-##-##T##:##:##Z"
+                },
+                {
+                  "field": "tags['expires']",
+                  "notMatch": "####-##-##T##:##Z"
+                },
+                {
+                  "field": "tags['expires']",
+                  "notMatch": "####-##-##T##:##:##.###Z"
+                },
+                {
+                  "field": "tags['expires']",
+                  "notMatch": "####-##-##T##:##:##.#######Z"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}

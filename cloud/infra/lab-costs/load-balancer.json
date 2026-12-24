@@ -1,0 +1,30 @@
+{
+  "region": "australiaeast",
+  "items": [
+    {
+      "name": "Linux VM B1s",
+      "meterId": "981b8db6-b9df-43eb-9952-382eb6bad8c2",
+      "perHour": 2
+    },
+    {
+      "name": "Standard SSD E1 disk (8 hours at most)",
+      "meterId": "a4200459-9895-4829-9db6-90172ddc609a",
+      "once": 0.022
+    },
+    {
+      "name": "Standard static public IP",
+      "meterId": "9c150bf9-2bad-430e-a53c-c213804f49ef",
+      "perHour": 1
+    },
+    {
+      "name": "Standard load balancer rules",
+      "meterId": "27827eb0-7f60-4928-940b-f5fe15e7a4cb",
+      "perHour": 1
+    },
+    {
+      "name": "Load balancer data (1 GB)",
+      "meterId": "dfc7cc11-fbe2-41c8-b6fa-24a574223938",
+      "once": 1
+    }
+  ]
+}

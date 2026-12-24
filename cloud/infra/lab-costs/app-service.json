@@ -1,0 +1,10 @@
+{
+  "region": "australiaeast",
+  "items": [
+    {
+      "name": "App Service S1 Linux plan",
+      "meterId": "caacdfe7-c26b-4685-9a61-72fbb7bbbada",
+      "perHour": 1
+    }
+  ]
+}

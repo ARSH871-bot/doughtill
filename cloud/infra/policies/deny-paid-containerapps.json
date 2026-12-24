@@ -1,0 +1,81 @@
+{
+  "name": "pe-deny-paid-containerapps",
+  "displayName": "PE guard: deny paid Container Apps features",
+  "description": "Dedicated workload profiles, environment private endpoints and planned maintenance each add about NZ$133 a month.",
+  "mode": "All",
+  "comments": [],
+  "verifyLive": [
+    "Microsoft.App/managedEnvironments/workloadProfiles[*].workloadProfileType",
+    "Microsoft.Network/privateEndpoints/privateLinkServiceConnections[*].privateLinkServiceId",
+    "Microsoft.Network/privateEndpoints/manualPrivateLinkServiceConnections[*].privateLinkServiceId",
+    "maintenanceConfigurations type is evaluated in mode All"
+  ],
+  "parameters": {},
+  "policyRule": {
+    "if": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.App/managedEnvironments"
+            },
+            {
+              "count": {
+                "field": "Microsoft.App/managedEnvironments/workloadProfiles[*]",
+                "where": {
+                  "field": "Microsoft.App/managedEnvironments/workloadProfiles[*].workloadProfileType",
+                  "notEquals": "Consumption"
+                }
+              },
+              "greater": 0
+            }
+          ]
+        },
+        {
+          "field": "type",
+          "equals": "Microsoft.App/managedEnvironments/maintenanceConfigurations"
+        },
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.Network/privateEndpoints"
+            },
+            {
+              "count": {
+                "field": "Microsoft.Network/privateEndpoints/privateLinkServiceConnections[*]",
+                "where": {
+                  "field": "Microsoft.Network/privateEndpoints/privateLinkServiceConnections[*].privateLinkServiceId",
+                  "like": "*/providers/Microsoft.App/managedEnvironments/*"
+                }
+              },
+              "greater": 0
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.Network/privateEndpoints"
+            },
+            {
+              "count": {
+                "field": "Microsoft.Network/privateEndpoints/manualPrivateLinkServiceConnections[*]",
+                "where": {
+                  "field": "Microsoft.Network/privateEndpoints/manualPrivateLinkServiceConnections[*].privateLinkServiceId",
+                  "like": "*/providers/Microsoft.App/managedEnvironments/*"
+                }
+              },
+              "greater": 0
+            }
+          ]
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}

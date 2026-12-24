@@ -1,0 +1,15 @@
+{
+  "region": "australiaeast",
+  "items": [
+    {
+      "name": "Container Instances 1 vCPU",
+      "meterId": "6685c436-25b1-475f-934c-c590ef7bb2b0",
+      "perHour": 1
+    },
+    {
+      "name": "Container Instances 1.5 GB",
+      "meterId": "f8d01399-34cf-4e16-a835-b09f9f366891",
+      "perHour": 1.5
+    }
+  ]
+}
