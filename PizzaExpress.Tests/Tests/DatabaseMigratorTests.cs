@@ -93,6 +93,87 @@ namespace PizzaExpress.Tests.Tests
             Assert.AreEqual("0.00", new SettingsRepository(_tempDir).Get("CashFloat"));
         }
 
+        [TestMethod]
+        public void Migration0008_FreshDatabase()
+        {
+            DatabaseMigrator.Run(_tempDir);
+            DatabaseMigrator.Run(_tempDir);   // idempotent
+
+            CollectionAssert.AreEqual(
+                new[] { "Id", "CartJson", "SavedAtUtc", "AppVersion" }, Columns("DraftOrder"));
+            CollectionAssert.AreEqual(
+                new[] { "Id", "CartJson", "Reason", "RejectedAtUtc" }, Columns("DraftOrderRejected"));
+            Assert.AreEqual(1L, Scalar("SELECT COUNT(*) FROM SchemaHistory WHERE Script = '0008_AddDraftOrder'"));
+            Assert.ThrowsException<SQLiteException>(() => Execute(
+                "INSERT INTO DraftOrder (Id, CartJson, SavedAtUtc, AppVersion) VALUES (2, '{}', 'x', 'x')"),
+                "Only one draft row is allowed.");
+        }
+
+        [TestMethod]
+        public void Migration0008_UpgradeFrom0007_KeepsData()
+        {
+            // A v2.82 database: everything up to 0007, with an order and a cash count in it.
+            DatabaseMigrator.Run(_tempDir);
+            Execute("DROP TABLE IF EXISTS DraftOrder; DROP TABLE IF EXISTS DraftOrderRejected; " +
+                    "DELETE FROM SchemaHistory WHERE Script = '0008_AddDraftOrder';");
+            Execute("INSERT INTO Orders (Id, OrderDate, CustomerName, Total) VALUES ('KEEP0001', '2026-12-01T10:00:00', 'Kept', 12.5); " +
+                    "INSERT INTO OrderLines (OrderId, Item, Quantity, Price) VALUES ('KEEP0001', 'Large Pizza', 1, 10.0); " +
+                    "INSERT INTO CashUps (Day, ClosedAt) VALUES ('2026-12-01', '2026-12-01 22:00:00'); " +
+                    "INSERT OR REPLACE INTO Settings (Key, Value) VALUES ('CashFloat', '150.00');");
+
+            DatabaseMigrator.Run(_tempDir);
+
+            Assert.AreEqual(4, Columns("DraftOrder").Length);
+            Assert.AreEqual(4, Columns("DraftOrderRejected").Length);
+            var orders = new OrderRepository(_tempDir).LoadAll();
+            Assert.AreEqual(1, orders.Count);
+            Assert.AreEqual("Kept", orders[0].CustomerName);
+            Assert.AreEqual("Large Pizza", orders[0].Lines[0].Item);
+            Assert.AreEqual(1L, Scalar("SELECT COUNT(*) FROM CashUps"));
+            Assert.AreEqual("150.00", new SettingsRepository(_tempDir).Get("CashFloat"));
+        }
+
+        private SQLiteConnection OpenDatabase()
+        {
+            var conn = new SQLiteConnection($"Data Source={Path.Combine(_tempDir, "orders.db")};Version=3;");
+            conn.Open();
+            return conn;
+        }
+
+        private void Execute(string sql)
+        {
+            using (var conn = OpenDatabase())
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = sql;
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        private long Scalar(string sql)
+        {
+            using (var conn = OpenDatabase())
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = sql;
+                return (long)cmd.ExecuteScalar();
+            }
+        }
+
+        private string[] Columns(string table)
+        {
+            var names = new System.Collections.Generic.List<string>();
+            using (var conn = OpenDatabase())
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "PRAGMA table_info(" + table + ")";
+                using (var reader = cmd.ExecuteReader())
+                    while (reader.Read())
+                        names.Add((string)reader["name"]);
+            }
+            return names.ToArray();
+        }
+
         private bool OrdersHasColumn(string column)
         {
             string cs = $"Data Source={Path.Combine(_tempDir, "orders.db")};Version=3;";

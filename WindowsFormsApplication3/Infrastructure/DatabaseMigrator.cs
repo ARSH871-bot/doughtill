@@ -205,6 +205,23 @@ namespace WindowsFormsApplication3.Infrastructure
                         CREATE INDEX IF NOT EXISTS IX_CashUps_Day ON CashUps(Day);
                         INSERT OR IGNORE INTO Settings (Key, Value) VALUES ('CashFloat', '0.00');");
                 }),
+                new Migration("0008_AddDraftOrder", conn =>
+                {
+                    // The unfinished order (one row at most), and drafts that could not be read.
+                    conn.Execute(@"
+                        CREATE TABLE IF NOT EXISTS DraftOrder (
+                            Id         INTEGER PRIMARY KEY CHECK (Id = 1),
+                            CartJson   TEXT NOT NULL,
+                            SavedAtUtc TEXT NOT NULL,
+                            AppVersion TEXT NOT NULL
+                        );
+                        CREATE TABLE IF NOT EXISTS DraftOrderRejected (
+                            Id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                            CartJson      TEXT,
+                            Reason        TEXT NOT NULL,
+                            RejectedAtUtc TEXT NOT NULL
+                        );");
+                }),
             };
 
         private sealed class Migration
