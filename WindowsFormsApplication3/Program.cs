@@ -25,7 +25,20 @@ namespace WindowsFormsApplication3
             // All services are wired here  -  Form1 receives them via constructor.
             // This is the only place in the codebase that calls 'new' on concrete
             // service implementations; everywhere else depends on interfaces.
-            string dataDir = DefaultDataDirectory();
+            // The data folder is decided here, before anything can change the current directory.
+            string dataDir;
+            try
+            {
+                dataDir = DefaultDataDirectory();
+            }
+            catch (Exception ex)
+            {
+                // Never fall back to the real data folder when a training folder was asked for.
+                MessageBox.Show($"{DataDirectoryEnvVar} is not a usable folder path, so Pizza Express will close.\n\n" +
+                    $"Problem: {ex.Message}", "Pizza Express - Cannot Open Database",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
 
             // 1. Migrations (idempotent) + 2a. rolling daily auto-backup. An unreadable
             //    database ends here with recovery steps instead of an unhandled crash.
@@ -93,16 +106,28 @@ namespace WindowsFormsApplication3
         /// <summary>Environment variable that redirects all app data (database, backups, logs) to another folder.</summary>
         internal const string DataDirectoryEnvVar = "PIZZAEXPRESS_DATA_DIR";
 
+        /// <summary>Test seam: forget the resolved data folder so the variable is read again.</summary>
+        internal static void ResetDataDirectoryCache()
+        {
+            _dataDirectory = null;
+        }
+
+        private static string _dataDirectory;
+
         /// <summary>
         /// The single owner of the data-folder decision. Training/demo mode: when
-        /// <see cref="DataDirectoryEnvVar"/> is set to a non-blank path it is used as-is; otherwise
-        /// <c>%APPDATA%\PizzaExpress</c>.
+        /// <see cref="DataDirectoryEnvVar"/> is set to a non-blank path it is used (trimmed, made
+        /// absolute); otherwise <c>%APPDATA%\PizzaExpress</c>. Decided once, on first use at
+        /// start-up, so a later current-directory change (file dialogs) cannot move the data.
         /// </summary>
         internal static string DefaultDataDirectory()
+            => _dataDirectory ?? (_dataDirectory = ResolveDataDirectory());
+
+        private static string ResolveDataDirectory()
         {
             string overrideDir = Environment.GetEnvironmentVariable(DataDirectoryEnvVar);
             if (!string.IsNullOrWhiteSpace(overrideDir))
-                return overrideDir;
+                return Path.GetFullPath(overrideDir.Trim());
 
             return Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),

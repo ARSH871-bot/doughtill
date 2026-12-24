@@ -35,6 +35,8 @@ jobs:
 
       - name: Run tests (must pass before release)
         shell: pwsh
+        env:
+          PIZZAEXPRESS_DATA_DIR: ${{ runner.temp }}\pizzaexpress-test-data
         run: |
           .\scripts\Run-Tests.ps1 `
             -RepoRoot "$PWD" `
@@ -49,6 +51,8 @@ jobs:
 
       - name: Smoke test portable package
         shell: pwsh
+        env:
+          PIZZAEXPRESS_DATA_DIR: ${{ runner.temp }}\pizzaexpress-test-data
         run: |
           $package = Get-ChildItem "$PWD\artifacts" -Filter "PizzaExpress-*-portable.zip" |
                      Select-Object -First 1 -ExpandProperty FullName

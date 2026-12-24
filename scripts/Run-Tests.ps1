@@ -73,8 +73,14 @@ if (-not [string]::IsNullOrWhiteSpace($TestCaseFilter)) {
     $arguments += "/TestCaseFilter:$TestCaseFilter"
 }
 
+# Tests must never touch the real %APPDATA%\PizzaExpress data: every run gets its own empty folder.
+$previousDataDir = $env:PIZZAEXPRESS_DATA_DIR
+$testDataDir = Join-Path ([System.IO.Path]::GetTempPath()) ('pe-testdata-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $testDataDir -Force | Out-Null
+
 Push-Location $RepoRoot
 try {
+    $env:PIZZAEXPRESS_DATA_DIR = $testDataDir
     if ($CollectCoverage) {
         $dotnetCoverage = (Get-Command 'dotnet-coverage' -ErrorAction SilentlyContinue)
         if (-not $dotnetCoverage) {
@@ -97,4 +103,6 @@ try {
 }
 finally {
     Pop-Location
+    $env:PIZZAEXPRESS_DATA_DIR = $previousDataDir
+    Remove-Item -LiteralPath $testDataDir -Recurse -Force -ErrorAction SilentlyContinue
 }

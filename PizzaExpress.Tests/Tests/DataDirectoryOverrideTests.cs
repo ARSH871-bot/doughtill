@@ -28,11 +28,13 @@ namespace PizzaExpress.Tests.Tests
             try
             {
                 Environment.SetEnvironmentVariable(EnvVar, value);
+                Program.ResetDataDirectoryCache();
                 action();
             }
             finally
             {
                 Environment.SetEnvironmentVariable(EnvVar, previous);
+                Program.ResetDataDirectoryCache();
             }
         }
 
@@ -54,7 +56,7 @@ namespace PizzaExpress.Tests.Tests
         public void DefaultDataDirectory_WithOverride_ReturnsExactlyThatPath()
         {
             string dir = NewTempDir();
-            WithEnv(dir, () => Assert.AreEqual(dir, Program.DefaultDataDirectory()));
+            WithEnv(dir, () => Assert.AreEqual(Path.GetFullPath(dir), Program.DefaultDataDirectory()));
         }
 
         [TestMethod]
@@ -70,13 +72,66 @@ namespace PizzaExpress.Tests.Tests
             WithEnv("   ", () => Assert.AreEqual(AppDataDefault(), Program.DefaultDataDirectory()));
         }
 
+        // ── Resolved once, to a full path ─────────────────────────────────────
+
+        [TestMethod]
+        public void DefaultDataDirectory_RelativeOverrideWithSpaces_ReturnsTrimmedFullPath()
+        {
+            WithEnv("  pe-relative-data  ", () =>
+                Assert.AreEqual(Path.GetFullPath("pe-relative-data"), Program.DefaultDataDirectory()));
+        }
+
+        [TestMethod]
+        public void DefaultDataDirectory_CurrentDirectoryChangesLater_DataFolderDoesNotMove()
+        {
+            string original = Environment.CurrentDirectory;
+            try
+            {
+                WithEnv("pe-relative-data", () =>
+                {
+                    // Compare the folder each answer points at, not just the text returned.
+                    string atStart = Path.GetFullPath(Program.DefaultDataDirectory());
+                    Environment.CurrentDirectory = Path.GetTempPath();
+                    Assert.AreEqual(atStart, Path.GetFullPath(Program.DefaultDataDirectory()));
+                });
+            }
+            finally
+            {
+                Environment.CurrentDirectory = original;
+            }
+        }
+
+        [TestMethod]
+        public void DefaultDataDirectory_VariableChangesAfterStartup_KeepsTheFirstAnswer()
+        {
+            string first = NewTempDir();
+            WithEnv(first, () =>
+            {
+                Program.DefaultDataDirectory();
+                Environment.SetEnvironmentVariable(EnvVar, NewTempDir());
+                Assert.AreEqual(Path.GetFullPath(first), Program.DefaultDataDirectory());
+            });
+        }
+
+        // ── Real-data guard ───────────────────────────────────────────────────
+
+        [TestMethod]
+        public void RealDataGuard_RecognisesTheRealFolderAndAnythingUnderIt()
+        {
+            Assert.IsTrue(RealDataGuard.IsRealDataDirectory(AppDataDefault()));
+            Assert.IsTrue(RealDataGuard.IsRealDataDirectory(AppDataDefault().ToUpperInvariant() + "\\"));
+            Assert.IsTrue(RealDataGuard.IsRealDataDirectory(Path.Combine(AppDataDefault(), "Backups")));
+            Assert.IsFalse(RealDataGuard.IsRealDataDirectory(AppDataDefault() + "-training"));
+            Assert.IsFalse(RealDataGuard.IsRealDataDirectory(NewTempDir()));
+        }
+
         // ── Everything derives from it ────────────────────────────────────────
 
         [TestMethod]
         public void CrashLogPath_WithOverride_IsLogsUnderOverride()
         {
             string dir = NewTempDir();
-            WithEnv(dir, () => Assert.AreEqual(Path.Combine(dir, "Logs"), CallProgram("CrashLogPath")));
+            WithEnv(dir, () => Assert.AreEqual(Path.Combine(Path.GetFullPath(dir), "Logs"), CallProgram("CrashLogPath")));
         }
 
         [TestMethod]
@@ -156,7 +211,7 @@ namespace PizzaExpress.Tests.Tests
             WithEnv(dir, () =>
             {
                 string text = (string)mi.Invoke(null, null);
-                StringAssert.Contains(text, dir);
+                StringAssert.Contains(text, Path.GetFullPath(dir));
             });
         }
     }

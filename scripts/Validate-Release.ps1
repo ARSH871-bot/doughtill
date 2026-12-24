@@ -104,6 +104,10 @@ function Invoke-Step([string]$Name, [scriptblock]$Body) {
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $details = ''
     $failed = $false
+    # No step may touch the real %APPDATA%\PizzaExpress data (tests and the package smoke run the app).
+    $previousDataDir = $env:PIZZAEXPRESS_DATA_DIR
+    $stepDataDir = Join-Path ([System.IO.Path]::GetTempPath()) ('pe-validate-' + [guid]::NewGuid().ToString('N'))
+    $env:PIZZAEXPRESS_DATA_DIR = $stepDataDir
     try {
         $global:LASTEXITCODE = 0
         $previous = $ErrorActionPreference
@@ -130,6 +134,9 @@ function Invoke-Step([string]$Name, [scriptblock]$Body) {
         $failed = $true
         $details = $_.Exception.Message
         Add-Content -Path $log -Value ("ERROR: " + $details) -Encoding ASCII
+    } finally {
+        $env:PIZZAEXPRESS_DATA_DIR = $previousDataDir
+        Remove-Item -LiteralPath $stepDataDir -Recurse -Force -ErrorAction SilentlyContinue
     }
     $watch.Stop()
     $result = if ($failed) { 'FAIL' } else { 'PASS' }

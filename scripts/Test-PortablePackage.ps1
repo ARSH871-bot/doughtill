@@ -40,6 +40,8 @@ try {
     $psi.FileName        = $exe
     $psi.WorkingDirectory = Split-Path -Parent $exe
     $psi.UseShellExecute  = $false
+    # The smoke run must not open (and migrate) the real %APPDATA%\PizzaExpress database.
+    $psi.EnvironmentVariables["PIZZAEXPRESS_DATA_DIR"] = Join-Path $extractRoot "smoke-data"
 
     $proc = [System.Diagnostics.Process]::Start($psi)
     if ($proc -eq $null) {
