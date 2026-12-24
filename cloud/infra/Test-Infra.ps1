@@ -24,7 +24,7 @@ foreach ($file in Get-ChildItem (Join-Path $root 'policies') -Filter *.json) {
     Assert-That ($p.name -eq "pe-$($file.BaseName)") "$($file.Name) name does not match the file"
     Assert-That ($moduleText.Contains("policies/$($file.Name)")) "$($file.Name) is not loaded by modules/policy.bicep"
 }
-Assert-That ($policies.Count -eq 14) "expected 14 policy files, found $($policies.Count)"
+Assert-That ($policies.Count -eq 15) "expected 15 policy files, found $($policies.Count)"
 
 # 2. The exact logic of every policy (ruling R-C18): mode, effect and each (field, operator, value), with parameters
 # resolved. Any change to a rule must be made here too.
@@ -113,6 +113,20 @@ deny-paid-functions anyOf.1/allOf.1/anyOf.1/ field Microsoft.Web/sites/functionA
 deny-paid-functions anyOf.1/allOf.1/anyOf.2/ count Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.alwaysReady[*] greater 0
 deny-paid-functions anyOf.1/allOf.1/anyOf.3/ field Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.maximumInstanceCount exists false
 deny-paid-functions anyOf.1/allOf.1/anyOf.4/ field Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.instanceMemoryMB exists false
+deny-paid-receivers mode All effect deny
+deny-paid-receivers allOf.0/ field type equals Microsoft.Insights/actionGroups
+deny-paid-receivers allOf.1/anyOf.0/ count Microsoft.Insights/actionGroups/smsReceivers[*] greater 0
+deny-paid-receivers allOf.1/anyOf.1/ count Microsoft.Insights/actionGroups/voiceReceivers[*] greater 0
+deny-paid-receivers allOf.1/anyOf.2/ count Microsoft.Insights/actionGroups/azureAppPushReceivers[*] greater 0
+deny-paid-receivers allOf.1/anyOf.3/ count Microsoft.Insights/actionGroups/itsmReceivers[*] greater 0
+deny-paid-receivers allOf.1/anyOf.4/ count Microsoft.Insights/actionGroups/automationRunbookReceivers[*] greater 0
+deny-paid-receivers allOf.1/anyOf.5/ count Microsoft.Insights/actionGroups/logicAppReceivers[*] greater 0
+deny-paid-receivers allOf.1/anyOf.6/ count Microsoft.Insights/actionGroups/eventHubReceivers[*] greater 0
+deny-paid-receivers allOf.1/anyOf.7/ count Microsoft.Insights/actionGroups/armRoleReceivers[*] greater 0
+deny-paid-receivers allOf.1/anyOf.8/ count Microsoft.Insights/actionGroups/webhookReceivers[*] greater 0
+deny-paid-receivers allOf.1/anyOf.8/where/ field Microsoft.Insights/actionGroups/webhookReceivers[*].serviceUri notContains /api/EmergencyStop?
+deny-paid-receivers allOf.1/anyOf.9/ count Microsoft.Insights/actionGroups/azureFunctionReceivers[*] greater 0
+deny-paid-receivers allOf.1/anyOf.9/where/ field Microsoft.Insights/actionGroups/azureFunctionReceivers[*].functionName notEquals EmergencyStop
 deny-paid-storage mode All effect deny
 deny-paid-storage allOf.0/ field type equals Microsoft.Storage/storageAccounts
 deny-paid-storage allOf.1/anyOf.0/ field Microsoft.Storage/storageAccounts/sku.name notEquals Standard_LRS
@@ -124,9 +138,16 @@ deny-paid-workspaces anyOf.0/allOf.1/anyOf.0/ field Microsoft.OperationalInsight
 deny-paid-workspaces anyOf.0/allOf.1/anyOf.1/ field Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb exists false
 deny-paid-workspaces anyOf.0/allOf.1/anyOf.2/ field Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb lessOrEquals 0
 deny-paid-workspaces anyOf.0/allOf.1/anyOf.3/ field Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb greater 0.1
+deny-paid-workspaces anyOf.0/allOf.1/anyOf.4/ field Microsoft.OperationalInsights/workspaces/retentionInDays greater 31
+deny-paid-workspaces anyOf.0/allOf.1/anyOf.5/ field Microsoft.OperationalInsights/workspaces/retentionInDays less 0
+deny-paid-workspaces anyOf.0/allOf.1/anyOf.6/ field Microsoft.OperationalInsights/workspaces/replication.enabled equals true
 deny-paid-workspaces anyOf.1/allOf.0/ field type equals Microsoft.OperationalInsights/workspaces/tables
 deny-paid-workspaces anyOf.1/allOf.1/anyOf.0/ field name like *_RST
 deny-paid-workspaces anyOf.1/allOf.1/anyOf.1/ field name like *_SRCH
+deny-paid-workspaces anyOf.1/allOf.1/anyOf.2/allOf.0/ field Microsoft.OperationalInsights/workspaces/tables/plan exists true
+deny-paid-workspaces anyOf.1/allOf.1/anyOf.2/allOf.1/ field Microsoft.OperationalInsights/workspaces/tables/plan notEquals Analytics
+deny-paid-workspaces anyOf.1/allOf.1/anyOf.3/ field Microsoft.OperationalInsights/workspaces/tables/retentionInDays greater 31
+deny-paid-workspaces anyOf.1/allOf.1/anyOf.4/ field Microsoft.OperationalInsights/workspaces/tables/totalRetentionInDays greater 31
 deny-premium-disks mode All effect deny
 deny-premium-disks anyOf.0/allOf.0/ field type equals Microsoft.Compute/disks
 deny-premium-disks anyOf.0/allOf.1/ field Microsoft.Compute/disks/sku.name in [Premium_LRS,Premium_ZRS,PremiumV2_LRS,UltraSSD_LRS]

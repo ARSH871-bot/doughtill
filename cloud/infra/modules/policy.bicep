@@ -16,6 +16,7 @@ var definitions = [
   loadJsonContent('../policies/deny-paid-workspaces.json')
   loadJsonContent('../policies/deny-defender-sentinel.json')
   loadJsonContent('../policies/deny-paid-alerts.json')
+  loadJsonContent('../policies/deny-paid-receivers.json')
 ]
 
 resource definition 'Microsoft.Authorization/policyDefinitions@2023-04-01' = [for item in definitions: {

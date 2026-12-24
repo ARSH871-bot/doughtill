@@ -58,7 +58,7 @@ resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
   tags: tags
   properties: {
     sku: { name: 'PerGB2018' }
-    retentionInDays: 30
+    retentionInDays: 31
     workspaceCapping: { dailyQuotaGb: json('0.1') }
   }
 }
@@ -89,13 +89,15 @@ resource emailDomain 'Microsoft.Communication/emailServices/domains@2023-04-01' 
   properties: { domainManagement: 'AzureManaged' }
 }
 
-resource communication 'Microsoft.Communication/communicationServices@2023-04-01' = {
+resource communication 'Microsoft.Communication/communicationServices@2025-05-01' = {
   name: 'acs-pe-guard-${suffix}'
   location: 'global'
   tags: tags
   properties: {
     dataLocation: 'Australia'
     linkedDomains: [ emailDomain.id ]
+    // Only Entra ID (the function's managed identity) may use the service; access keys are off.
+    disableLocalAuth: true
   }
 }
 

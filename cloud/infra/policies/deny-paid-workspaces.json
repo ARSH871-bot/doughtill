@@ -1,17 +1,24 @@
 {
   "name": "pe-deny-paid-workspaces",
   "displayName": "PE guard: Log Analytics limits",
-  "description": "PerGB2018 only, with a daily cap above 0 and at most 0.1 GB. No commitment tiers. No log restores or search jobs.",
+  "description": "PerGB2018 with a daily cap of at most 0.1 GB, at most 31 days retention, Analytics tables only, no replication, restores or search jobs.",
   "mode": "All",
   "comments": [
     "-1 means no cap.",
     "A restore (table name_RST) bills at least 2 TB for 12 hours; a search job (name_SRCH) bills per GB scanned.",
-    "Table plan and retention changes are not denied: at a 0.1 GB a day cap the stored volume stays small (cents a month)."
+    "31 days of retention are included in the ingestion price; longer retention is billed per GB-month and grows every month.",
+    "A table value of -1 means the workspace default and is allowed (the workspace value is bounded here). A workspace value below 0 (unlimited) is refused; leaving it out gives the 30 day default.",
+    "Basic and Auxiliary table plans lose the free 5 GB ingestion grant. Replication bills all ingested data a second time."
   ],
   "verifyLive": [
     "Microsoft.OperationalInsights/workspaces/sku.name (VERIFY LIVE in Task 7)",
     "Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb and numeric comparison with 0.1 (VERIFY LIVE in Task 7)",
-    "name of a workspaces/tables child is its last segment and the _RST PUT is refused (VERIFY LIVE in Task 7)"
+    "name of a workspaces/tables child is its last segment and the _RST PUT is refused (VERIFY LIVE in Task 7)",
+    "Microsoft.OperationalInsights/workspaces/retentionInDays (VERIFY LIVE in Task 7)",
+    "Microsoft.OperationalInsights/workspaces/replication.enabled (VERIFY LIVE in Task 7)",
+    "Microsoft.OperationalInsights/workspaces/tables/plan (VERIFY LIVE in Task 7)",
+    "Microsoft.OperationalInsights/workspaces/tables/retentionInDays (VERIFY LIVE in Task 7)",
+    "Microsoft.OperationalInsights/workspaces/tables/totalRetentionInDays (VERIFY LIVE in Task 7)"
   ],
   "parameters": {},
   "policyRule": {
@@ -40,6 +47,18 @@
                 {
                   "field": "Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb",
                   "greater": 0.1
+                },
+                {
+                  "field": "Microsoft.OperationalInsights/workspaces/retentionInDays",
+                  "greater": 31
+                },
+                {
+                  "field": "Microsoft.OperationalInsights/workspaces/retentionInDays",
+                  "less": 0
+                },
+                {
+                  "field": "Microsoft.OperationalInsights/workspaces/replication.enabled",
+                  "equals": "true"
                 }
               ]
             }
@@ -60,6 +79,26 @@
                 {
                   "field": "name",
                   "like": "*_SRCH"
+                },
+                {
+                  "allOf": [
+                    {
+                      "field": "Microsoft.OperationalInsights/workspaces/tables/plan",
+                      "exists": "true"
+                    },
+                    {
+                      "field": "Microsoft.OperationalInsights/workspaces/tables/plan",
+                      "notEquals": "Analytics"
+                    }
+                  ]
+                },
+                {
+                  "field": "Microsoft.OperationalInsights/workspaces/tables/retentionInDays",
+                  "greater": 31
+                },
+                {
+                  "field": "Microsoft.OperationalInsights/workspaces/tables/totalRetentionInDays",
+                  "greater": 31
                 }
               ]
             }

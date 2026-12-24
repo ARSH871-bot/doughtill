@@ -1,0 +1,108 @@
+{
+  "name": "pe-deny-paid-receivers",
+  "displayName": "PE guard: action group receivers",
+  "description": "Action groups may hold only email receivers and the EmergencyStop webhook or function receiver.",
+  "mode": "All",
+  "comments": [
+    "An SMS or a voice call is billed each time; one noisy alert can use the month in half a day.",
+    "armRoleReceivers is refused too, so the Smart Detection action group the platform may create is refused; it is not needed."
+  ],
+  "verifyLive": [
+    "Microsoft.Insights/actionGroups/smsReceivers[*] (VERIFY LIVE in Task 7)",
+    "Microsoft.Insights/actionGroups/voiceReceivers[*] (VERIFY LIVE in Task 7)",
+    "Microsoft.Insights/actionGroups/azureAppPushReceivers[*] (VERIFY LIVE in Task 7)",
+    "Microsoft.Insights/actionGroups/itsmReceivers[*] (VERIFY LIVE in Task 7)",
+    "Microsoft.Insights/actionGroups/automationRunbookReceivers[*] (VERIFY LIVE in Task 7)",
+    "Microsoft.Insights/actionGroups/logicAppReceivers[*] (VERIFY LIVE in Task 7)",
+    "Microsoft.Insights/actionGroups/eventHubReceivers[*] (VERIFY LIVE in Task 7)",
+    "Microsoft.Insights/actionGroups/armRoleReceivers[*] (VERIFY LIVE in Task 7)",
+    "Microsoft.Insights/actionGroups/webhookReceivers[*].serviceUri (VERIFY LIVE in Task 7)",
+    "Microsoft.Insights/actionGroups/azureFunctionReceivers[*].functionName (VERIFY LIVE in Task 7)"
+  ],
+  "parameters": {},
+  "policyRule": {
+    "if": {
+      "allOf": [
+        {
+          "field": "type",
+          "equals": "Microsoft.Insights/actionGroups"
+        },
+        {
+          "anyOf": [
+            {
+              "count": {
+                "field": "Microsoft.Insights/actionGroups/smsReceivers[*]"
+              },
+              "greater": 0
+            },
+            {
+              "count": {
+                "field": "Microsoft.Insights/actionGroups/voiceReceivers[*]"
+              },
+              "greater": 0
+            },
+            {
+              "count": {
+                "field": "Microsoft.Insights/actionGroups/azureAppPushReceivers[*]"
+              },
+              "greater": 0
+            },
+            {
+              "count": {
+                "field": "Microsoft.Insights/actionGroups/itsmReceivers[*]"
+              },
+              "greater": 0
+            },
+            {
+              "count": {
+                "field": "Microsoft.Insights/actionGroups/automationRunbookReceivers[*]"
+              },
+              "greater": 0
+            },
+            {
+              "count": {
+                "field": "Microsoft.Insights/actionGroups/logicAppReceivers[*]"
+              },
+              "greater": 0
+            },
+            {
+              "count": {
+                "field": "Microsoft.Insights/actionGroups/eventHubReceivers[*]"
+              },
+              "greater": 0
+            },
+            {
+              "count": {
+                "field": "Microsoft.Insights/actionGroups/armRoleReceivers[*]"
+              },
+              "greater": 0
+            },
+            {
+              "count": {
+                "field": "Microsoft.Insights/actionGroups/webhookReceivers[*]",
+                "where": {
+                  "field": "Microsoft.Insights/actionGroups/webhookReceivers[*].serviceUri",
+                  "notContains": "/api/EmergencyStop?"
+                }
+              },
+              "greater": 0
+            },
+            {
+              "count": {
+                "field": "Microsoft.Insights/actionGroups/azureFunctionReceivers[*]",
+                "where": {
+                  "field": "Microsoft.Insights/actionGroups/azureFunctionReceivers[*].functionName",
+                  "notEquals": "EmergencyStop"
+                }
+              },
+              "greater": 0
+            }
+          ]
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}
