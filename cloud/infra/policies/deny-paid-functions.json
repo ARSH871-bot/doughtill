@@ -4,7 +4,8 @@
   "description": "Only the Flex Consumption plan SKU, at most 2 instances of 512 MB, none always ready.",
   "mode": "All",
   "comments": [
-    "A lab App Service plan is added by the phase that needs it."
+    "A lab App Service plan is added by the phase that needs it.",
+    "A Flex app without scale settings gets 100 instances of 2048 MB, so both settings must be present."
   ],
   "verifyLive": [
     "Microsoft.Web/serverfarms/sku.name (VERIFY LIVE in Task 7)",
@@ -49,6 +50,14 @@
                     "field": "Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.alwaysReady[*]"
                   },
                   "greater": 0
+                },
+                {
+                  "field": "Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.maximumInstanceCount",
+                  "exists": "false"
+                },
+                {
+                  "field": "Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.instanceMemoryMB",
+                  "exists": "false"
                 }
               ]
             }

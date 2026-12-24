@@ -24,7 +24,7 @@ foreach ($file in Get-ChildItem (Join-Path $root 'policies') -Filter *.json) {
     Assert-That ($p.name -eq "pe-$($file.BaseName)") "$($file.Name) name does not match the file"
     Assert-That ($moduleText.Contains("policies/$($file.Name)")) "$($file.Name) is not loaded by modules/policy.bicep"
 }
-Assert-That ($policies.Count -eq 13) "expected 13 policy files, found $($policies.Count)"
+Assert-That ($policies.Count -eq 14) "expected 14 policy files, found $($policies.Count)"
 
 # 2. The exact logic of every policy (ruling R-C18): mode, effect and each (field, operator, value), with parameters
 # resolved. Any change to a rule must be made here too.
@@ -74,8 +74,22 @@ deny-defender-sentinel mode All effect deny
 deny-defender-sentinel anyOf.0/allOf.0/ field type equals Microsoft.Security/pricings
 deny-defender-sentinel anyOf.0/allOf.1/ field Microsoft.Security/pricings/pricingTier notEquals Free
 deny-defender-sentinel anyOf.1/ field type equals Microsoft.SecurityInsights/onboardingStates
+deny-defender-sentinel anyOf.2/allOf.0/ field type equals Microsoft.Security/defenderForStorageSettings
+deny-defender-sentinel anyOf.2/allOf.1/ field Microsoft.Security/defenderForStorageSettings/isEnabled notEquals false
+deny-defender-sentinel anyOf.3/allOf.0/ field type equals Microsoft.Security/advancedThreatProtectionSettings
+deny-defender-sentinel anyOf.3/allOf.1/ field Microsoft.Security/advancedThreatProtectionSettings/isEnabled notEquals false
 deny-expensive-types mode All effect deny
 deny-expensive-types allOf.0/ field type in [Microsoft.Network/azureFirewalls,Microsoft.Network/applicationGateways,Microsoft.Network/virtualNetworkGateways,Microsoft.Network/vpnGateways,Microsoft.Network/expressRouteGateways,Microsoft.Network/expressRouteCircuits,Microsoft.Network/expressRoutePorts,Microsoft.Network/virtualWans,Microsoft.Network/virtualHubs,Microsoft.Network/frontDoors,Microsoft.Cdn/profiles,Microsoft.Network/ddosProtectionPlans,Microsoft.Network/natGateways,Microsoft.Network/dnsResolvers,Microsoft.Network/networkSecurityPerimeters]
+deny-paid-alerts mode All effect deny
+deny-paid-alerts anyOf.0/allOf.0/ field type equals Microsoft.Insights/scheduledQueryRules
+deny-paid-alerts anyOf.0/allOf.1/anyOf.0/anyOf.0/ field Microsoft.Insights/scheduledQueryRules/evaluationFrequency exists false
+deny-paid-alerts anyOf.0/allOf.1/anyOf.0/anyOf.1/ field Microsoft.Insights/scheduledQueryRules/evaluationFrequency notIn [PT15M,PT30M,PT1H,PT2H,PT3H,PT6H,PT12H,P1D]
+deny-paid-alerts anyOf.0/allOf.1/anyOf.1/ count Microsoft.Insights/scheduledQueryRules/criteria.allOf[*].dimensions[*] greater 0
+deny-paid-alerts anyOf.0/allOf.1/anyOf.2/ count Microsoft.Insights/scheduledQueryRules/criteria.allOf[*] greater 0
+deny-paid-alerts anyOf.0/allOf.1/anyOf.2/where/ field Microsoft.Insights/scheduledQueryRules/criteria.allOf[*].resourceIdColumn exists true
+deny-paid-alerts anyOf.1/allOf.0/ field type equals Microsoft.Insights/metricAlerts
+deny-paid-alerts anyOf.1/allOf.1/anyOf.0/ field Microsoft.Insights/metricAlerts/evaluationFrequency exists false
+deny-paid-alerts anyOf.1/allOf.1/anyOf.1/ field Microsoft.Insights/metricAlerts/evaluationFrequency notIn [PT15M,PT30M,PT1H,PT2H,PT3H,PT6H,PT12H,P1D]
 deny-paid-bastion mode All effect deny
 deny-paid-bastion allOf.0/ field type equals Microsoft.Network/bastionHosts
 deny-paid-bastion allOf.1/ field Microsoft.Network/bastionHosts/sku.name notEquals Developer
@@ -97,17 +111,22 @@ deny-paid-functions anyOf.1/allOf.0/ field type equals Microsoft.Web/sites
 deny-paid-functions anyOf.1/allOf.1/anyOf.0/ field Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.maximumInstanceCount greater 2
 deny-paid-functions anyOf.1/allOf.1/anyOf.1/ field Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.instanceMemoryMB greater 512
 deny-paid-functions anyOf.1/allOf.1/anyOf.2/ count Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.alwaysReady[*] greater 0
+deny-paid-functions anyOf.1/allOf.1/anyOf.3/ field Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.maximumInstanceCount exists false
+deny-paid-functions anyOf.1/allOf.1/anyOf.4/ field Microsoft.Web/sites/functionAppConfig.scaleAndConcurrency.instanceMemoryMB exists false
 deny-paid-storage mode All effect deny
 deny-paid-storage allOf.0/ field type equals Microsoft.Storage/storageAccounts
 deny-paid-storage allOf.1/anyOf.0/ field Microsoft.Storage/storageAccounts/sku.name notEquals Standard_LRS
 deny-paid-storage allOf.1/anyOf.1/ field kind notEquals StorageV2
 deny-paid-storage allOf.1/anyOf.2/ field Microsoft.Storage/storageAccounts/isSftpEnabled equals true
 deny-paid-workspaces mode All effect deny
-deny-paid-workspaces allOf.0/ field type equals Microsoft.OperationalInsights/workspaces
-deny-paid-workspaces allOf.1/anyOf.0/ field Microsoft.OperationalInsights/workspaces/sku.name notEquals PerGB2018
-deny-paid-workspaces allOf.1/anyOf.1/ field Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb exists false
-deny-paid-workspaces allOf.1/anyOf.2/ field Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb lessOrEquals 0
-deny-paid-workspaces allOf.1/anyOf.3/ field Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb greater 0.1
+deny-paid-workspaces anyOf.0/allOf.0/ field type equals Microsoft.OperationalInsights/workspaces
+deny-paid-workspaces anyOf.0/allOf.1/anyOf.0/ field Microsoft.OperationalInsights/workspaces/sku.name notEquals PerGB2018
+deny-paid-workspaces anyOf.0/allOf.1/anyOf.1/ field Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb exists false
+deny-paid-workspaces anyOf.0/allOf.1/anyOf.2/ field Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb lessOrEquals 0
+deny-paid-workspaces anyOf.0/allOf.1/anyOf.3/ field Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb greater 0.1
+deny-paid-workspaces anyOf.1/allOf.0/ field type equals Microsoft.OperationalInsights/workspaces/tables
+deny-paid-workspaces anyOf.1/allOf.1/anyOf.0/ field name like *_RST
+deny-paid-workspaces anyOf.1/allOf.1/anyOf.1/ field name like *_SRCH
 deny-premium-disks mode All effect deny
 deny-premium-disks anyOf.0/allOf.0/ field type equals Microsoft.Compute/disks
 deny-premium-disks anyOf.0/allOf.1/ field Microsoft.Compute/disks/sku.name in [Premium_LRS,Premium_ZRS,PremiumV2_LRS,UltraSSD_LRS]
@@ -145,7 +164,7 @@ for ($i = 0; $i -lt [Math]::Max($actual.Count, $golden.Count); $i++) {
 
 # No like pattern may hold more than one wildcard.
 foreach ($line in $actual) {
-    if ($line -cmatch ' like (\S+)') { Assert-That (($Matches[1].Split('*').Count) -le 2) "more than one wildcard: $line" }
+    if ($line -cmatch ' (?:notL|l)ike (\S+)') { Assert-That (($Matches[1].Split('*').Count) -le 2) "more than one wildcard: $line" }
 }
 
 # The allow-list is exactly commented, and every type the modules deploy is on it (untaggable storage children aside).

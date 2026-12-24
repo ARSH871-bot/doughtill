@@ -1,0 +1,100 @@
+{
+  "name": "pe-deny-paid-alerts",
+  "displayName": "PE guard: alert rule limits",
+  "description": "Alert rules run every 15 minutes or slower, and log alerts are not split into several series.",
+  "mode": "All",
+  "comments": [
+    "A 1-minute log alert costs about NZ$5.50 a month and each split series is billed again.",
+    "The number of rules cannot be limited by policy; the daily summary counts them."
+  ],
+  "verifyLive": [
+    "Microsoft.Insights/scheduledQueryRules/evaluationFrequency (VERIFY LIVE in Task 7)",
+    "Microsoft.Insights/scheduledQueryRules/criteria.allOf[*].dimensions[*] (VERIFY LIVE in Task 7)",
+    "Microsoft.Insights/scheduledQueryRules/criteria.allOf[*].resourceIdColumn (VERIFY LIVE in Task 7)",
+    "Microsoft.Insights/metricAlerts/evaluationFrequency (VERIFY LIVE in Task 7)"
+  ],
+  "parameters": {
+    "listOfAllowedFrequencies": {
+      "type": "Array",
+      "defaultValue": [
+        "PT15M",
+        "PT30M",
+        "PT1H",
+        "PT2H",
+        "PT3H",
+        "PT6H",
+        "PT12H",
+        "P1D"
+      ]
+    }
+  },
+  "policyRule": {
+    "if": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.Insights/scheduledQueryRules"
+            },
+            {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "field": "Microsoft.Insights/scheduledQueryRules/evaluationFrequency",
+                      "exists": "false"
+                    },
+                    {
+                      "field": "Microsoft.Insights/scheduledQueryRules/evaluationFrequency",
+                      "notIn": "[parameters('listOfAllowedFrequencies')]"
+                    }
+                  ]
+                },
+                {
+                  "count": {
+                    "field": "Microsoft.Insights/scheduledQueryRules/criteria.allOf[*].dimensions[*]"
+                  },
+                  "greater": 0
+                },
+                {
+                  "count": {
+                    "field": "Microsoft.Insights/scheduledQueryRules/criteria.allOf[*]",
+                    "where": {
+                      "field": "Microsoft.Insights/scheduledQueryRules/criteria.allOf[*].resourceIdColumn",
+                      "exists": "true"
+                    }
+                  },
+                  "greater": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.Insights/metricAlerts"
+            },
+            {
+              "anyOf": [
+                {
+                  "field": "Microsoft.Insights/metricAlerts/evaluationFrequency",
+                  "exists": "false"
+                },
+                {
+                  "field": "Microsoft.Insights/metricAlerts/evaluationFrequency",
+                  "notIn": "[parameters('listOfAllowedFrequencies')]"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "then": {
+      "effect": "deny"
+    }
+  }
+}

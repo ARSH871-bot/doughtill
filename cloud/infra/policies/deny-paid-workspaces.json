@@ -1,40 +1,67 @@
 {
   "name": "pe-deny-paid-workspaces",
   "displayName": "PE guard: Log Analytics limits",
-  "description": "PerGB2018 only, with a daily cap above 0 and at most 0.1 GB. No commitment tiers.",
+  "description": "PerGB2018 only, with a daily cap above 0 and at most 0.1 GB. No commitment tiers. No log restores or search jobs.",
   "mode": "All",
   "comments": [
-    "-1 means no cap."
+    "-1 means no cap.",
+    "A restore (table name_RST) bills at least 2 TB for 12 hours; a search job (name_SRCH) bills per GB scanned.",
+    "Table plan and retention changes are not denied: at a 0.1 GB a day cap the stored volume stays small (cents a month)."
   ],
   "verifyLive": [
     "Microsoft.OperationalInsights/workspaces/sku.name (VERIFY LIVE in Task 7)",
-    "Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb and numeric comparison with 0.1 (VERIFY LIVE in Task 7)"
+    "Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb and numeric comparison with 0.1 (VERIFY LIVE in Task 7)",
+    "name of a workspaces/tables child is its last segment and the _RST PUT is refused (VERIFY LIVE in Task 7)"
   ],
   "parameters": {},
   "policyRule": {
     "if": {
-      "allOf": [
+      "anyOf": [
         {
-          "field": "type",
-          "equals": "Microsoft.OperationalInsights/workspaces"
+          "allOf": [
+            {
+              "field": "type",
+              "equals": "Microsoft.OperationalInsights/workspaces"
+            },
+            {
+              "anyOf": [
+                {
+                  "field": "Microsoft.OperationalInsights/workspaces/sku.name",
+                  "notEquals": "PerGB2018"
+                },
+                {
+                  "field": "Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb",
+                  "exists": "false"
+                },
+                {
+                  "field": "Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb",
+                  "lessOrEquals": 0
+                },
+                {
+                  "field": "Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb",
+                  "greater": 0.1
+                }
+              ]
+            }
+          ]
         },
         {
-          "anyOf": [
+          "allOf": [
             {
-              "field": "Microsoft.OperationalInsights/workspaces/sku.name",
-              "notEquals": "PerGB2018"
+              "field": "type",
+              "equals": "Microsoft.OperationalInsights/workspaces/tables"
             },
             {
-              "field": "Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb",
-              "exists": "false"
-            },
-            {
-              "field": "Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb",
-              "lessOrEquals": 0
-            },
-            {
-              "field": "Microsoft.OperationalInsights/workspaces/workspaceCapping.dailyQuotaGb",
-              "greater": 0.1
+              "anyOf": [
+                {
+                  "field": "name",
+                  "like": "*_RST"
+                },
+                {
+                  "field": "name",
+                  "like": "*_SRCH"
+                }
+              ]
             }
           ]
         }
