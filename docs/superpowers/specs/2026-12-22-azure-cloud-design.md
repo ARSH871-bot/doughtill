@@ -329,3 +329,25 @@ Recorded here so later phases build on them (full reasoning in the Phase 0 ledge
 - GitHub sign-in to Azure: federated credentials for both the name-based and the newer immutable GitHub subject formats;
   two identities - an approval-gated deploy identity and an unattended reaper identity with only lab and cost rights.
 - PSRule for Azure and actionlint run on GitHub's runners, not on the owner's PC.
+
+## 18. After the build: evidence pack and showcase mode (owner proposal, 2026-12-25)
+
+The owner's plan: once everything (product, cloud phases, videos) is 100% ready, collect all the proof, then stop all
+cloud usage permanently, and bring the whole cloud part back up about one hour before a demo or showcase. Refined by
+Claude:
+- **Evidence pack (kept forever, costs nothing):** for every phase - redacted screenshots and screen recordings,
+  what-if and deployment outputs, policy compliance results, KQL query results, reaper and emergency-stop logs, the cost
+  ledger and Cost Management exports, test results - in `docs/cloud/evidence/` (redacted: no subscription/tenant IDs,
+  emails or keys; a check enforces it) with an index linking each exam objective to its proof.
+- **Always kept (NZ$0):** the empty project subscription, Entra users/groups, the GitHub OIDC identities, Azure Policy
+  definitions and assignments, the budget and its alerts. They cost nothing and keep the account safe.
+- **Removed after the build:** every resource that can cost money (apps, databases, storage, logs, email service, the
+  guard's Functions) by one command, `Stop-Showcase.ps1`, which then proves nothing billable is left.
+- **`Start-Showcase.ps1 --hours 3`:** redeploys everything from Bicep, seeds the demo data, runs health checks and smoke
+  tests, and prints the dashboard link, in under an hour. The showcase environment is tagged with an expiry like a lab,
+  so if the owner forgets to stop it after the demo, the reapers remove it automatically.
+- **Redeploy traps handled in the scripts:** Key Vault and Log Analytics soft-delete (purge on stop, or unique names per
+  start), the one Cosmos DB free-tier account per subscription, the SQL free-offer database limit.
+- **A monthly rehearsal:** an automated start, check and stop once a month (a few cents), so Azure changes (retired API
+  versions, new policy rules) are caught long before a real demo. The recorded videos remain the fallback if Azure has
+  an outage during a showcase.
