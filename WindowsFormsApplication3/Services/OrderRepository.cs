@@ -23,9 +23,7 @@ namespace WindowsFormsApplication3.Services
 
         /// <summary>Initialises using the default AppData directory.</summary>
         public OrderRepository()
-            : this(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "PizzaExpress"))
+            : this(Program.DefaultDataDirectory())
         {
         }
 

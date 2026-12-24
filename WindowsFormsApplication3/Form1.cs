@@ -564,6 +564,9 @@ namespace WindowsFormsApplication3
                 dlg.ShowDialog(this);
         }
 
+        private static string AboutDataLocation()
+            => $"Data saved to: {Program.DefaultDataDirectory()}\\";
+
         private void ShowAboutDialog()
         {
             string msg =
@@ -573,7 +576,7 @@ namespace WindowsFormsApplication3
                 $"Architecture: 3-layer (Models / Services / UI)\n" +
                 $"Validation:   Build + automated tests in GitHub Actions\n" +
                 $"CI/CD:        GitHub Actions\n\n" +
-                $"Data saved to: {Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)}\\PizzaExpress\\";
+                AboutDataLocation();
 
             MessageBox.Show(msg, "About Pizza Express NZ",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);

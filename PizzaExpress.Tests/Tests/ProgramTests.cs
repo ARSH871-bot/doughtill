@@ -20,8 +20,7 @@ namespace PizzaExpress.Tests.Tests
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.IsNotNull(mi, "CrashLogPath not found via reflection.");
             string path = (string)mi.Invoke(null, null);
-            StringAssert.Contains(path, "PizzaExpress");
-            StringAssert.Contains(path, "Logs");
+            Assert.AreEqual(Path.Combine(Program.DefaultDataDirectory(), "Logs"), path);
         }
 
         // ── WriteCrashLog ─────────────────────────────────────────────────────
@@ -33,9 +32,7 @@ namespace PizzaExpress.Tests.Tests
                 BindingFlags.NonPublic | BindingFlags.Static);
             Assert.IsNotNull(mi, "WriteCrashLog not found via reflection.");
 
-            string logDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "PizzaExpress", "Logs");
+            string logDir = Path.Combine(Program.DefaultDataDirectory(), "Logs");
 
             var before = Directory.Exists(logDir)
                 ? Directory.GetFiles(logDir, "crash_*.log").Length

@@ -90,10 +90,24 @@ namespace WindowsFormsApplication3
             return null;
         }
 
+        /// <summary>Environment variable that redirects all app data (database, backups, logs) to another folder.</summary>
+        internal const string DataDirectoryEnvVar = "PIZZAEXPRESS_DATA_DIR";
+
+        /// <summary>
+        /// The single owner of the data-folder decision. Training/demo mode: when
+        /// <see cref="DataDirectoryEnvVar"/> is set to a non-blank path it is used as-is; otherwise
+        /// <c>%APPDATA%\PizzaExpress</c>.
+        /// </summary>
         internal static string DefaultDataDirectory()
-            => Path.Combine(
+        {
+            string overrideDir = Environment.GetEnvironmentVariable(DataDirectoryEnvVar);
+            if (!string.IsNullOrWhiteSpace(overrideDir))
+                return overrideDir;
+
+            return Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                 "PizzaExpress");
+        }
 
         private static void OnUnhandledUiException(object sender, System.Threading.ThreadExceptionEventArgs e)
         {
@@ -117,9 +131,7 @@ namespace WindowsFormsApplication3
         {
             try
             {
-                string logDir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "PizzaExpress", "Logs");
+                string logDir = CrashLogPath();
                 Directory.CreateDirectory(logDir);
 
                 string path = Path.Combine(logDir, $"crash_{DateTime.Now:yyyyMMdd_HHmmss}.log");
@@ -141,9 +153,7 @@ namespace WindowsFormsApplication3
         /// <summary>Returns the crash log directory path for display in error messages.</summary>
         private static string CrashLogPath()
         {
-            return Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "PizzaExpress", "Logs");
+            return Path.Combine(DefaultDataDirectory(), "Logs");
         }
     }
 }
