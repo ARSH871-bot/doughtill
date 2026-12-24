@@ -489,6 +489,21 @@ namespace WindowsFormsApplication3.Forms
 
         // -- Backup / Restore handlers --
 
+        /// <summary>True once a backup has replaced the database while this window was open.</summary>
+        internal bool DatabaseRestored { get; private set; }
+
+        /// <summary>
+        /// Replaces the database with a backup and brings its schema up to date (the backup may
+        /// come from an older version). Returns the path of the safety copy.
+        /// </summary>
+        internal string RestoreDatabase(string sourcePath)
+        {
+            string safetyPath = DatabaseBackupService.RestoreFrom(_dataDirectory, sourcePath);
+            DatabaseRestored = true;       // set first: the file is replaced even if migrating fails
+            DatabaseMigrator.Run(_dataDirectory);
+            return safetyPath;
+        }
+
         private void BtnBackup_Click(object sender, EventArgs e)
         {
             if (_dataDirectory == null) { ShowNoDataDir(); return; }
@@ -547,7 +562,7 @@ namespace WindowsFormsApplication3.Forms
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {
-                    string safetyPath = DatabaseBackupService.RestoreFrom(_dataDirectory, dlg.FileName);
+                    string safetyPath = RestoreDatabase(dlg.FileName);
                     MessageBox.Show(
                         $"Database restored successfully.\n\n" +
                         $"Safety copy of previous data:\n{safetyPath}\n\n" +

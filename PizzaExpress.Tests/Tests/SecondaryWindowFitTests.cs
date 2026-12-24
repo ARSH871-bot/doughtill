@@ -34,6 +34,7 @@ namespace PizzaExpress.Tests.Tests
         {
             "EndOfDayForm", "SalesReportForm", "SettingsForm", "OrderHistoryForm", "PinLoginForm",
             "EditPizzaDialog", "LineNotesDialog", "ReasonDialog", "ReceiptOptionsDialog", "KeyboardHelpDialog",
+            "ResumeDraftDialog",
         };
 
         private static readonly int[] ScalePercents = { 100, 125, 150 };
@@ -433,6 +434,14 @@ namespace PizzaExpress.Tests.Tests
                     case "ReceiptOptionsDialog":
                         return new ReceiptOptionsDialog("receipt", s => { }, s => { }, () => { });
                     case "KeyboardHelpDialog":   return new KeyboardHelpDialog();
+                    case "ResumeDraftDialog":
+                        return new ResumeDraftDialog(new DraftOrder
+                        {
+                            SavedAtUtc = DateTime.UtcNow,
+                            Lines = Enumerable.Range(1, 12).Select(i => new CartLine
+                                { Name = "Cheesy Crust Extra Large Pizza", Quantity = i, UnitPrice = 12.5m }).ToList(),
+                        }, "This order came from the restored backup. It may already have been made or paid for. " +
+                           "Resume adds these items to the 12 already in the cart.");
                     default: throw new ArgumentException("Unknown window " + window);
                 }
             }

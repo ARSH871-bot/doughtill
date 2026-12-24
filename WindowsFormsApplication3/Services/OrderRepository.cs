@@ -93,7 +93,23 @@ namespace WindowsFormsApplication3.Services
                         tx);
                 }
 
+                RemoveDraft(conn, tx);
                 tx.Commit();
+            }
+        }
+
+        // The cart just saved is no longer unfinished. Removing the draft in the same transaction
+        // means a crash straight after the save cannot offer the sold order again (double sale).
+        private static void RemoveDraft(IDbConnection conn, IDbTransaction tx)
+        {
+            try
+            {
+                conn.Execute("DELETE FROM DraftOrder", transaction: tx);
+            }
+            catch (SQLiteException ex)
+            {
+                // Never lose a sale over the draft (e.g. the table is missing after a restore).
+                new FileLogger().Error("The unfinished-order copy could not be removed with the order", ex);
             }
         }
 

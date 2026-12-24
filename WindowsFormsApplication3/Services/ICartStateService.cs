@@ -20,6 +20,12 @@ namespace WindowsFormsApplication3.Services
         void             RemoveLine(Guid lineId);
         void             DuplicateLine(Guid lineId);
         void             Clear();
+
+        /// <summary>
+        /// Adds saved lines (an unfinished order) keeping their Ids and GroupIds, and raises
+        /// Mutated once. A line whose Id is already in the cart is skipped.
+        /// </summary>
+        void             RestoreLines(IEnumerable<CartLine> lines);
         void             Increment(Guid lineId);
         void             Decrement(Guid lineId);
 

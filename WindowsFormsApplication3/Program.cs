@@ -26,16 +26,9 @@ namespace WindowsFormsApplication3
             // This is the only place in the codebase that calls 'new' on concrete
             // service implementations; everywhere else depends on interfaces.
             // The data folder is decided here, before anything can change the current directory.
-            string dataDir;
-            try
+            if (!TryGetStartupDataDirectory(out string dataDir, out string folderError))
             {
-                dataDir = DefaultDataDirectory();
-            }
-            catch (Exception ex)
-            {
-                // Never fall back to the real data folder when a training folder was asked for.
-                MessageBox.Show($"{DataDirectoryEnvVar} is not a usable folder path, so Pizza Express will close.\n\n" +
-                    $"Problem: {ex.Message}", "Pizza Express - Cannot Open Database",
+                MessageBox.Show(folderError, "Pizza Express - Cannot Open Database",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
@@ -65,7 +58,29 @@ namespace WindowsFormsApplication3
                 }
             }
 
-            Application.Run(new Form1(repo, cart, settings));
+            // 4. The main window offers to resume an unfinished order once it is on screen.
+            Application.Run(new Form1(repo, cart, settings, new DraftRepository(dataDir)));
+        }
+
+        /// <summary>
+        /// The data folder for this run, or false with the message to show before closing. Never
+        /// falls back to the real data folder when a training folder was asked for.
+        /// </summary>
+        internal static bool TryGetStartupDataDirectory(out string dataDir, out string error)
+        {
+            try
+            {
+                dataDir = DefaultDataDirectory();
+                error = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                dataDir = null;
+                error = $"{DataDirectoryEnvVar} is not a usable folder path, so Pizza Express will close.\n\n" +
+                        $"Problem: {ex.Message}";
+                return false;
+            }
         }
 
         /// <summary>

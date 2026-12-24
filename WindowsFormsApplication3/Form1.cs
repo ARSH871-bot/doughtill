@@ -39,15 +39,15 @@ namespace WindowsFormsApplication3
             null) { }
 
         /// <summary>
-        /// Production constructor — all three services are injected from
+        /// Production constructor — the services are injected from
         /// <see cref="Program"/>'s composition root.
         /// </summary>
-        public Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings)
-            : this(repo, cart, settings, true, dataDirectory: Program.DefaultDataDirectory())
+        public Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings, IDraftRepository drafts = null)
+            : this(repo, cart, settings, true, dataDirectory: Program.DefaultDataDirectory(), drafts: drafts)
         {
         }
 
-        internal Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings, bool showReceiptDialogs, IOrderConfirmationService confirmationService = null, ILiveTotalService liveTotalService = null, ICartStateService cartState = null, string dataDirectory = null, Action<Form1> beforeResponsiveLayout = null)
+        internal Form1(IOrderRepository repo, ICartService cart, ISettingsRepository settings, bool showReceiptDialogs, IOrderConfirmationService confirmationService = null, ILiveTotalService liveTotalService = null, ICartStateService cartState = null, string dataDirectory = null, Action<Form1> beforeResponsiveLayout = null, IDraftRepository drafts = null)
         {
             _repo               = repo     ?? throw new ArgumentNullException("repo");
             _cart               = cart     ?? throw new ArgumentNullException("cart");
@@ -61,6 +61,12 @@ namespace WindowsFormsApplication3
             _cartState           = cartState           ?? new CartStateService();
             _dataDirectory       = dataDirectory;   // null in tests: no backup check against real AppData
             _pizzaBuilder        = new PizzaGroupBuilder(_cart);
+            ResumePrompt         = (draft, note) => ResumeDraftDialog.Ask(this, draft, note);
+            if (drafts != null)     // null in tests: nothing is recorded
+            {
+                _draftRecorder = new DraftRecorder(_cartState, drafts, _logger);
+                _draftRecorder.FailingChanged += (s, e) => ShowDraftWarning();
+            }
             InitializeComponent();
             // Test seam: stands in for the startup auto-scaling of a scaled display, which has
             // already happened here and does not reach anything built in code afterwards.
@@ -109,6 +115,8 @@ namespace WindowsFormsApplication3
         private ToolStripStatusLabel _liveTotalLabel;
         private ToolStripStatusLabel _backupWarningLabel;   // shown only when backups are missing or stale
         private readonly string      _dataDirectory;
+        private readonly DraftRecorder _draftRecorder;       // keeps the unfinished order; null = off
+        private ToolStripStatusLabel _draftWarningLabel;     // shown only while the draft cannot be saved
         private ContextMenuStrip     _lvContextMenu;
         private readonly ToolTip     _toolTip = new ToolTip { AutoPopDelay = 5000, InitialDelay = 500 };
         private TextBox              txtPromoCode;
@@ -312,6 +320,14 @@ namespace WindowsFormsApplication3
                     statusStrip.Items.Add(_backupWarningLabel);
                 }
             }
+            _draftWarningLabel = new ToolStripStatusLabel
+            {
+                Text      = "Unfinished order is NOT being saved - check the disk",
+                ForeColor = Color.DarkRed,
+                Font      = new Font("Segoe UI", 9f, System.Drawing.FontStyle.Bold),
+            };
+            statusStrip.Items.Add(_draftWarningLabel);
+            ShowDraftWarning();
             this.Controls.Add(statusStrip);
 
             // ── Pending pizza: any pizza-control change means "this pizza is wanted" ──
@@ -555,7 +571,11 @@ namespace WindowsFormsApplication3
                 return;
 
             using (var f = new SettingsForm(_settings, Program.DefaultDataDirectory()))
+            {
                 f.ShowDialog(this);
+                if (f.DatabaseRestored)
+                    OnDatabaseRestored();
+            }
         }
 
         private void ShowKeyboardHelp()
@@ -720,7 +740,7 @@ namespace WindowsFormsApplication3
                 != DialogResult.Yes)
                 return;
 
-            _cartState.Clear();
+            _cartState.Clear();         // also removes the unfinished-order copy
             ResetOrderTabSelections();
             ClearPromo();
             _pizzaPending = true;      // a cleared order starts fresh: the defaults count again
@@ -813,6 +833,8 @@ namespace WindowsFormsApplication3
                 var record = _checkout.BuildOrderRecord(order, _repo.Exists);
                 _repo.Save(record);
                 order.OrderId = record.Id;
+                // Before the receipt step: a saved order must never be offered for resume.
+                _draftRecorder?.Clear();
                 // The payment is now spent: a second Submit must not save a duplicate.
                 _validatedTotalDue     = null;
                 btnSubmitOrder.Enabled = false;

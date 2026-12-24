@@ -173,6 +173,17 @@ namespace WindowsFormsApplication3.Services
             return line.Id;
         }
 
+        public void RestoreLines(IEnumerable<CartLine> lines)
+        {
+            if (lines == null) throw new ArgumentNullException("lines");
+
+            var present = new HashSet<Guid>(_lines.Select(l => l.Id));
+            foreach (var line in lines)
+                if (present.Add(line.Id))
+                    _lines.Add(CloneLine(line));
+            OnMutated();
+        }
+
         public Guid AddOrMergeLine(CartLine line)
         {
             if (line == null) throw new ArgumentNullException("line");
