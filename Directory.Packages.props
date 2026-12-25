@@ -24,6 +24,6 @@
     <PackageVersion Include="NSubstitute"                    Version="5.1.0" />
     <PackageVersion Include="Castle.Core"                    Version="5.1.1" />
     <PackageVersion Include="System.Threading.Tasks.Extensions" Version="4.5.4" />
-    <PackageVersion Include="coverlet.collector"             Version="6.0.2" />
+    <PackageVersion Include="coverlet.collector"             Version="10.1.1" />
   </ItemGroup>
 </Project>
